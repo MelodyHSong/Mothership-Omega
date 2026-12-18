@@ -83,6 +83,7 @@ public partial class MainWindow : Window
             OpenTerminalTab(req.Runtime, req.WorkingDirectory, req.TabTitle, req.CommandToRun);
         };
         DeckExplorer.OpenInEditorRequested += (_, file) => OpenFileInEditor(file);
+        DeckExplorer.OpenFolderInForgeRequested += (_, dir) => OpenFolderInForge(dir);
         DeckExplorer.OpenInNotesRequested += (_, file) => OpenStellarNotes(file);
         DeckExplorer.SnoopFolderRequested += (_, dir) => OpenStellarSnooper(dir, mapTree: false);
         DeckExplorer.MapTreeRequested += (_, dir) => OpenStellarSnooper(dir, mapTree: true);
@@ -115,6 +116,13 @@ public partial class MainWindow : Window
     {
         ShowAndFocus();
         DeckEditor.OpenFile(filePath);
+        ApplyLayoutMode("editor");
+    }
+
+    public void OpenFolderInForge(string folderPath)
+    {
+        ShowAndFocus();
+        DeckEditor.OpenWorkspaceFolder(folderPath);
         ApplyLayoutMode("editor");
     }
 

@@ -37,6 +37,7 @@ public partial class ExplorerView : UserControl
     public event EventHandler<string>? SyncActiveTerminalRequested;
     public event EventHandler<TerminalActionRequest>? OpenTerminalActionRequested;
     public event EventHandler<string>? OpenInEditorRequested;
+    public event EventHandler<string>? OpenFolderInForgeRequested;
     public event EventHandler<string>? OpenInNotesRequested;
     public event EventHandler<string>? SnoopFolderRequested;
     public event EventHandler<string>? MapTreeRequested;
@@ -568,6 +569,7 @@ public partial class ExplorerView : UserControl
             AddMenuItem("Open", () => NavigateCurrentTab(primary.FullPath, pushHistory: true));
             AddMenuItem("Open in New Explorer Tab", () => OpenNewTab(primary.FullPath));
             ItemContextMenu.Items.Add(new Separator());
+            AddMenuItem("⚒ Open Folder in Forge", () => OpenFolderInForgeRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("🔍 Snoop Storage Here", () => SnoopFolderRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("🗺 Map ASCII Tree Here", () => MapTreeRequested?.Invoke(this, primary.FullPath));
             ItemContextMenu.Items.Add(new Separator());

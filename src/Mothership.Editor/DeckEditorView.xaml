@@ -11,9 +11,11 @@
             <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="Padding" Value="8,3" />
             <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -24,7 +26,8 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -42,6 +45,21 @@
             <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
+
+        <!-- Clean transparent TreeViewItem style for the ClearGlass file explorer -->
+        <Style x:Key="ForgeTreeItem" TargetType="TreeViewItem">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Style.Resources>
+                <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#335ED6C6" />
+                <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#225ED6C6" />
+                <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#F7FCFB" />
+            </Style.Resources>
+        </Style>
     </UserControl.Resources>
 
     <Border Background="{DynamicResource BrushPanel}"
@@ -53,16 +71,17 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="26" />
+                <RowDefinition Height="24" />
             </Grid.RowDefinitions>
 
-            <!-- Toolbar -->
+            <!-- Row 0: Forge Top Toolbar -->
             <DockPanel Grid.Row="0" Margin="0,0,0,8">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="▶ Run PS 7" Style="{StaticResource EdBtn}" Margin="0,0,4,0" Click="BtnRunPs7_Click" ToolTip="Run script in PowerShell 7 tab" />
-                    <Button Content="▶ Run PS 5.1" Style="{StaticResource EdBtn}" Margin="0,0,4,0" Click="BtnRunPs51_Click" ToolTip="Run script in Windows PowerShell 5.1 tab" />
-                    <Button Content="▶ Run Py" Style="{StaticResource EdBtn}" Margin="0,0,8,0" Click="BtnRunPy_Click" ToolTip="Run script with Python" />
-                    <Button Content="☆ Save &amp; Reload (Ctrl+S)" Style="{StaticResource EdAccentBtn}" Click="BtnSave_Click" />
+                    <Button x:Name="BtnToggleDiff" Content="⎇ Diff" Style="{StaticResource EdBtn}" Margin="0,0,6,0" Click="BtnToggleDiff_Click" ToolTip="Toggle live Git diff for the active file" />
+                    <Button Content="▶ PS 7" Style="{StaticResource EdBtn}" Margin="0,0,3,0" Click="BtnRunPs7_Click" ToolTip="Run active script in PowerShell 7 tab" />
+                    <Button Content="▶ PS 5.1" Style="{StaticResource EdBtn}" Margin="0,0,3,0" Click="BtnRunPs51_Click" ToolTip="Run active script in Windows PowerShell 5.1 tab" />
+                    <Button Content="▶ Py" Style="{StaticResource EdBtn}" Margin="0,0,6,0" Click="BtnRunPy_Click" ToolTip="Run active script with Python" />
+                    <Button Content="☆ Save (Ctrl+S)" Style="{StaticResource EdAccentBtn}" Click="BtnSave_Click" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -72,51 +91,272 @@
                                FontWeight="Bold"
                                Foreground="{DynamicResource BrushAccentPrimary}"
                                VerticalAlignment="Center"
-                               Margin="2,0,10,0" />
-                    <Button Content="Open..." Style="{StaticResource EdBtn}" Margin="0,0,4,0" Click="BtnOpen_Click" />
-                    <Button Content="Theme JSON" Style="{StaticResource EdBtn}" Margin="0,0,4,0" Click="BtnEditActiveTheme_Click" ToolTip="Edit active theme file in Forge with instant live hot-reload" />
-                    <Button Content="Widget JSON" Style="{StaticResource EdBtn}" Margin="0,0,10,0" Click="BtnEditWidget_Click" ToolTip="Edit widgets/telemetry-hud.json in Forge with instant hot-reload" />
-                    <TextBlock x:Name="TxtFileName"
-                               Text="No file open"
-                               FontFamily="{DynamicResource FontMono}"
-                               FontSize="11.5"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource BrushAccentPrimary}"
-                               VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"
-                               MaxWidth="320" />
+                               Margin="2,0,8,0" />
+                    <Button x:Name="BtnToggleSidebar" Content="☰ Workspace" Style="{StaticResource EdAccentBtn}" Margin="0,0,4,0" Click="BtnToggleSidebar_Click" ToolTip="Toggle VS Code–style Files &amp; Live Git sidebar" />
+                    <Button Content="Folder..." Style="{StaticResource EdBtn}" Margin="0,0,4,0" Click="BtnOpenFolder_Click" ToolTip="Open a workspace folder in Forge" />
+                    <Button Content="Open..." Style="{StaticResource EdBtn}" Margin="0,0,4,0" Click="BtnOpen_Click" ToolTip="Open an individual file in a new tab" />
+                    <Button Content="Theme JSON" Style="{StaticResource EdBtn}" Margin="0,0,4,0" Click="BtnEditActiveTheme_Click" ToolTip="Open active theme JSON with live hot-reload" />
+                    <Button Content="Widget JSON" Style="{StaticResource EdBtn}" Click="BtnEditWidget_Click" ToolTip="Open widgets/telemetry-hud.json with live hot-reload" />
                 </StackPanel>
             </DockPanel>
 
-            <!-- AvalonEdit Code & Config Surface -->
-            <Border Grid.Row="1"
-                    Background="{DynamicResource BrushViewport}"
-                    BorderBrush="{DynamicResource BrushBorderSubtle}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="4">
-                <avalon:TextEditor x:Name="CodeEditor"
-                                   Background="Transparent"
-                                   Foreground="{DynamicResource BrushTextPrimary}"
-                                   LineNumbersForeground="{DynamicResource BrushTextMuted}"
-                                   FontFamily="{DynamicResource FontMono}"
-                                   FontSize="12.5"
-                                   ShowLineNumbers="True"
-                                   WordWrap="False"
-                                   TextChanged="CodeEditor_TextChanged" />
-            </Border>
+            <!-- Row 1: Collapsible Workspace Sidebar (Files | Live Git) + Multi-Tab Editor & Diff -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="SidebarCol" Width="252" MinWidth="0" />
+                    <ColumnDefinition x:Name="SidebarSplitterCol" Width="7" />
+                    <ColumnDefinition Width="*" MinWidth="300" />
+                </Grid.ColumnDefinitions>
 
-            <!-- Footer Guardrail Strip (Line Endings, BOM, Status) -->
+                <!-- Left Workspace Sidebar (Files Tree + Live Git Viewer) -->
+                <Border x:Name="WorkspaceSidebar"
+                        Grid.Column="0"
+                        Background="{DynamicResource BrushViewport}"
+                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Sidebar Mode Switcher: Files | Git -->
+                        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right"
+                                    Content="↻"
+                                    Style="{StaticResource EdBtn}"
+                                    Padding="6,2"
+                                    FontSize="11"
+                                    Click="BtnRefreshWorkspace_Click"
+                                    ToolTip="Refresh file tree &amp; Git status" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnSideFiles" Content="📁 Files" Style="{StaticResource EdAccentBtn}" Padding="8,3" FontSize="10.5" Margin="0,0,4,0" Click="BtnSideFiles_Click" />
+                                <Button x:Name="BtnSideGit" Content="⎇ Git" Style="{StaticResource EdBtn}" Padding="8,3" FontSize="10.5" Click="BtnSideGit_Click" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- Sidebar Pane A: Containing Folder Tree -->
+                        <Grid x:Name="PaneFiles" Grid.Row="1">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Grid.Row="0" Margin="2,0,2,6">
+                                <CheckBox x:Name="ChkShowAllFiles"
+                                          DockPanel.Dock="Right"
+                                          Content="All"
+                                          Foreground="{DynamicResource BrushTextMuted}"
+                                          FontSize="9.5"
+                                          VerticalAlignment="Center"
+                                          ToolTip="Show build/hidden folders (.git, bin, obj, node_modules)"
+                                          Click="ChkShowAllFiles_Click" />
+                                <TextBlock x:Name="TxtWorkspaceRoot"
+                                           Text="MØTHERSHIP Ω"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource BrushAccentSecondary}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <TreeView x:Name="FileTreeView"
+                                      Grid.Row="1"
+                                      Background="Transparent"
+                                      BorderThickness="0"
+                                      Foreground="{DynamicResource BrushTextPrimary}"
+                                      ItemContainerStyle="{StaticResource ForgeTreeItem}" />
+                        </Grid>
+
+                        <!-- Sidebar Pane B: Live Git Viewer -->
+                        <Grid x:Name="PaneGit" Grid.Row="1" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="1.15*" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="1*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Branch Pill + Stage All -->
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <Button x:Name="BtnStageAll"
+                                        DockPanel.Dock="Right"
+                                        Content="+ All"
+                                        Style="{StaticResource EdBtn}"
+                                        Padding="6,2"
+                                        FontSize="9.5"
+                                        Click="BtnStageAll_Click"
+                                        ToolTip="Stage all working tree changes (git add -A)" />
+                                <TextBlock x:Name="TxtGitBranch"
+                                           Text="⎇ Checking Git..."
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource BrushAccentPrimary}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <!-- Quick Commit Bar -->
+                            <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right"
+                                        Content="✓"
+                                        Style="{StaticResource EdAccentBtn}"
+                                        Padding="8,3"
+                                        Margin="4,0,0,0"
+                                        Click="BtnGitCommit_Click"
+                                        ToolTip="Commit staged changes" />
+                                <Border Background="{DynamicResource BrushPanelElevated}"
+                                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="6,2">
+                                    <TextBox x:Name="TxtCommitMsg"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             Foreground="{DynamicResource BrushTextPrimary}"
+                                             CaretBrush="{DynamicResource BrushAccentPrimary}"
+                                             FontSize="11"
+                                             VerticalContentAlignment="Center"
+                                             ToolTip="Commit message (stage files first or click + All)" />
+                                </Border>
+                            </DockPanel>
+
+                            <!-- Changed Files List -->
+                            <DockPanel Grid.Row="2" Margin="0,0,0,6">
+                                <TextBlock DockPanel.Dock="Top"
+                                           Text="CHANGED FILES"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="9"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource BrushTextMuted}"
+                                           Margin="2,0,0,4" />
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="GitChangesPanel" />
+                                </ScrollViewer>
+                            </DockPanel>
+
+                            <Separator Grid.Row="3" Background="{DynamicResource BrushBorderSubtle}" Margin="0,2,0,6" />
+
+                            <!-- Recent Commits History -->
+                            <DockPanel Grid.Row="4">
+                                <TextBlock DockPanel.Dock="Top"
+                                           Text="RECENT COMMITS (CLICK FOR DIFF)"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="9"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource BrushTextMuted}"
+                                           Margin="2,0,0,4" />
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="GitCommitsPanel" />
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <GridSplitter x:Name="WorkspaceSplitter" Grid.Column="1" Width="7" HorizontalAlignment="Stretch" Background="Transparent" />
+
+                <!-- Right Main Pane: Small Closeable File Tabs + AvalonEdit Code / Live Diff -->
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Compact Multi-File Tab Strip -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right"
+                                Content="+"
+                                Style="{StaticResource EdBtn}"
+                                Padding="8,2"
+                                Margin="4,0,0,0"
+                                Click="BtnNewTab_Click"
+                                ToolTip="New Untitled Scratch Tab" />
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="TabStripPanel" Orientation="Horizontal" VerticalAlignment="Center" />
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <!-- Code Surface + Optional Live Git Diff Viewer -->
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource BrushViewport}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="4"
+                            ClipToBounds="True">
+                        <Grid>
+                            <!-- Mode A: AvalonEdit Code & Config Editor -->
+                            <avalon:TextEditor x:Name="CodeEditor"
+                                               Background="Transparent"
+                                               Foreground="{DynamicResource BrushTextPrimary}"
+                                               LineNumbersForeground="{DynamicResource BrushTextMuted}"
+                                               FontFamily="{DynamicResource FontMono}"
+                                               FontSize="12.5"
+                                               ShowLineNumbers="True"
+                                               WordWrap="False"
+                                               TextChanged="CodeEditor_TextChanged" />
+
+                            <!-- Mode B: Live Color-Coded Git Diff Viewer -->
+                            <Grid x:Name="DiffOverlay" Visibility="Collapsed">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <DockPanel Grid.Row="0" Margin="6,4,6,6">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="✕ Back to Code"
+                                            Style="{StaticResource EdBtn}"
+                                            Padding="8,2"
+                                            FontSize="10.5"
+                                            Click="BtnCloseDiff_Click" />
+                                    <TextBlock x:Name="TxtDiffHeader"
+                                               Text="⎇ Live Git Diff"
+                                               FontFamily="{DynamicResource FontMono}"
+                                               FontSize="11"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource BrushWarmAlert}"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+
+                                <ScrollViewer Grid.Row="1"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Auto"
+                                              Padding="4,0,6,4">
+                                    <StackPanel x:Name="DiffLinesPanel" />
+                                </ScrollViewer>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Row 2: Footer Guardrail Strip (Line Endings, BOM, Git Branch, Status) -->
             <DockPanel Grid.Row="2" VerticalAlignment="Bottom" Margin="2,4,2,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <TextBlock x:Name="TxtFooterGit"
+                               Text=""
+                               FontFamily="{DynamicResource FontMono}"
+                               FontSize="10"
+                               Foreground="{DynamicResource BrushAccentSecondary}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0" />
                     <Button x:Name="BtnToggleLineEnding" Content="CRLF" Style="{StaticResource EdBtn}" Padding="6,1" FontSize="10" Margin="0,0,4,0" Click="BtnToggleLineEnding_Click" ToolTip="Toggle CRLF / LF line endings" />
                     <Button x:Name="BtnToggleBom" Content="UTF-8" Style="{StaticResource EdBtn}" Padding="6,1" FontSize="10" Click="BtnToggleBom_Click" ToolTip="Toggle UTF-8 vs UTF-8 BOM (important for PS 5.1 scripts)" />
                 </StackPanel>
                 <TextBlock x:Name="TxtEditorStatus"
-                           Text="Forge ready — edit scripts, themes/*.json, or widgets/*.json and hit Ctrl+S for instant hot-reload."
+                           Text="Forge ready — open a folder or file, switch tabs, or inspect live Git diffs."
                            FontFamily="{DynamicResource FontMono}"
                            FontSize="10"
                            Foreground="{DynamicResource BrushTextMuted}"
+                           TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center" />
             </DockPanel>
         </Grid>

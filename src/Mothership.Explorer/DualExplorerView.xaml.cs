@@ -16,6 +16,7 @@ public partial class DualExplorerView : UserControl
     public event EventHandler<string>? SyncActiveTerminalRequested;
     public event EventHandler<TerminalActionRequest>? OpenTerminalActionRequested;
     public event EventHandler<string>? OpenInEditorRequested;
+    public event EventHandler<string>? OpenFolderInForgeRequested;
     public event EventHandler<string>? OpenInNotesRequested;
     public event EventHandler<string>? SnoopFolderRequested;
     public event EventHandler<string>? MapTreeRequested;
@@ -46,6 +47,7 @@ public partial class DualExplorerView : UserControl
         pane.SyncActiveTerminalRequested += (_, dir) => SyncActiveTerminalRequested?.Invoke(this, dir);
         pane.OpenTerminalActionRequested += (_, req) => OpenTerminalActionRequested?.Invoke(this, req);
         pane.OpenInEditorRequested += (_, file) => OpenInEditorRequested?.Invoke(this, file);
+        pane.OpenFolderInForgeRequested += (_, dir) => OpenFolderInForgeRequested?.Invoke(this, dir);
         pane.OpenInNotesRequested += (_, file) => OpenInNotesRequested?.Invoke(this, file);
         pane.SnoopFolderRequested += (_, dir) => SnoopFolderRequested?.Invoke(this, dir);
         pane.MapTreeRequested += (_, dir) => MapTreeRequested?.Invoke(this, dir);

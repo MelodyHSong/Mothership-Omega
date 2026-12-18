@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Highlighting;
 using Microsoft.Win32;
 using Mothership.Core;
@@ -9,14 +11,39 @@ using Mothership.PowerShell;
 
 namespace Mothership.Editor;
 
+internal sealed class ForgeTabState
+{
+    public string? FilePath { get; set; }
+    public string DisplayName => string.IsNullOrWhiteSpace(FilePath) ? UntitledLabel : Path.GetFileName(FilePath);
+    public string UntitledLabel { get; init; } = "Untitled";
+    public TextDocument Document { get; set; } = new();
+    public bool HasUtf8Bom { get; set; }
+    public string LineEnding { get; set; } = "\r\n";
+    public DateTime LastKnownWriteUtc { get; set; }
+    public bool IsReadOnlyTail { get; set; }
+    public bool IsDirty { get; set; }
+    public int CaretOffset { get; set; }
+    public IHighlightingDefinition? Highlighting { get; set; }
+}
+
 public partial class DeckEditorView : UserControl
 {
-    private string? _currentFilePath;
-    private bool _hasUtf8Bom;
-    private string _lineEnding = "\r\n";
-    private DateTime _lastKnownWriteUtc;
-    private bool _isDirty;
+    private static readonly HashSet<string> NoisyFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".git", "bin", "obj", "node_modules", "__pycache__", ".vs", "dist", "build", ".venv", "venv"
+    };
+
+    private readonly List<ForgeTabState> _tabs = [];
+    private int _activeTabIndex = -1;
+    private int _untitledCounter = 1;
     private bool _suppressDirty;
+    private bool _sidebarVisible = true;
+    private bool _showingDiff;
+    private string _workspaceRoot = MothershipPaths.Root;
+    private GitRepoSnapshot? _gitSnapshot;
+
+    private ForgeTabState? ActiveTab =>
+        (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
 
     public Func<string>? GetActiveThemePath { get; set; }
     public Func<string>? GetWidgetConfigPath { get; set; }
@@ -29,6 +56,25 @@ public partial class DeckEditorView : UserControl
         InitializeComponent();
         CodeEditor.Options.IndentationSize = 4;
         CodeEditor.Options.ConvertTabsToSpaces = true;
+
+        OpenNewUntitledTab();
+        OpenWorkspaceFolder(MothershipPaths.Root);
+    }
+
+    // ------------------------------------------------------------------
+    // PUBLIC WORKSPACE & TAB API
+    // ------------------------------------------------------------------
+    public void OpenWorkspaceFolder(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+            return;
+
+        _workspaceRoot = Path.GetFullPath(folderPath);
+        var leaf = Path.GetFileName(_workspaceRoot.TrimEnd('\\'));
+        TxtWorkspaceRoot.Text = string.IsNullOrEmpty(leaf) ? _workspaceRoot : leaf;
+        TxtWorkspaceRoot.ToolTip = _workspaceRoot;
+
+        _ = RefreshWorkspaceAndGitAsync();
     }
 
     public void OpenFile(string filePath)
@@ -36,22 +82,49 @@ public partial class DeckEditorView : UserControl
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             return;
 
+        var fullPath = Path.GetFullPath(filePath);
+
+        // If already open in a tab, just activate it!
+        var existingIdx = _tabs.FindIndex(t => string.Equals(t.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
+        if (existingIdx >= 0)
+        {
+            HideDiffView();
+            ActivateTab(existingIdx);
+            return;
+        }
+
         try
         {
-            var doc = EditorDocumentHelper.Load(filePath);
-            _suppressDirty = true;
-            _currentFilePath = doc.FilePath;
-            _hasUtf8Bom = doc.HasUtf8Bom;
-            _lineEnding = doc.LineEnding;
-            _lastKnownWriteUtc = doc.LastWriteUtc;
-            _isDirty = false;
+            var doc = EditorDocumentHelper.Load(fullPath);
+            var tab = new ForgeTabState
+            {
+                FilePath = doc.FilePath,
+                Document = new TextDocument(doc.Content),
+                HasUtf8Bom = doc.HasUtf8Bom,
+                LineEnding = doc.LineEnding,
+                LastKnownWriteUtc = doc.LastWriteUtc,
+                IsReadOnlyTail = doc.IsReadOnlyTail,
+                IsDirty = false,
+                Highlighting = ResolveHighlighting(fullPath),
+            };
 
-            CodeEditor.IsReadOnly = doc.IsReadOnlyTail;
-            CodeEditor.Text = doc.Content;
-            CodeEditor.SyntaxHighlighting = ResolveHighlighting(filePath);
-            _suppressDirty = false;
+            // Replace a single pristine empty Untitled tab cleanly instead of leaving it dangling
+            if (_tabs.Count == 1 && _tabs[0].FilePath is null && !_tabs[0].IsDirty && _tabs[0].Document.TextLength == 0)
+                _tabs[0] = tab;
+            else
+                _tabs.Add(tab);
 
-            UpdateHeaderAndBadges(doc.Notice ?? $"Loaded {Path.GetFileName(filePath)}");
+            HideDiffView();
+            ActivateTab(_tabs.IndexOf(tab));
+            UpdateFooterBadges(doc.Notice ?? $"Loaded {Path.GetFileName(fullPath)}");
+
+            // If file is outside current workspace root, gently sync workspace tree to its containing folder
+            if (!fullPath.StartsWith(_workspaceRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                var parent = Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent))
+                    OpenWorkspaceFolder(parent);
+            }
         }
         catch (Exception ex)
         {
@@ -59,35 +132,187 @@ public partial class DeckEditorView : UserControl
         }
     }
 
+    private void OpenNewUntitledTab()
+    {
+        var tab = new ForgeTabState
+        {
+            UntitledLabel = _untitledCounter == 1 ? "Untitled" : $"Untitled-{_untitledCounter}",
+            Document = new TextDocument(""),
+        };
+        _untitledCounter++;
+        _tabs.Add(tab);
+        HideDiffView();
+        ActivateTab(_tabs.Count - 1);
+    }
+
+    private void ActivateTab(int index)
+    {
+        if (index < 0 || index >= _tabs.Count) return;
+
+        // Save caret offset of previous tab
+        if (ActiveTab is { } prev)
+            prev.CaretOffset = CodeEditor.CaretOffset;
+
+        _activeTabIndex = index;
+        var tab = _tabs[index];
+
+        _suppressDirty = true;
+        CodeEditor.Document = tab.Document;
+        CodeEditor.IsReadOnly = tab.IsReadOnlyTail;
+        CodeEditor.SyntaxHighlighting = tab.Highlighting;
+        CodeEditor.CaretOffset = Math.Clamp(tab.CaretOffset, 0, tab.Document.TextLength);
+        _suppressDirty = false;
+
+        RenderTabStrip();
+        UpdateFooterBadges();
+    }
+
+    private void CloseTab(int index)
+    {
+        if (index < 0 || index >= _tabs.Count) return;
+        var tab = _tabs[index];
+
+        if (tab.IsDirty)
+        {
+            var ans = MessageBox.Show(
+                $"'{tab.DisplayName}' has unsaved changes.\n\nSave before closing tab?",
+                "Møthership Ω Forge — Unsaved Changes",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Warning);
+
+            if (ans == MessageBoxResult.Cancel) return;
+            if (ans == MessageBoxResult.Yes)
+            {
+                ActivateTab(index);
+                if (!SaveCurrentFile()) return;
+            }
+        }
+
+        _tabs.RemoveAt(index);
+
+        if (_tabs.Count == 0)
+        {
+            _activeTabIndex = -1;
+            OpenNewUntitledTab();
+            return;
+        }
+
+        int nextIdx = Math.Clamp(_activeTabIndex >= index ? _activeTabIndex - 1 : _activeTabIndex, 0, _tabs.Count - 1);
+        _activeTabIndex = -1;
+        ActivateTab(nextIdx);
+    }
+
+    private void RenderTabStrip()
+    {
+        TabStripPanel.Children.Clear();
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            int idx = i;
+            var tab = _tabs[i];
+            bool active = idx == _activeTabIndex;
+
+            var inner = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            inner.Children.Add(new TextBlock
+            {
+                Text = tab.IsDirty ? $"● {tab.DisplayName}" : tab.DisplayName,
+                FontFamily = (FontFamily)Application.Current.Resources["FontUi"],
+                FontSize = 11,
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = (Brush)Application.Current.Resources[active ? "BrushTextPrimary" : "BrushTextSecondary"],
+                VerticalAlignment = VerticalAlignment.Center,
+                MaxWidth = 150,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 0, 6, 0),
+            });
+
+            var closeBtn = new Button
+            {
+                Content = "×",
+                Width = 15,
+                Height = 15,
+                Padding = new Thickness(0),
+                FontSize = 11,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "Close tab (Ctrl+W)",
+            };
+            closeBtn.Click += (_, e) =>
+            {
+                e.Handled = true;
+                CloseTab(idx);
+            };
+            inner.Children.Add(closeBtn);
+
+            var pill = new Border
+            {
+                Child = inner,
+                Background = (Brush)Application.Current.Resources[active ? "BrushHover" : "BrushPanelElevated"],
+                BorderBrush = (Brush)Application.Current.Resources[active ? "BrushAccentPrimary" : "BrushBorderSubtle"],
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 3, 5, 3),
+                Margin = new Thickness(0, 0, 4, 0),
+                Cursor = Cursors.Hand,
+                ToolTip = tab.FilePath ?? tab.DisplayName,
+            };
+
+            pill.MouseLeftButtonDown += (_, _) =>
+            {
+                HideDiffView();
+                ActivateTab(idx);
+            };
+            pill.MouseDown += (_, e) =>
+            {
+                if (e.ChangedButton == MouseButton.Middle)
+                {
+                    e.Handled = true;
+                    CloseTab(idx);
+                }
+            };
+
+            TabStripPanel.Children.Add(pill);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // SAVE & ENCODING GUARDRAILS
+    // ------------------------------------------------------------------
     public bool SaveCurrentFile()
     {
-        if (CodeEditor.IsReadOnly)
+        var tab = ActiveTab;
+        if (tab is null) return false;
+
+        if (tab.IsReadOnlyTail)
         {
             TxtEditorStatus.Text = "Read-only large-file tail preview cannot be overwritten.";
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(_currentFilePath))
+        if (string.IsNullOrWhiteSpace(tab.FilePath))
         {
             var dlg = new SaveFileDialog
             {
                 Title = "Save Script or Config",
-                Filter = "Scripts & Config|*.ps1;*.psm1;*.py;*.json;*.md;*.txt|All Files|*.*",
-                InitialDirectory = MothershipPaths.Root,
+                Filter = "Scripts & Config|*.ps1;*.psm1;*.py;*.json;*.cs;*.xaml;*.md;*.txt|All Files|*.*",
+                InitialDirectory = _workspaceRoot,
             };
             if (dlg.ShowDialog() != true)
                 return false;
-            _currentFilePath = dlg.FileName;
+            tab.FilePath = dlg.FileName;
+            tab.Highlighting = ResolveHighlighting(tab.FilePath);
+            CodeEditor.SyntaxHighlighting = tab.Highlighting;
         }
 
-        // External file-change guard
-        if (File.Exists(_currentFilePath))
+        if (File.Exists(tab.FilePath))
         {
-            var diskWriteUtc = File.GetLastWriteTimeUtc(_currentFilePath);
-            if (_lastKnownWriteUtc != default && Math.Abs((diskWriteUtc - _lastKnownWriteUtc).TotalSeconds) > 1.5)
+            var diskWriteUtc = File.GetLastWriteTimeUtc(tab.FilePath);
+            if (tab.LastKnownWriteUtc != default && Math.Abs((diskWriteUtc - tab.LastKnownWriteUtc).TotalSeconds) > 1.5)
             {
                 var ans = MessageBox.Show(
-                    $"'{Path.GetFileName(_currentFilePath)}' was modified outside Forge.\n\nOverwrite disk version anyway?",
+                    $"'{Path.GetFileName(tab.FilePath)}' was modified outside Forge.\n\nOverwrite disk version anyway?",
                     "Møthership Ω Forge — External Change Detected",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning);
@@ -98,10 +323,12 @@ public partial class DeckEditorView : UserControl
 
         try
         {
-            _lastKnownWriteUtc = EditorDocumentHelper.Save(_currentFilePath, CodeEditor.Text, _hasUtf8Bom, _lineEnding);
-            _isDirty = false;
-            UpdateHeaderAndBadges($"☆ Saved {Path.GetFileName(_currentFilePath)} ({DateTime.Now:HH:mm:ss})");
-            FileSaved?.Invoke(this, _currentFilePath);
+            tab.LastKnownWriteUtc = EditorDocumentHelper.Save(tab.FilePath, tab.Document.Text, tab.HasUtf8Bom, tab.LineEnding);
+            tab.IsDirty = false;
+            RenderTabStrip();
+            UpdateFooterBadges($"☆ Saved {Path.GetFileName(tab.FilePath)} ({DateTime.Now:HH:mm:ss})");
+            FileSaved?.Invoke(this, tab.FilePath);
+            _ = RefreshGitOnlyAsync();
             return true;
         }
         catch (Exception ex)
@@ -111,44 +338,581 @@ public partial class DeckEditorView : UserControl
         }
     }
 
+    // ------------------------------------------------------------------
+    // CONTAINING FOLDER TREE & LIVE GIT VIEWER
+    // ------------------------------------------------------------------
+    private async Task RefreshWorkspaceAndGitAsync()
+    {
+        _gitSnapshot = await ForgeGitService.GetRepoSnapshotAsync(_workspaceRoot);
+        PopulateFileTree();
+        RenderGitPane();
+    }
+
+    private async Task RefreshGitOnlyAsync()
+    {
+        _gitSnapshot = await ForgeGitService.GetRepoSnapshotAsync(_workspaceRoot);
+        RenderGitPane();
+    }
+
+    private void PopulateFileTree()
+    {
+        FileTreeView.Items.Clear();
+        if (!Directory.Exists(_workspaceRoot)) return;
+        PopulateDirectoryChildren(FileTreeView.Items, _workspaceRoot);
+    }
+
+    private void PopulateDirectoryChildren(ItemCollection target, string dirPath)
+    {
+        bool showAll = ChkShowAllFiles.IsChecked == true;
+        List<DirectoryInfo> dirs = [];
+        List<FileInfo> files = [];
+
+        try
+        {
+            var di = new DirectoryInfo(dirPath);
+            foreach (var sub in di.EnumerateDirectories())
+            {
+                if (!showAll && (NoisyFolders.Contains(sub.Name) || sub.Name.StartsWith('.')))
+                    continue;
+                dirs.Add(sub);
+            }
+            foreach (var fi in di.EnumerateFiles())
+            {
+                if (!showAll && fi.Name.StartsWith('.'))
+                    continue;
+                files.Add(fi);
+            }
+        }
+        catch { return; }
+
+        dirs.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+        files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+
+        foreach (var d in dirs)
+        {
+            var dirNode = new TreeViewItem
+            {
+                Header = BuildTreeRow("📁", d.Name, gitBadge: null, isDir: true),
+                Tag = d.FullName,
+            };
+            // Lazy dummy child so expand arrow appears without walking entire disk
+            dirNode.Items.Add("...");
+            dirNode.Expanded += FolderNode_Expanded;
+            target.Add(dirNode);
+        }
+
+        foreach (var f in files)
+        {
+            string? badge = null;
+            _gitSnapshot?.BadgeByFullPath.TryGetValue(f.FullName, out badge);
+
+            var fileNode = new TreeViewItem
+            {
+                Header = BuildTreeRow(PickFileGlyph(f.Extension), f.Name, badge, isDir: false),
+                Tag = f.FullName,
+                ToolTip = f.FullName,
+            };
+            fileNode.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                OpenFile(f.FullName);
+            };
+            target.Add(fileNode);
+        }
+    }
+
+    private void FolderNode_Expanded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TreeViewItem item || item.Tag is not string dirPath) return;
+        if (item.Items.Count == 1 && item.Items[0] is string s && s == "...")
+        {
+            item.Items.Clear();
+            PopulateDirectoryChildren(item.Items, dirPath);
+        }
+        e.Handled = true;
+    }
+
+    private static UIElement BuildTreeRow(string glyph, string name, string? gitBadge, bool isDir)
+    {
+        var dp = new DockPanel();
+        if (!string.IsNullOrEmpty(gitBadge))
+        {
+            var badgeTb = new TextBlock
+            {
+                Text = gitBadge,
+                FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
+                FontSize = 9.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = ResolveGitBadgeBrush(gitBadge),
+                Margin = new Thickness(6, 0, 2, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            DockPanel.SetDock(badgeTb, Dock.Right);
+            dp.Children.Add(badgeTb);
+        }
+
+        var left = new StackPanel { Orientation = Orientation.Horizontal };
+        left.Children.Add(new TextBlock
+        {
+            Text = glyph,
+            FontSize = 11,
+            Margin = new Thickness(0, 0, 5, 0),
+            Foreground = (Brush)Application.Current.Resources[isDir ? "BrushWarmAlert" : "BrushTextSecondary"],
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        left.Children.Add(new TextBlock
+        {
+            Text = name,
+            FontSize = 11.5,
+            Foreground = (Brush)Application.Current.Resources[string.IsNullOrEmpty(gitBadge) ? "BrushTextPrimary" : "BrushWarmAlert"],
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        dp.Children.Add(left);
+        return dp;
+    }
+
+    private void RenderGitPane()
+    {
+        GitChangesPanel.Children.Clear();
+        GitCommitsPanel.Children.Clear();
+
+        var snap = _gitSnapshot;
+        if (snap is null || !snap.IsGitRepo)
+        {
+            TxtGitBranch.Text = "Not a Git repo";
+            BtnSideGit.Content = "⎇ Git";
+            TxtFooterGit.Text = "";
+            BtnStageAll.IsEnabled = false;
+            GitChangesPanel.Children.Add(new TextBlock
+            {
+                Text = "Open a Git repository folder to inspect live status, diffs, & commits.",
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                FontSize = 10.5,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(4, 10, 4, 4),
+            });
+            return;
+        }
+
+        BtnStageAll.IsEnabled = true;
+        TxtGitBranch.Text = $"⎇ {snap.BranchName}";
+        BtnSideGit.Content = snap.ChangedFiles.Count > 0 ? $"⎇ Git ({snap.ChangedFiles.Count})" : "⎇ Git";
+        TxtFooterGit.Text = $"⎇ {snap.BranchName}" + (snap.ChangedFiles.Count > 0 ? $" ({snap.ChangedFiles.Count}*)" : " ✓");
+
+        if (snap.ChangedFiles.Count == 0)
+        {
+            GitChangesPanel.Children.Add(new TextBlock
+            {
+                Text = "✓ Working tree clean",
+                FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
+                FontSize = 10.5,
+                Foreground = (Brush)Application.Current.Resources["BrushSuccess"],
+                Margin = new Thickness(4, 8, 4, 4),
+            });
+        }
+        else
+        {
+            foreach (var ch in snap.ChangedFiles)
+            {
+                var item = ch;
+                var row = new Border
+                {
+                    Background = (Brush)Application.Current.Resources["BrushPanelElevated"],
+                    BorderBrush = (Brush)Application.Current.Resources["BrushBorderSubtle"],
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(6, 4, 4, 4),
+                    Margin = new Thickness(0, 0, 0, 4),
+                };
+
+                var dp = new DockPanel();
+
+                // Right mini action buttons: Diff + Stage/Unstage
+                var btns = new StackPanel { Orientation = Orientation.Horizontal };
+                DockPanel.SetDock(btns, Dock.Right);
+
+                var diffBtn = MakeMiniBtn("Diff", async () => await ShowFileDiffAsync(item.FullPath, item.IsUntracked));
+                var stageBtn = MakeMiniBtn(item.IsStaged ? "−" : "+", async () =>
+                {
+                    if (item.IsStaged)
+                        await ForgeGitService.UnstageFileAsync(snap.RepoRoot, item.RelativePath);
+                    else
+                        await ForgeGitService.StageFileAsync(snap.RepoRoot, item.RelativePath);
+                    await RefreshWorkspaceAndGitAsync();
+                });
+                stageBtn.ToolTip = item.IsStaged ? "Unstage file" : "Stage file";
+                btns.Children.Add(diffBtn);
+                btns.Children.Add(stageBtn);
+                dp.Children.Add(btns);
+
+                // Left clickable status badge + filename
+                var info = new StackPanel { Cursor = Cursors.Hand };
+                var topLine = new StackPanel { Orientation = Orientation.Horizontal };
+                topLine.Children.Add(new TextBlock
+                {
+                    Text = item.IsStaged ? $"●{item.Badge} " : $"{item.Badge} ",
+                    FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
+                    FontSize = 10,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = ResolveGitBadgeBrush(item.Badge),
+                });
+                topLine.Children.Add(new TextBlock
+                {
+                    Text = item.FileName,
+                    FontSize = 11,
+                    Foreground = (Brush)Application.Current.Resources["BrushTextPrimary"],
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+                info.Children.Add(topLine);
+                if (!string.IsNullOrEmpty(item.FolderHint))
+                {
+                    info.Children.Add(new TextBlock
+                    {
+                        Text = item.FolderHint,
+                        FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
+                        FontSize = 8.5,
+                        Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                    });
+                }
+                info.MouseLeftButtonDown += (_, _) =>
+                {
+                    if (File.Exists(item.FullPath))
+                        OpenFile(item.FullPath);
+                };
+                dp.Children.Add(info);
+
+                row.Child = dp;
+                GitChangesPanel.Children.Add(row);
+            }
+        }
+
+        foreach (var commit in snap.RecentCommits)
+        {
+            var c = commit;
+            var row = new Border
+            {
+                Background = Brushes.Transparent,
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(5, 4, 5, 4),
+                Margin = new Thickness(0, 0, 0, 2),
+                Cursor = Cursors.Hand,
+                ToolTip = $"{c.ShortHash} — {c.Subject} ({c.RelativeDate})\nClick to view commit diff",
+            };
+            var sp = new StackPanel();
+            var line1 = new DockPanel();
+            var dt = new TextBlock
+            {
+                Text = c.RelativeDate,
+                FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
+                FontSize = 8.5,
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+            };
+            DockPanel.SetDock(dt, Dock.Right);
+            line1.Children.Add(dt);
+            line1.Children.Add(new TextBlock
+            {
+                Text = c.ShortHash,
+                FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
+                FontSize = 9.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = (Brush)Application.Current.Resources["BrushAccentPrimary"],
+            });
+            sp.Children.Add(line1);
+            sp.Children.Add(new TextBlock
+            {
+                Text = c.Subject,
+                FontSize = 10.5,
+                Foreground = (Brush)Application.Current.Resources["BrushTextSecondary"],
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            row.Child = sp;
+            row.MouseEnter += (_, _) => row.Background = (Brush)Application.Current.Resources["BrushHover"];
+            row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
+            row.MouseLeftButtonDown += async (_, _) => await ShowCommitDiffAsync(c);
+            GitCommitsPanel.Children.Add(row);
+        }
+    }
+
+    private Button MakeMiniBtn(string text, Func<Task> action)
+    {
+        var b = new Button
+        {
+            Content = text,
+            Style = (Style)Resources["EdBtn"],
+            Padding = new Thickness(5, 1, 5, 1),
+            FontSize = 9.5,
+            Margin = new Thickness(3, 0, 0, 0),
+        };
+        b.Click += async (_, e) =>
+        {
+            e.Handled = true;
+            await action();
+        };
+        return b;
+    }
+
+    // ------------------------------------------------------------------
+    // LIVE COLOR-CODED UNIFIED DIFF VIEWER
+    // ------------------------------------------------------------------
+    private async Task ShowFileDiffAsync(string fullPath, bool isUntracked = false)
+    {
+        var snap = _gitSnapshot ?? await ForgeGitService.GetRepoSnapshotAsync(_workspaceRoot);
+        if (!snap.IsGitRepo)
+        {
+            TxtEditorStatus.Text = "Not inside a Git repository.";
+            return;
+        }
+
+        var diff = await ForgeGitService.GetFileDiffAsync(snap.RepoRoot, fullPath, isUntracked);
+        RenderDiffText($"⎇ Diff: {Path.GetFileName(fullPath)}", diff);
+    }
+
+    private async Task ShowCommitDiffAsync(GitCommitInfo commit)
+    {
+        if (_gitSnapshot is null || !_gitSnapshot.IsGitRepo) return;
+        var patch = await ForgeGitService.GetCommitPatchAsync(_gitSnapshot.RepoRoot, commit.ShortHash);
+        RenderDiffText($"⎇ Commit {commit.ShortHash} — {commit.Subject}", patch);
+    }
+
+    private void RenderDiffText(string header, string diffText)
+    {
+        TxtDiffHeader.Text = header;
+        DiffLinesPanel.Children.Clear();
+
+        var mono = (FontFamily)Application.Current.Resources["FontMono"];
+        var okBrush = (Brush)Application.Current.Resources["BrushSuccess"];
+        var delBrush = (Brush)Application.Current.Resources["BrushDestructive"];
+        var hunkBrush = (Brush)Application.Current.Resources["BrushAccentPrimary"];
+        var hdrBrush = (Brush)Application.Current.Resources["BrushWarmAlert"];
+        var normBrush = (Brush)Application.Current.Resources["BrushTextPrimary"];
+
+        var addBg = new SolidColorBrush(Color.FromArgb(34, 127, 224, 158));
+        var delBg = new SolidColorBrush(Color.FromArgb(34, 240, 127, 133));
+        addBg.Freeze();
+        delBg.Freeze();
+
+        foreach (var raw in diffText.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            Brush fg = normBrush;
+            Brush bg = Brushes.Transparent;
+
+            if (line.StartsWith("+++") || line.StartsWith("---") || line.StartsWith("diff ") || line.StartsWith("# ──"))
+                fg = hdrBrush;
+            else if (line.StartsWith("@@"))
+                fg = hunkBrush;
+            else if (line.StartsWith('+'))
+            {
+                fg = okBrush;
+                bg = addBg;
+            }
+            else if (line.StartsWith('-'))
+            {
+                fg = delBrush;
+                bg = delBg;
+            }
+
+            DiffLinesPanel.Children.Add(new Border
+            {
+                Background = bg,
+                Padding = new Thickness(4, 1, 4, 1),
+                Child = new TextBlock
+                {
+                    Text = line,
+                    FontFamily = mono,
+                    FontSize = 11.5,
+                    Foreground = fg,
+                },
+            });
+        }
+
+        _showingDiff = true;
+        CodeEditor.Visibility = Visibility.Collapsed;
+        DiffOverlay.Visibility = Visibility.Visible;
+        BtnToggleDiff.Style = (Style)Resources["EdAccentBtn"];
+    }
+
+    private void HideDiffView()
+    {
+        if (!_showingDiff) return;
+        _showingDiff = false;
+        DiffOverlay.Visibility = Visibility.Collapsed;
+        CodeEditor.Visibility = Visibility.Visible;
+        BtnToggleDiff.Style = (Style)Resources["EdBtn"];
+    }
+
+    // ------------------------------------------------------------------
+    // HELPERS & EVENT HANDLERS
+    // ------------------------------------------------------------------
+    private static Brush ResolveGitBadgeBrush(string badge)
+    {
+        var key = badge switch
+        {
+            "?" or "A" => "BrushSuccess",
+            "D" => "BrushDestructive",
+            _ => "BrushWarmAlert",
+        };
+        return (Brush)Application.Current.Resources[key];
+    }
+
+    private static string PickFileGlyph(string ext) => ext.ToLowerInvariant() switch
+    {
+        ".ps1" or ".psm1" or ".psd1" => "Ω",
+        ".py" => "🐍",
+        ".cs" => "◈",
+        ".xaml" or ".xml" or ".csproj" => "◇",
+        ".json" => "{}",
+        ".md" or ".txt" => "☆",
+        ".bat" or ".cmd" => "⌘",
+        _ => "·",
+    };
+
     private static IHighlightingDefinition? ResolveHighlighting(string filePath)
     {
         var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        IHighlightingDefinition? def;
         if (ext is ".json")
-            return HighlightingManager.Instance.GetDefinition("JavaScript");
-        if (ext is ".xaml" or ".csproj" or ".manifest")
-            return HighlightingManager.Instance.GetDefinition("XML");
-        if (ext is ".ps1" or ".psm1" or ".psd1")
-            return HighlightingManager.Instance.GetDefinition("PowerShell");
-        return HighlightingManager.Instance.GetDefinitionByExtension(ext);
+            def = HighlightingManager.Instance.GetDefinition("JavaScript");
+        else if (ext is ".xaml" or ".csproj" or ".manifest")
+            def = HighlightingManager.Instance.GetDefinition("XML");
+        else if (ext is ".ps1" or ".psm1" or ".psd1")
+            def = HighlightingManager.Instance.GetDefinition("PowerShell");
+        else
+            def = HighlightingManager.Instance.GetDefinitionByExtension(ext);
+
+        if (def is not null)
+            ApplyCosmicDarkSyntaxPalette(def);
+        return def;
     }
 
-    private void UpdateHeaderAndBadges(string? statusMsg = null)
+    private static readonly HashSet<string> PatchedHighlightings = new(StringComparer.OrdinalIgnoreCase);
+
+    private static void ApplyCosmicDarkSyntaxPalette(IHighlightingDefinition def)
     {
-        var name = string.IsNullOrWhiteSpace(_currentFilePath) ? "Untitled" : Path.GetFileName(_currentFilePath);
-        TxtFileName.Text = _isDirty ? $"● {name}" : name;
-        BtnToggleLineEnding.Content = _lineEnding == "\r\n" ? "CRLF" : "LF";
-        BtnToggleBom.Content = _hasUtf8Bom ? "UTF-8 BOM" : "UTF-8";
+        if (!PatchedHighlightings.Add(def.Name)) return;
+
+        foreach (var hc in def.NamedHighlightingColors)
+        {
+            var name = hc.Name ?? "";
+            Color? mapped = null;
+            if (name.Contains("Comment", StringComparison.OrdinalIgnoreCase))
+                mapped = Color.FromRgb(126, 152, 148); // Calm sage muted
+            else if (name.Contains("String", StringComparison.OrdinalIgnoreCase) || name.Contains("Char", StringComparison.OrdinalIgnoreCase))
+                mapped = Color.FromRgb(245, 198, 138); // Warm cosmic peach-gold
+            else if (name.Contains("Keyword", StringComparison.OrdinalIgnoreCase) || name.Contains("Control", StringComparison.OrdinalIgnoreCase))
+                mapped = Color.FromRgb(186, 168, 255); // Soft nebula lavender
+            else if (name.Contains("Variable", StringComparison.OrdinalIgnoreCase) || name.Contains("Attribute", StringComparison.OrdinalIgnoreCase))
+                mapped = Color.FromRgb(124, 224, 206); // Bioluminescent seafoam
+            else if (name.Contains("Number", StringComparison.OrdinalIgnoreCase) || name.Contains("Digit", StringComparison.OrdinalIgnoreCase))
+                mapped = Color.FromRgb(162, 232, 180); // Pastel mint
+            else if (name.Contains("Tag", StringComparison.OrdinalIgnoreCase) || name.Contains("Type", StringComparison.OrdinalIgnoreCase) || name.Contains("Class", StringComparison.OrdinalIgnoreCase))
+                mapped = Color.FromRgb(138, 200, 255); // Starlight sky blue
+            else if (name.Contains("Method", StringComparison.OrdinalIgnoreCase) || name.Contains("Function", StringComparison.OrdinalIgnoreCase) || name.Contains("Command", StringComparison.OrdinalIgnoreCase))
+                mapped = Color.FromRgb(243, 210, 133); // Celestial gold
+            else if (hc.Foreground?.GetColor(null) is Color orig)
+            {
+                // Auto-lift any dark ink (luminance < 120) so nothing ever disappears on dark ClearGlass
+                double lum = 0.299 * orig.R + 0.587 * orig.G + 0.114 * orig.B;
+                if (lum < 125)
+                    mapped = Color.FromRgb(
+                        (byte)Math.Min(255, orig.R + 120),
+                        (byte)Math.Min(255, orig.G + 120),
+                        (byte)Math.Min(255, orig.B + 135));
+            }
+
+            if (mapped.HasValue)
+                hc.Foreground = new SimpleHighlightingBrush(mapped.Value);
+        }
+    }
+
+    private void UpdateFooterBadges(string? statusMsg = null)
+    {
+        var tab = ActiveTab;
+        if (tab is not null)
+        {
+            BtnToggleLineEnding.Content = tab.LineEnding == "\r\n" ? "CRLF" : "LF";
+            BtnToggleBom.Content = tab.HasUtf8Bom ? "UTF-8 BOM" : "UTF-8";
+        }
         if (statusMsg is not null)
             TxtEditorStatus.Text = statusMsg;
     }
 
     private void CodeEditor_TextChanged(object? sender, EventArgs e)
     {
-        if (_suppressDirty) return;
-        if (!_isDirty)
+        if (_suppressDirty || ActiveTab is null) return;
+        if (!ActiveTab.IsDirty)
         {
-            _isDirty = true;
-            UpdateHeaderAndBadges();
+            ActiveTab.IsDirty = true;
+            RenderTabStrip();
         }
     }
 
     private void UserControl_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+        if (Keyboard.Modifiers == ModifierKeys.Control)
         {
-            SaveCurrentFile();
-            e.Handled = true;
+            if (e.Key == Key.S)
+            {
+                SaveCurrentFile();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.W)
+            {
+                CloseTab(_activeTabIndex);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Tab && _tabs.Count > 1)
+            {
+                ActivateTab((_activeTabIndex + 1) % _tabs.Count);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void BtnToggleSidebar_Click(object sender, RoutedEventArgs e)
+    {
+        _sidebarVisible = !_sidebarVisible;
+        SidebarCol.Width = _sidebarVisible ? new GridLength(252) : new GridLength(0);
+        SidebarSplitterCol.Width = _sidebarVisible ? new GridLength(7) : new GridLength(0);
+        WorkspaceSidebar.Visibility = _sidebarVisible ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceSplitter.Visibility = _sidebarVisible ? Visibility.Visible : Visibility.Collapsed;
+        BtnToggleSidebar.Style = (Style)Resources[_sidebarVisible ? "EdAccentBtn" : "EdBtn"];
+    }
+
+    private void BtnSideFiles_Click(object sender, RoutedEventArgs e)
+    {
+        PaneFiles.Visibility = Visibility.Visible;
+        PaneGit.Visibility = Visibility.Collapsed;
+        BtnSideFiles.Style = (Style)Resources["EdAccentBtn"];
+        BtnSideGit.Style = (Style)Resources["EdBtn"];
+    }
+
+    private void BtnSideGit_Click(object sender, RoutedEventArgs e)
+    {
+        PaneFiles.Visibility = Visibility.Collapsed;
+        PaneGit.Visibility = Visibility.Visible;
+        BtnSideFiles.Style = (Style)Resources["EdBtn"];
+        BtnSideGit.Style = (Style)Resources["EdAccentBtn"];
+        _ = RefreshGitOnlyAsync();
+    }
+
+    private void BtnRefreshWorkspace_Click(object sender, RoutedEventArgs e) => _ = RefreshWorkspaceAndGitAsync();
+    private void ChkShowAllFiles_Click(object sender, RoutedEventArgs e) => PopulateFileTree();
+    private void BtnNewTab_Click(object sender, RoutedEventArgs e) => OpenNewUntitledTab();
+
+    private void BtnOpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = "Open Workspace Folder in Forge",
+            InitialDirectory = _workspaceRoot,
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            if (!_sidebarVisible) BtnToggleSidebar_Click(sender, e);
+            OpenWorkspaceFolder(dlg.FolderName);
         }
     }
 
@@ -156,9 +920,9 @@ public partial class DeckEditorView : UserControl
     {
         var dlg = new OpenFileDialog
         {
-            Title = "Open Script, Theme, or Config",
+            Title = "Open Script, Theme, or Config in Forge",
             Filter = "Scripts & Config|*.ps1;*.psm1;*.py;*.json;*.cs;*.xaml;*.md;*.txt;*.bat|All Files|*.*",
-            InitialDirectory = MothershipPaths.Root,
+            InitialDirectory = _workspaceRoot,
         };
         if (dlg.ShowDialog() == true)
             OpenFile(dlg.FileName);
@@ -180,18 +944,72 @@ public partial class DeckEditorView : UserControl
 
     private void BtnSave_Click(object sender, RoutedEventArgs e) => SaveCurrentFile();
 
+    private async void BtnToggleDiff_Click(object sender, RoutedEventArgs e)
+    {
+        if (_showingDiff)
+        {
+            HideDiffView();
+            return;
+        }
+        if (ActiveTab?.FilePath is { Length: > 0 } fp)
+        {
+            bool untracked = _gitSnapshot?.BadgeByFullPath.TryGetValue(fp, out var b) == true && b == "?";
+            await ShowFileDiffAsync(fp, untracked);
+        }
+        else
+        {
+            TxtEditorStatus.Text = "Open a saved file in a Git repo to inspect its live diff.";
+        }
+    }
+
+    private void BtnCloseDiff_Click(object sender, RoutedEventArgs e) => HideDiffView();
+
+    private async void BtnStageAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gitSnapshot is null || !_gitSnapshot.IsGitRepo) return;
+        await ForgeGitService.StageAllAsync(_gitSnapshot.RepoRoot);
+        await RefreshWorkspaceAndGitAsync();
+        TxtEditorStatus.Text = "✓ Staged all changes (git add -A)";
+    }
+
+    private async void BtnGitCommit_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gitSnapshot is null || !_gitSnapshot.IsGitRepo) return;
+        var msg = TxtCommitMsg.Text.Trim();
+        if (string.IsNullOrWhiteSpace(msg))
+        {
+            TxtEditorStatus.Text = "! Enter a commit message first.";
+            return;
+        }
+        var res = await ForgeGitService.CommitAsync(_gitSnapshot.RepoRoot, msg);
+        if (res.Success)
+        {
+            TxtCommitMsg.Text = "";
+            await RefreshWorkspaceAndGitAsync();
+            TxtEditorStatus.Text = $"✓ Committed: {msg}";
+        }
+        else
+        {
+            TxtEditorStatus.Text = $"! Commit failed: {(string.IsNullOrWhiteSpace(res.StdErr) ? res.StdOut : res.StdErr).Trim()}";
+        }
+    }
+
     private void BtnToggleLineEnding_Click(object sender, RoutedEventArgs e)
     {
-        _lineEnding = _lineEnding == "\r\n" ? "\n" : "\r\n";
-        _isDirty = true;
-        UpdateHeaderAndBadges($"Line ending set to {(_lineEnding == "\r\n" ? "CRLF" : "LF")}.");
+        if (ActiveTab is null) return;
+        ActiveTab.LineEnding = ActiveTab.LineEnding == "\r\n" ? "\n" : "\r\n";
+        ActiveTab.IsDirty = true;
+        RenderTabStrip();
+        UpdateFooterBadges($"Line ending set to {(ActiveTab.LineEnding == "\r\n" ? "CRLF" : "LF")}.");
     }
 
     private void BtnToggleBom_Click(object sender, RoutedEventArgs e)
     {
-        _hasUtf8Bom = !_hasUtf8Bom;
-        _isDirty = true;
-        UpdateHeaderAndBadges($"Encoding set to {(_hasUtf8Bom ? "UTF-8 with BOM" : "UTF-8 (no BOM)")}.");
+        if (ActiveTab is null) return;
+        ActiveTab.HasUtf8Bom = !ActiveTab.HasUtf8Bom;
+        ActiveTab.IsDirty = true;
+        RenderTabStrip();
+        UpdateFooterBadges($"Encoding set to {(ActiveTab.HasUtf8Bom ? "UTF-8 with BOM" : "UTF-8 (no BOM)")}.");
     }
 
     private void BtnRunPs7_Click(object sender, RoutedEventArgs e) => RunWith(TerminalProfileKind.PowerShell7, isPython: false);
@@ -200,22 +1018,25 @@ public partial class DeckEditorView : UserControl
 
     private void RunWith(TerminalProfileKind runtime, bool isPython)
     {
-        if (!string.IsNullOrWhiteSpace(_currentFilePath) && _isDirty)
+        var tab = ActiveTab;
+        if (tab is null) return;
+
+        if (!string.IsNullOrWhiteSpace(tab.FilePath) && tab.IsDirty)
             SaveCurrentFile();
 
         string targetPath;
-        if (!string.IsNullOrWhiteSpace(_currentFilePath) && File.Exists(_currentFilePath))
+        if (!string.IsNullOrWhiteSpace(tab.FilePath) && File.Exists(tab.FilePath))
         {
-            targetPath = _currentFilePath;
+            targetPath = tab.FilePath;
         }
         else
         {
             var ext = isPython ? ".py" : ".ps1";
             targetPath = Path.Combine(Path.GetTempPath(), $"mship_scratch{ext}");
-            EditorDocumentHelper.Save(targetPath, CodeEditor.Text, !isPython && runtime == TerminalProfileKind.PowerShell51, "\r\n");
+            EditorDocumentHelper.Save(targetPath, tab.Document.Text, !isPython && runtime == TerminalProfileKind.PowerShell51, "\r\n");
         }
 
-        var dir = Path.GetDirectoryName(targetPath) ?? MothershipPaths.Root;
+        var dir = Path.GetDirectoryName(targetPath) ?? _workspaceRoot;
         var esc = targetPath.Replace("'", "''");
         var cmd = isPython ? $"python '{esc}'" : $"& '{esc}'";
         var title = isPython ? $"Py {Path.GetFileName(targetPath)}" : $"Ω {Path.GetFileName(targetPath)}";

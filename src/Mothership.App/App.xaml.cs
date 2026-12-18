@@ -67,6 +67,8 @@ public partial class App : Application
                 cmd = "snooper";
             else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase)))
                 cmd = "visor";
+            else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
+                cmd = "forge";
             else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } argPath && File.Exists(argPath))
                 cmd = $"open-file:{Path.GetFullPath(argPath)}";
 
@@ -133,6 +135,8 @@ public partial class App : Application
                     _mainWindow.OpenStellarSnooper();
                 else if (cmd.Equals("visor", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenStellarVisor();
+                else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFileInEditor(cmd["open-file:".Length..]);
                 else
@@ -151,6 +155,14 @@ public partial class App : Application
             _mainWindow.OpenStellarSnooper(MothershipPaths.Root, mapTree: false);
         else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarVisor();
+        else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
+        {
+            _mainWindow.OpenFolderInForge(MothershipPaths.Root);
+            var readme = Path.Combine(MothershipPaths.Root, "README.md");
+            var boot = Path.Combine(MothershipPaths.Root, "bootstrap.ps1");
+            if (File.Exists(readme)) _mainWindow.OpenFileInEditor(readme);
+            if (File.Exists(boot)) _mainWindow.OpenFileInEditor(boot);
+        }
         else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialFile && File.Exists(initialFile))
             _mainWindow.OpenFileInEditor(Path.GetFullPath(initialFile));
     }
@@ -333,6 +345,10 @@ public partial class App : Application
             var pingMs = await visor.ProbeLatencyAsync();
             visor.SampleBandwidthAndRecord();
             lines.Add($"StellarVisor: nic='{nic.Name}' ip={nic.IPv4} ping={pingMs:0.0}ms kaomojis={visor.Lore.AlienKaomojis.Optimal.Count} quotes={visor.Lore.AlienMessages.Count}");
+
+            // Forge Live Git service check
+            var gitSnap = await ForgeGitService.GetRepoSnapshotAsync(MothershipPaths.Root);
+            lines.Add($"ForgeGit: isRepo={gitSnap.IsGitRepo} branch='{gitSnap.BranchName}' changed={gitSnap.ChangedFiles.Count} commits={gitSnap.RecentCommits.Count}");
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }
