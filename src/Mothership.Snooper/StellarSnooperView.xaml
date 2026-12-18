@@ -1,0 +1,450 @@
+<UserControl x:Class="Mothership.Snooper.StellarSnooperView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             Foreground="{DynamicResource BrushTextPrimary}"
+             PreviewKeyDown="UserControl_PreviewKeyDown">
+    <UserControl.Resources>
+        <Style x:Key="SnpBtn" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SnpAccentBtn" TargetType="Button" BasedOn="{StaticResource SnpBtn}">
+            <Setter Property="Background" Value="{DynamicResource BrushAccentPrimary}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushCanvasOpaque}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="SnpGridHeader" TargetType="GridViewColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+            <Setter Property="FontSize" Value="10" />
+        </Style>
+
+        <Style x:Key="SnpListItem" TargetType="ListViewItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+            <Setter Property="Padding" Value="4,3" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListViewItem">
+                        <Border x:Name="RowBd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <GridViewRowPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBd" Property="Background" Value="{DynamicResource BrushHover}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="RowBd" Property="Background" Value="{DynamicResource BrushHover}" />
+                                <Setter TargetName="RowBd" Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
+                                <Setter TargetName="RowBd" Property="BorderThickness" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource BrushPanel}"
+            BorderBrush="{DynamicResource BrushBorderSubtle}"
+            BorderThickness="1"
+            CornerRadius="{DynamicResource RadiusPanel}"
+            Padding="10">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Row 0: Brand + Drive Picker + Target Path + Disk Usage Pill -->
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="🔍 STELLAR SNOOPER"
+                           FontFamily="{DynamicResource FontMono}"
+                           FontSize="12"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource BrushAccentPrimary}"
+                           VerticalAlignment="Center"
+                           Margin="2,0,10,0" />
+
+                <ComboBox x:Name="ComboDrive"
+                          Grid.Column="1"
+                          Width="195"
+                          Height="26"
+                          FontSize="11"
+                          Margin="0,0,6,0"
+                          VerticalContentAlignment="Center"
+                          SelectionChanged="ComboDrive_SelectionChanged" />
+
+                <Border Grid.Column="2"
+                        Background="{DynamicResource BrushPanelElevated}"
+                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8,2"
+                        Margin="0,0,6,0">
+                    <TextBox x:Name="TxtTarget"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Foreground="{DynamicResource BrushTextPrimary}"
+                             CaretBrush="{DynamicResource BrushAccentPrimary}"
+                             FontFamily="{DynamicResource FontMono}"
+                             FontSize="11"
+                             VerticalContentAlignment="Center"
+                             ToolTip="Target drive or folder path to analyze, search, or map"
+                             LostFocus="TxtTarget_LostFocus" />
+                </Border>
+
+                <Button Grid.Column="3"
+                        Content="Browse..."
+                        Style="{StaticResource SnpBtn}"
+                        Margin="0,0,8,0"
+                        Click="BtnBrowseTarget_Click" />
+
+                <Border Grid.Column="4"
+                        Background="{DynamicResource BrushPanelElevated}"
+                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8,3"
+                        VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="54" Height="6" CornerRadius="3" Background="{DynamicResource BrushCanvas}" Margin="0,0,7,0">
+                            <Border x:Name="DriveUsageFill" HorizontalAlignment="Left" Width="24" CornerRadius="3" Background="{DynamicResource BrushAccentPrimary}" />
+                        </Border>
+                        <TextBlock x:Name="TxtDriveSummary"
+                                   Text="--"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="9.5"
+                                   Foreground="{DynamicResource BrushTextSecondary}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Row 1: Mode Switcher Pills + Run / Stop / Export Controls -->
+            <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button x:Name="BtnModeStorage" Content="📊 Storage Analyzer" Style="{StaticResource SnpAccentBtn}" Margin="0,0,5,0" Click="BtnModeStorage_Click" />
+                    <Button x:Name="BtnModeSearch" Content="🔍 File Searcher" Style="{StaticResource SnpBtn}" Margin="0,0,5,0" Click="BtnModeSearch_Click" />
+                    <Button x:Name="BtnModeMapper" Content="🗺 Directory Mapper" Style="{StaticResource SnpBtn}" Click="BtnModeMapper_Click" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BtnRunAction" Content="▶ Scan Storage" Style="{StaticResource SnpAccentBtn}" Margin="0,0,5,0" Click="BtnRunAction_Click" />
+                    <Button x:Name="BtnStopAction" Content="⏹ Stop" Style="{StaticResource SnpBtn}" Foreground="{DynamicResource BrushDestructive}" Margin="0,0,5,0" IsEnabled="False" Click="BtnStopAction_Click" />
+                    <Button x:Name="BtnExportReport" Content="💾 Export..." Style="{StaticResource SnpBtn}" Click="BtnExportReport_Click" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Row 2: Active Tool Workspace -->
+            <Grid Grid.Row="2">
+                <!-- MODE 1: STORAGE SPACE ANALYZER -->
+                <Border x:Name="PaneStorage"
+                        Background="{DynamicResource BrushViewport}"
+                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                <Button x:Name="BtnSubFiles" Content="Largest Files" Style="{StaticResource SnpAccentBtn}" Padding="8,3" FontSize="10.5" Margin="0,0,4,0" Click="BtnSubFiles_Click" />
+                                <Button x:Name="BtnSubFolders" Content="Largest Folders" Style="{StaticResource SnpBtn}" Padding="8,3" FontSize="10.5" Margin="0,0,4,0" Click="BtnSubFolders_Click" />
+                                <Button x:Name="BtnSubExt" Content="By Extension" Style="{StaticResource SnpBtn}" Padding="8,3" FontSize="10.5" Click="BtnSubExt_Click" />
+                            </StackPanel>
+
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <CheckBox x:Name="ChkIncludeHidden" Content="Include hidden" IsChecked="True" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <TextBlock Text="Top:" Foreground="{DynamicResource BrushTextMuted}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                <ComboBox x:Name="ComboTopLimit" Width="64" Height="22" FontSize="10.5" SelectedIndex="1">
+                                    <ComboBoxItem Content="25" />
+                                    <ComboBoxItem Content="50" />
+                                    <ComboBoxItem Content="100" />
+                                    <ComboBoxItem Content="250" />
+                                </ComboBox>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- Sub-View A: Top Largest Files -->
+                        <ListView x:Name="ListTopFiles"
+                                  Grid.Row="1"
+                                  Background="Transparent"
+                                  BorderThickness="0"
+                                  Foreground="{DynamicResource BrushTextPrimary}"
+                                  ItemContainerStyle="{StaticResource SnpListItem}"
+                                  MouseDoubleClick="ListTopFiles_MouseDoubleClick">
+                            <ListView.View>
+                                <GridView ColumnHeaderContainerStyle="{StaticResource SnpGridHeader}">
+                                    <GridViewColumn Header="#" Width="40" DisplayMemberBinding="{Binding Rank}" />
+                                    <GridViewColumn Header="File Name" Width="250" DisplayMemberBinding="{Binding Name}" />
+                                    <GridViewColumn Header="Type" Width="74" DisplayMemberBinding="{Binding Extension}" />
+                                    <GridViewColumn Header="Size" Width="96" DisplayMemberBinding="{Binding FormattedSize}" />
+                                    <GridViewColumn Header="Directory" Width="460" DisplayMemberBinding="{Binding Directory}" />
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+
+                        <!-- Sub-View B: Top Largest Folders -->
+                        <ListView x:Name="ListTopFolders"
+                                  Grid.Row="1"
+                                  Visibility="Collapsed"
+                                  Background="Transparent"
+                                  BorderThickness="0"
+                                  Foreground="{DynamicResource BrushTextPrimary}"
+                                  ItemContainerStyle="{StaticResource SnpListItem}"
+                                  MouseDoubleClick="ListTopFolders_MouseDoubleClick">
+                            <ListView.View>
+                                <GridView ColumnHeaderContainerStyle="{StaticResource SnpGridHeader}">
+                                    <GridViewColumn Header="#" Width="40" DisplayMemberBinding="{Binding Rank}" />
+                                    <GridViewColumn Header="Size" Width="100" DisplayMemberBinding="{Binding FormattedSize}" />
+                                    <GridViewColumn Header="Share" Width="72" DisplayMemberBinding="{Binding ShareText}" />
+                                    <GridViewColumn Header="Folder Path" Width="680" DisplayMemberBinding="{Binding FullPath}" />
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+
+                        <!-- Sub-View C: Extension Analytics -->
+                        <ListView x:Name="ListExtensions"
+                                  Grid.Row="1"
+                                  Visibility="Collapsed"
+                                  Background="Transparent"
+                                  BorderThickness="0"
+                                  Foreground="{DynamicResource BrushTextPrimary}"
+                                  ItemContainerStyle="{StaticResource SnpListItem}">
+                            <ListView.View>
+                                <GridView ColumnHeaderContainerStyle="{StaticResource SnpGridHeader}">
+                                    <GridViewColumn Header="Extension" Width="120" DisplayMemberBinding="{Binding Extension}" />
+                                    <GridViewColumn Header="Files" Width="95" DisplayMemberBinding="{Binding FileCount}" />
+                                    <GridViewColumn Header="Total Size" Width="115" DisplayMemberBinding="{Binding FormattedSize}" />
+                                    <GridViewColumn Header="Share %" Width="90" DisplayMemberBinding="{Binding ShareText}" />
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                    </Grid>
+                </Border>
+
+                <!-- MODE 2: RELEVANCE-RANKED FILE SEARCHER -->
+                <Border x:Name="PaneSearch"
+                        Visibility="Collapsed"
+                        Background="{DynamicResource BrushViewport}"
+                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Background="{DynamicResource BrushPanelElevated}"
+                                    BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="8,3"
+                                    Margin="0,0,8,0">
+                                <TextBox x:Name="TxtSearchQuery"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Foreground="{DynamicResource BrushTextPrimary}"
+                                         CaretBrush="{DynamicResource BrushAccentPrimary}"
+                                         FontFamily="{DynamicResource FontUi}"
+                                         FontSize="12"
+                                         VerticalContentAlignment="Center"
+                                         ToolTip="Filename query (leave blank to rank all matching extensions by size; press Enter to search)"
+                                         KeyDown="TxtSearchQuery_KeyDown" />
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock Text="Ext:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                <ComboBox x:Name="ComboSearchExt" Width="84" Height="24" IsEditable="True" Text="ANY">
+                                    <ComboBoxItem Content="ANY" />
+                                    <ComboBoxItem Content="md" />
+                                    <ComboBoxItem Content="txt" />
+                                    <ComboBoxItem Content="py" />
+                                    <ComboBoxItem Content="cs" />
+                                    <ComboBoxItem Content="ps1" />
+                                    <ComboBoxItem Content="json" />
+                                    <ComboBoxItem Content="png" />
+                                    <ComboBoxItem Content="mp4" />
+                                    <ComboBoxItem Content="pdf" />
+                                    <ComboBoxItem Content="zip" />
+                                    <ComboBoxItem Content="exe" />
+                                </ComboBox>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Limit:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                <ComboBox x:Name="ComboSearchLimit" Width="68" Height="24" SelectedIndex="2">
+                                    <ComboBoxItem Content="25" />
+                                    <ComboBoxItem Content="50" />
+                                    <ComboBoxItem Content="100" />
+                                    <ComboBoxItem Content="250" />
+                                    <ComboBoxItem Content="500" />
+                                    <ComboBoxItem Content="ALL" />
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+
+                        <ListView x:Name="ListSearchResults"
+                                  Grid.Row="1"
+                                  Background="Transparent"
+                                  BorderThickness="0"
+                                  Foreground="{DynamicResource BrushTextPrimary}"
+                                  ItemContainerStyle="{StaticResource SnpListItem}"
+                                  MouseDoubleClick="ListSearchResults_MouseDoubleClick">
+                            <ListView.View>
+                                <GridView ColumnHeaderContainerStyle="{StaticResource SnpGridHeader}">
+                                    <GridViewColumn Header="#" Width="38" DisplayMemberBinding="{Binding Rank}" />
+                                    <GridViewColumn Header="Match" Width="66" DisplayMemberBinding="{Binding RelevanceText}" />
+                                    <GridViewColumn Header="File Name" Width="230" DisplayMemberBinding="{Binding Name}" />
+                                    <GridViewColumn Header="Type" Width="70" DisplayMemberBinding="{Binding Extension}" />
+                                    <GridViewColumn Header="Size" Width="90" DisplayMemberBinding="{Binding FormattedSize}" />
+                                    <GridViewColumn Header="Directory" Width="420" DisplayMemberBinding="{Binding Directory}" />
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                    </Grid>
+                </Border>
+
+                <!-- MODE 3: VISUAL ASCII DIRECTORY TREE MAPPER -->
+                <Border x:Name="PaneMapper"
+                        Visibility="Collapsed"
+                        Background="{DynamicResource BrushViewport}"
+                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Depth:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <ComboBox x:Name="ComboMapDepth" Width="80" Height="24" SelectedIndex="1" Margin="0,0,12,0">
+                                    <ComboBoxItem Content="2" />
+                                    <ComboBoxItem Content="3" />
+                                    <ComboBoxItem Content="4" />
+                                    <ComboBoxItem Content="5" />
+                                    <ComboBoxItem Content="6" />
+                                    <ComboBoxItem Content="Full" />
+                                </ComboBox>
+                                <CheckBox x:Name="ChkMapIgnoreHidden" Content="Hide dotfiles (.git, etc.)" IsChecked="True" Foreground="{DynamicResource BrushTextPrimary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <CheckBox x:Name="ChkMapFoldersOnly" Content="Folders only" Foreground="{DynamicResource BrushTextPrimary}" FontSize="11" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <Button DockPanel.Dock="Right"
+                                    Content="📋 Copy Tree"
+                                    Style="{StaticResource SnpBtn}"
+                                    HorizontalAlignment="Right"
+                                    Click="BtnCopyTree_Click" />
+                        </DockPanel>
+
+                        <TextBox x:Name="TxtTreeOutput"
+                                 Grid.Row="1"
+                                 IsReadOnly="True"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Foreground="{DynamicResource BrushTextPrimary}"
+                                 SelectionBrush="{DynamicResource BrushAccentSecondary}"
+                                 FontFamily="{DynamicResource FontMono}"
+                                 FontSize="11.5"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 Text="Click '▶ Map Tree' to generate a visual ASCII directory map (├──, └──, │)." />
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Row 3: Live Telemetry Status Strip -->
+            <DockPanel Grid.Row="3" Margin="2,8,2,0">
+                <TextBlock x:Name="TxtTelemetry"
+                           DockPanel.Dock="Left"
+                           Text="☆ Ready — choose a drive or folder and click Scan Storage."
+                           FontFamily="{DynamicResource FontMono}"
+                           FontSize="10"
+                           Foreground="{DynamicResource BrushTextSecondary}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right"
+                           Text="Esc = Stop  •  Double-click = Open in Explorer"
+                           FontFamily="{DynamicResource FontMono}"
+                           FontSize="9.5"
+                           Foreground="{DynamicResource BrushTextMuted}"
+                           Margin="12,0,0,0"
+                           VerticalAlignment="Center" />
+            </DockPanel>
+        </Grid>
+    </Border>
+</UserControl>

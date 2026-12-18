@@ -173,6 +173,18 @@
                                         <Button Style="{StaticResource CozyButton}"
                                                 HorizontalAlignment="Stretch"
                                                 HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBaySnooper_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="🔍  Stellar Snooper" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushSuccess}" />
+                                                <TextBlock Text="Storage analyzer, relevance search, &amp; ASCII tree" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
                                                 Margin="0,0,0,6"
                                                 Padding="10,7"
                                                 Click="BtnBayImpact_Click">
@@ -188,18 +200,6 @@
                                                    FontSize="8.5"
                                                    Foreground="{DynamicResource BrushTextMuted}"
                                                    Margin="4,0,4,5" />
-
-                                        <Button Style="{StaticResource CozyButton}"
-                                                HorizontalAlignment="Stretch"
-                                                HorizontalContentAlignment="Left"
-                                                Margin="0,0,0,5"
-                                                Padding="10,6"
-                                                Click="BtnBaySnooper_Click">
-                                            <StackPanel>
-                                                <TextBlock Text="🔍  Stellar Snooper" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource BrushTextPrimary}" />
-                                                <TextBlock Text="Storage analyzer &amp; ASCII tree · Native Phase 2" FontSize="9.5" Foreground="{DynamicResource BrushTextMuted}" />
-                                            </StackPanel>
-                                        </Button>
 
                                         <Button Style="{StaticResource CozyButton}"
                                                 HorizontalAlignment="Stretch"
@@ -428,6 +428,7 @@
                     <Grid x:Name="TopWorkspaceHost" Grid.Row="0">
                         <explorer:DualExplorerView x:Name="DeckExplorer" Visibility="Visible" />
                         <ContentControl x:Name="NotesHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="SnooperHost" Visibility="Collapsed" />
                         <ContentControl x:Name="ImpactMapHost" Visibility="Collapsed" />
                         <editor:DeckEditorView x:Name="DeckEditor" Visibility="Collapsed" />
                         <ContentControl x:Name="SettingsHost" Visibility="Collapsed" />
