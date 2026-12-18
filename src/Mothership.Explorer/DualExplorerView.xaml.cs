@@ -16,6 +16,7 @@ public partial class DualExplorerView : UserControl
     public event EventHandler<string>? SyncActiveTerminalRequested;
     public event EventHandler<TerminalActionRequest>? OpenTerminalActionRequested;
     public event EventHandler<string>? OpenInEditorRequested;
+    public event EventHandler<string>? OpenInNotesRequested;
 
     public DualExplorerView()
     {
@@ -43,6 +44,7 @@ public partial class DualExplorerView : UserControl
         pane.SyncActiveTerminalRequested += (_, dir) => SyncActiveTerminalRequested?.Invoke(this, dir);
         pane.OpenTerminalActionRequested += (_, req) => OpenTerminalActionRequested?.Invoke(this, req);
         pane.OpenInEditorRequested += (_, file) => OpenInEditorRequested?.Invoke(this, file);
+        pane.OpenInNotesRequested += (_, file) => OpenInNotesRequested?.Invoke(this, file);
     }
 
     public void AttachDatabase(MothershipDatabase db)

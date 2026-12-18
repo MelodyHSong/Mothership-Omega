@@ -131,10 +131,89 @@
                             <Button x:Name="BtnModeSplit" Content="Split" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource AccentButton}" Click="BtnModeSplit_Click" ToolTip="Explorer + Embedded Terminal" />
                             <Button x:Name="BtnModeExplorer" Content="Explorer" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeExplorer_Click" ToolTip="Full-size Explorer" />
                             <Button x:Name="BtnModeTerminal" Content="Terminal" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeTerminal_Click" ToolTip="Full-size Terminal" />
-                            <Button x:Name="BtnModeImpact" Content="Impact Map" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeImpact_Click" ToolTip="Application Impact Treemap (CPU/RAM)" />
+                            <Button x:Name="BtnBays" Content="✦ Bays ▾" Padding="9,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnBays_Click" ToolTip="Stellar Bays: Notes, Impact Map, Snooper, &amp; Visor" />
                             <Button x:Name="BtnModeEditor" Content="Editor" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeEditor_Click" ToolTip="Built-In AvalonEdit Script &amp; Theme Editor" />
                             <Button x:Name="BtnModeSettings" Content="⚙ Settings" Padding="8,4" Margin="0,0,6,0" Style="{StaticResource CozyButton}" Click="BtnModeSettings_Click" ToolTip="Glass, Watermark, CRT, Sidebar, &amp; Widget Studio" />
                             <Button x:Name="BtnToggleDual" Content="◫ Dual" Padding="8,4" Style="{StaticResource CozyButton}" Click="BtnToggleDual_Click" ToolTip="Toggle Dual-Pane Explorer" />
+
+                            <!-- Sleek Themed Stellar Bays Dropdown Popup -->
+                            <Popup x:Name="BaysPopup"
+                                   PlacementTarget="{Binding ElementName=BtnBays}"
+                                   Placement="Bottom"
+                                   VerticalOffset="6"
+                                   StaysOpen="False"
+                                   AllowsTransparency="True"
+                                   PopupAnimation="Fade">
+                                <Border Background="{DynamicResource BrushCanvasOpaque}"
+                                        BorderBrush="{DynamicResource BrushAccentPrimary}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="8"
+                                        Width="262">
+                                    <StackPanel>
+                                        <TextBlock Text="✦ STELLAR BAYS"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="9.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                                   Margin="4,2,4,8" />
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayNotes_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="☆  Stellar Notes" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushWarmAlert}" />
+                                                <TextBlock Text="Cosmic catalog, pins, &amp; Talking Notes audio" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,6"
+                                                Padding="10,7"
+                                                Click="BtnBayImpact_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="📊  Impact Map" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentPrimary}" />
+                                                <TextBlock Text="Live CPU &amp; RAM process-tree treemap" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="2,2,2,6" />
+                                        <TextBlock Text="COMPANION SUITE (STANDALONE BRIDGE)"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="8.5"
+                                                   Foreground="{DynamicResource BrushTextMuted}"
+                                                   Margin="4,0,4,5" />
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,6"
+                                                Click="BtnBaySnooper_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="🔍  Stellar Snooper" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource BrushTextPrimary}" />
+                                                <TextBlock Text="Storage analyzer &amp; ASCII tree · Native Phase 2" FontSize="9.5" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Padding="10,6"
+                                                Click="BtnBayVisor_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="📡  Stellar Visor" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource BrushTextPrimary}" />
+                                                <TextBlock Text="Live network hologram &amp; alien pilot · Native Phase 3" FontSize="9.5" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
                         </StackPanel>
                     </StackPanel>
 
@@ -348,6 +427,7 @@
                     <!-- Dynamic Top Workspace Host -->
                     <Grid x:Name="TopWorkspaceHost" Grid.Row="0">
                         <explorer:DualExplorerView x:Name="DeckExplorer" Visibility="Visible" />
+                        <ContentControl x:Name="NotesHost" Visibility="Collapsed" />
                         <ContentControl x:Name="ImpactMapHost" Visibility="Collapsed" />
                         <editor:DeckEditorView x:Name="DeckEditor" Visibility="Collapsed" />
                         <ContentControl x:Name="SettingsHost" Visibility="Collapsed" />

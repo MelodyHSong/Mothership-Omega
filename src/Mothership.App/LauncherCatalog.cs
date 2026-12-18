@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using Mothership.Core;
+using Mothership.Notes;
 using Mothership.PowerShell;
 using Mothership.Search;
 using Mothership.Win32;
@@ -21,6 +22,7 @@ public sealed class LauncherCatalog
     private readonly FileSearchService _fileSearch;
     private readonly Action<TerminalProfileKind, string?, string?> _openTerminalTab;
     private readonly Action<string> _openFolderInExplorer;
+    private readonly Action<string?>? _openStellarNotes;
     private readonly Lock _sync = new();
 
     private List<InstalledWindowsApp> _windowsApps = [];
@@ -31,13 +33,15 @@ public sealed class LauncherCatalog
         MothershipDatabase db,
         FileSearchService fileSearch,
         Action<TerminalProfileKind, string?, string?> openTerminalTab,
-        Action<string> openFolderInExplorer)
+        Action<string> openFolderInExplorer,
+        Action<string?>? openStellarNotes = null)
     {
         _themes = themes;
         _db = db;
         _fileSearch = fileSearch;
         _openTerminalTab = openTerminalTab;
         _openFolderInExplorer = openFolderInExplorer;
+        _openStellarNotes = openStellarNotes;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -124,7 +128,30 @@ public sealed class LauncherCatalog
     {
         var entries = new List<LauncherEntry>();
 
-        // 1. Quick Shell Launchers
+        // 1. Quick Shell Launchers & Stellar Bays
+        if (_openStellarNotes is not null)
+        {
+            entries.Add(new("bay:stellar-notes", "Bay", "☆ Stellar Notes", "Open Stellar Notes Bay (catalog, pins, Talking Notes audio)",
+                () => _openStellarNotes(null)));
+
+            try
+            {
+                var vault = new NotesVaultService(_db);
+                foreach (var note in vault.ListNotes())
+                {
+                    var n = note;
+                    var star = n.IsPinned ? "☆ " : "";
+                    entries.Add(new(
+                        $"note:{n.FullPath}",
+                        "Note",
+                        $"{star}{n.Title}",
+                        $"{n.Preview}  •  {n.FormattedDate}",
+                        () => _openStellarNotes(n.FullPath)));
+                }
+            }
+            catch { }
+        }
+
         entries.Add(new("shell:ps7", "PS7", "New PowerShell 7 Terminal", "Open an embedded Ω PowerShell 7 tab",
             () => _openTerminalTab(TerminalProfileKind.PowerShell7, null, "Ω PS7")));
         entries.Add(new("shell:ps51", "PS5.1", "New Windows PowerShell 5.1 Terminal", "Open a legacy Windows PowerShell 5.1 tab",

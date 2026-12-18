@@ -6,6 +6,7 @@ using Hardcodet.Wpf.TaskbarNotification;
 using Mothership.Core;
 using Mothership.Editor;
 using Mothership.Explorer;
+using Mothership.Notes;
 using Mothership.PowerShell;
 using Mothership.Search;
 using Mothership.Telemetry;
@@ -58,6 +59,8 @@ public partial class App : Application
             string cmd = "activate";
             if (e.Args.Any(a => a.Equals("--launcher", StringComparison.OrdinalIgnoreCase)))
                 cmd = "launcher";
+            else if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase)))
+                cmd = "notes";
             else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } argPath && File.Exists(argPath))
                 cmd = $"open-file:{Path.GetFullPath(argPath)}";
 
@@ -92,6 +95,10 @@ public partial class App : Application
             dir =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenDirectoryInExplorer(dir));
+            },
+            notePath =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenStellarNotes(notePath));
             });
 
         _ = _catalog.PreloadWindowsAppsAsync();
@@ -106,6 +113,8 @@ public partial class App : Application
             {
                 if (cmd.Equals("launcher", StringComparison.OrdinalIgnoreCase))
                     _launcherWindow.Summon();
+                else if (cmd.Equals("notes", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarNotes();
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFileInEditor(cmd["open-file:".Length..]);
                 else
@@ -117,8 +126,10 @@ public partial class App : Application
         _mainWindow.Show();
         _widgets.ApplyOnStartupIfEnabled();
 
-        // If launched directly with a file argument, open it straight in the built-in editor
-        if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialFile && File.Exists(initialFile))
+        // If launched directly with --notes or a file argument
+        if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenStellarNotes();
+        else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialFile && File.Exists(initialFile))
             _mainWindow.OpenFileInEditor(Path.GetFullPath(initialFile));
     }
 
@@ -278,6 +289,14 @@ public partial class App : Application
             finally
             {
                 if (File.Exists(tmpEdit)) File.Delete(tmpEdit);
+            }
+
+            // Phase 1: Stellar Notes Vault & Native Talking Notes voice verification
+            var notesVault = new NotesVaultService(db);
+            var existingNotes = notesVault.ListNotes();
+            using (var speech = new TalkingNotesService())
+            {
+                lines.Add($"StellarNotes: vault='{Path.GetFileName(Directory.GetParent(notesVault.VaultDirectory)?.FullName ?? "")}\\{Path.GetFileName(notesVault.VaultDirectory)}' notes={existingNotes.Count} voices={speech.AvailableVoices.Count}");
             }
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
