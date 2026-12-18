@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: core/Loader.ps1
@@ -49,7 +49,12 @@ try {
 
     foreach ($alias in $Aliases) {
         if ($alias -and ($alias -ne $CommandName)) {
-            Set-Alias -Name $alias -Value $CommandName -Scope Global -Force
+            $existing = Get-Alias -Name $alias -ErrorAction SilentlyContinue
+            if ($existing -and ($existing.Options -band [System.Management.Automation.ScopedItemOptions]::AllScope)) {
+                Set-Alias -Name $alias -Value $CommandName -Scope Global -Option AllScope -Force
+            } else {
+                Set-Alias -Name $alias -Value $CommandName -Scope Global -Force
+            }
         }
     }
 }

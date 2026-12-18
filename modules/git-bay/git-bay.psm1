@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: modules/git-bay/git-bay.psm1
@@ -107,7 +107,7 @@ function Undo-MshipGitCommit {
 }
 
 Set-Alias -Name "gs"     -Value "Get-MshipGitStatus"      -Scope Global -Force
-Set-Alias -Name "gl"     -Value "Get-MshipGitLog"         -Scope Global -Force
+Set-Alias -Name "gl"     -Value "Get-MshipGitLog"         -Scope Global -Option AllScope -Force
 Set-Alias -Name "gnew"   -Value "New-MshipGitBranch"      -Scope Global -Force
 Set-Alias -Name "gquick" -Value "Invoke-MshipGitQuickCommit" -Scope Global -Force
 Set-Alias -Name "gundo"  -Value "Undo-MshipGitCommit"     -Scope Global -Force
