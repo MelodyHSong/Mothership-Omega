@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Hardcodet.Wpf.TaskbarNotification;
 using Mothership.Core;
+using Mothership.Explorer;
 using Mothership.PowerShell;
 using Mothership.Win32;
 
@@ -180,7 +181,16 @@ public partial class App : Application
             var matches = catalog.Search("biolum");
             lines.Add($"Fuzzy search 'biolum': {matches.Count} hit(s), top='{matches.FirstOrDefault()?.Title}'");
 
-            lines.Add("CSHARP_MILESTONE1_SMOKE_OK");
+            // Milestone 2 Explorer checks
+            var dirEntries = ExplorerService.ListDirectory(MothershipPaths.Root);
+            var favs = ExplorerService.LoadFavorites();
+            var readme = dirEntries.FirstOrDefault(x => x.Name.Equals("README.md", StringComparison.OrdinalIgnoreCase));
+            var readmePrev = readme is not null ? FilePreviewHelper.BuildPreview(readme) : null;
+            var iconCount = dirEntries.Count(x => x.Icon is not null);
+            lines.Add($"Explorer entries: {dirEntries.Count} (with native icons: {iconCount}), favorites/drives: {favs.Count}");
+            lines.Add($"Preview README.md: kind={readmePrev?.Kind} len={readmePrev?.TextContent?.Length ?? 0}");
+
+            lines.Add("CSHARP_MILESTONE2_SMOKE_OK");
         }
         catch (Exception ex)
         {
@@ -189,6 +199,6 @@ public partial class App : Application
 
         var reportPath = Path.Combine(MothershipPaths.AppDataDir, "smoke-test-report.txt");
         File.WriteAllLines(reportPath, lines);
-        Shutdown(lines.LastOrDefault() == "CSHARP_MILESTONE1_SMOKE_OK" ? 0 : 1);
+        Shutdown(lines.LastOrDefault() == "CSHARP_MILESTONE2_SMOKE_OK" ? 0 : 1);
     }
 }

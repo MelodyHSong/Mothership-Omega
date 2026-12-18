@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using EasyWindowsTerminalControl;
 using Mothership.Core;
+using Mothership.Explorer;
 using Mothership.PowerShell;
 using Mothership.Win32;
 
@@ -21,6 +22,7 @@ public partial class MainWindow : Window
     private GlobalHotkeyRegistration? _hotkey;
     private bool _isInitializing = true;
     private bool _allowClose;
+    private string _layoutMode = "split";
 
     public MainWindow(
         ThemeService themes,
@@ -35,6 +37,15 @@ public partial class MainWindow : Window
         _summonLauncher = summonLauncher;
 
         _themes.ThemeChanged += OnThemeChanged;
+
+        DeckExplorer.SyncActiveTerminalRequested += (_, dir) => SyncActiveTerminalToDirectory(dir);
+        DeckExplorer.OpenTerminalActionRequested += (_, req) =>
+        {
+            if (_layoutMode == "explorer")
+                ApplyLayoutMode("split");
+            OpenTerminalTab(req.Runtime, req.WorkingDirectory, req.TabTitle, req.CommandToRun);
+        };
+        DeckExplorer.CurrentDirectoryChanged += (_, _) => UpdateStatusBar();
     }
 
     public void ForceClose()
@@ -60,10 +71,84 @@ public partial class MainWindow : Window
         LoadDockedProjects();
         RegisterGlobalHotkey();
 
+        var savedLayout = _db.GetSetting("deck_layout", "split");
+        ApplyLayoutMode(savedLayout);
+
         // Open initial embedded PowerShell 7 tab with Møthership Ω prompt & modules
         OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, "Ω PS7");
         _isInitializing = false;
         UpdateStatusBar();
+    }
+
+    private void ApplyLayoutMode(string mode)
+    {
+        _layoutMode = mode switch
+        {
+            "explorer" => "explorer",
+            "terminal" => "terminal",
+            _ => "split",
+        };
+
+        var accent = (Style)Resources["AccentButton"];
+        var cozy = (Style)Resources["CozyButton"];
+        BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
+        BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
+        BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
+
+        if (_layoutMode == "explorer")
+        {
+            DeckExplorer.Visibility = Visibility.Visible;
+            DeckSplitter.Visibility = Visibility.Collapsed;
+            TerminalPanel.Visibility = Visibility.Collapsed;
+            ExplorerRow.Height = new GridLength(1, GridUnitType.Star);
+            DeckSplitterRow.Height = new GridLength(0);
+            TerminalRow.Height = new GridLength(0);
+        }
+        else if (_layoutMode == "terminal")
+        {
+            DeckExplorer.Visibility = Visibility.Collapsed;
+            DeckSplitter.Visibility = Visibility.Collapsed;
+            TerminalPanel.Visibility = Visibility.Visible;
+            ExplorerRow.Height = new GridLength(0);
+            DeckSplitterRow.Height = new GridLength(0);
+            TerminalRow.Height = new GridLength(1, GridUnitType.Star);
+        }
+        else
+        {
+            DeckExplorer.Visibility = Visibility.Visible;
+            DeckSplitter.Visibility = Visibility.Visible;
+            TerminalPanel.Visibility = Visibility.Visible;
+            ExplorerRow.Height = new GridLength(1.15, GridUnitType.Star);
+            DeckSplitterRow.Height = new GridLength(8);
+            TerminalRow.Height = new GridLength(1, GridUnitType.Star);
+        }
+
+        if (!_isInitializing)
+            _db.SetSetting("deck_layout", _layoutMode);
+    }
+
+    private void SyncActiveTerminalToDirectory(string dir)
+    {
+        if (_layoutMode == "explorer")
+            ApplyLayoutMode("split");
+
+        if (TerminalTabs.SelectedItem is TabItem { Tag: EasyTerminalControl ctrl } && ctrl.ConPTYTerm is not null)
+        {
+            try
+            {
+                var escaped = dir.Replace("'", "''");
+                var cmd = $"Set-Location -LiteralPath '{escaped}'\r";
+                ctrl.ConPTYTerm.WriteToTerm(cmd.AsSpan());
+                UpdateStatusBar($"Synced active terminal -> {dir}");
+                return;
+            }
+            catch
+            {
+                // Fall back to opening a new terminal tab in the target folder
+            }
+        }
+
+        OpenTerminalTab(TerminalProfileKind.PowerShell7, dir, $"Ω {System.IO.Path.GetFileName(dir.TrimEnd('\\'))}");
     }
 
     private void RegisterGlobalHotkey()
@@ -121,9 +206,10 @@ public partial class MainWindow : Window
     private void LoadDockedProjects()
     {
         DockItemsList.ItemsSource = WorkspaceDataLoader.LoadDockedProjects();
+        DeckExplorer.RefreshFavorites();
     }
 
-    public void OpenTerminalTab(TerminalProfileKind kind, string? workingDirectory, string? customTitle = null)
+    public void OpenTerminalTab(TerminalProfileKind kind, string? workingDirectory, string? customTitle = null, string? initialCommand = null)
     {
         var title = customTitle ?? kind switch
         {
@@ -133,7 +219,7 @@ public partial class MainWindow : Window
             _ => "CMD",
         };
 
-        var termControl = TerminalTabHost.CreateTerminalControl(kind, workingDirectory, _themes.ActiveTheme);
+        var termControl = TerminalTabHost.CreateTerminalControl(kind, workingDirectory, _themes.ActiveTheme, initialCommand);
 
         var headerPanel = new StackPanel { Orientation = Orientation.Horizontal };
         headerPanel.Children.Add(new TextBlock
@@ -200,12 +286,13 @@ public partial class MainWindow : Window
         });
     }
 
-    private void UpdateStatusBar()
+    private void UpdateStatusBar(string? transientNote = null)
     {
         var monLabel = (ComboMonitor.SelectedIndex >= 0 && ComboMonitor.SelectedIndex < _monitors.Count)
             ? _monitors[ComboMonitor.SelectedIndex].Label
             : "Display 1";
-        TxtStatusLeft.Text = $"☆ {_themes.ActiveTheme.Name}  •  {monLabel}  •  {TerminalTabs.Items.Count} terminal tab(s)";
+        var note = string.IsNullOrWhiteSpace(transientNote) ? $"{TerminalTabs.Items.Count} terminal tab(s)" : transientNote;
+        TxtStatusLeft.Text = $"☆ {_themes.ActiveTheme.Name}  •  {monLabel}  •  {note}";
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -234,21 +321,28 @@ public partial class MainWindow : Window
         }
     }
 
+    private void BtnModeSplit_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("split");
+    private void BtnModeExplorer_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("explorer");
+    private void BtnModeTerminal_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("terminal");
+
     private void BtnLauncher_Click(object sender, RoutedEventArgs e) => _summonLauncher();
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => Hide();
     private void BtnHide_Click(object sender, RoutedEventArgs e) => Hide();
     private void BtnDock_Click(object sender, RoutedEventArgs e) => SnapToMonitor(Math.Max(0, ComboMonitor.SelectedIndex));
     private void BtnRefreshDock_Click(object sender, RoutedEventArgs e) => LoadDockedProjects();
 
-    private void BtnNewPs7_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, "Ω PS7");
-    private void BtnNewPs51_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.PowerShell51, MothershipPaths.Root, "PS 5.1");
-    private void BtnNewPy_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.Python, MothershipPaths.Root, "Python");
-    private void BtnNewCmd_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.Cmd, MothershipPaths.Root, "CMD");
+    private void BtnNewPs7_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.PowerShell7, DeckExplorer.CurrentDirectory, "Ω PS7");
+    private void BtnNewPs51_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.PowerShell51, DeckExplorer.CurrentDirectory, "PS 5.1");
+    private void BtnNewPy_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.Python, DeckExplorer.CurrentDirectory, "Python");
+    private void BtnNewCmd_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.Cmd, DeckExplorer.CurrentDirectory, "CMD");
 
     private void DockProject_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: DockProject proj })
-            OpenTerminalTab(TerminalProfileKind.PowerShell7, proj.Path, $"Ω {proj.Name}");
+        {
+            DeckExplorer.NavigateTo(proj.Path);
+            SyncActiveTerminalToDirectory(proj.Path);
+        }
     }
 
     private async void BtnProbePs_Click(object sender, RoutedEventArgs e)
@@ -266,7 +360,6 @@ public partial class MainWindow : Window
     {
         if (!_allowClose)
         {
-            // Hide cleanly to tray on X button
             e.Cancel = true;
             Hide();
             return;

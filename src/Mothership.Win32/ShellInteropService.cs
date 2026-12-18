@@ -1,0 +1,187 @@
+using System.Runtime.InteropServices;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.Shell;
+using Windows.Win32.UI.Shell.Common;
+using Windows.Win32.UI.WindowsAndMessaging;
+
+namespace Mothership.Win32;
+
+public static class ShellInteropService
+{
+    private const uint FoDelete = 0x0003;
+    private const ushort FofAllowUndo = 0x0040;
+    private const ushort FofNoConfirmation = 0x0010;
+    private const ushort FofSilent = 0x0004;
+    private const uint SeeMaskInvokeIdList = 0x0000000C;
+    private const uint CmfNormal = 0x00000000;
+    private const uint TpmReturnCmd = 0x0100;
+    private const uint TpmRightButton = 0x0002;
+    private const uint CmicMaskUnicode = 0x00004000;
+    private const uint CmicMaskPtInvoke = 0x20000000;
+
+    /// <summary>
+    /// Extracts the native Windows HICON for a file or folder. Caller must destroy with DestroyIcon().
+    /// </summary>
+    public static unsafe nint ExtractSmallIconHandle(string path, bool isDirectory)
+    {
+        var shfi = new SHFILEINFOW();
+        var flags = SHGFI_FLAGS.SHGFI_ICON | SHGFI_FLAGS.SHGFI_SMALLICON;
+        uint attrs = 0;
+
+        if (!File.Exists(path) && !Directory.Exists(path))
+        {
+            flags |= SHGFI_FLAGS.SHGFI_USEFILEATTRIBUTES;
+            attrs = isDirectory ? 0x00000010u : 0x00000080u;
+        }
+
+        fixed (char* pPath = path)
+        {
+            var res = PInvoke.SHGetFileInfo(
+                new PCWSTR(pPath),
+                (Windows.Win32.Storage.FileSystem.FILE_FLAGS_AND_ATTRIBUTES)attrs,
+                &shfi,
+                (uint)sizeof(SHFILEINFOW),
+                flags);
+            return res != 0 ? (nint)shfi.hIcon.Value : 0;
+        }
+    }
+
+    public static void ReleaseIconHandle(nint hIcon)
+    {
+        if (hIcon != 0)
+            PInvoke.DestroyIcon(new HICON(hIcon));
+    }
+
+    /// <summary>
+    /// Sends one or more files/folders safely to the Windows Recycle Bin.
+    /// </summary>
+    public static unsafe bool SendToRecycleBin(IEnumerable<string> paths, nint ownerHwnd = 0, bool confirm = false)
+    {
+        var list = paths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        if (list.Count == 0)
+            return false;
+
+        // SHFileOperation expects double-null-terminated string list
+        var doubleNull = string.Join('\0', list) + "\0\0";
+        fixed (char* pFrom = doubleNull)
+        {
+            var op = new SHFILEOPSTRUCTW
+            {
+                hwnd = new HWND(ownerHwnd),
+                wFunc = FoDelete,
+                pFrom = new PCZZWSTR(pFrom),
+                fFlags = (ushort)(FofAllowUndo | (confirm ? 0 : FofNoConfirmation | FofSilent)),
+            };
+            return PInvoke.SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted;
+        }
+    }
+
+    /// <summary>
+    /// Opens the authentic Windows File/Folder Properties dialog.
+    /// </summary>
+    public static unsafe bool ShowPropertiesDialog(string path, nint ownerHwnd = 0)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        fixed (char* pVerb = "properties")
+        fixed (char* pFile = path)
+        {
+            var sei = new SHELLEXECUTEINFOW
+            {
+                cbSize = (uint)sizeof(SHELLEXECUTEINFOW),
+                fMask = SeeMaskInvokeIdList,
+                hwnd = new HWND(ownerHwnd),
+                lpVerb = new PCWSTR(pVerb),
+                lpFile = new PCWSTR(pFile),
+                nShow = (int)SHOW_WINDOW_CMD.SW_SHOW,
+            };
+            return PInvoke.ShellExecuteEx(ref sei);
+        }
+    }
+
+    /// <summary>
+    /// Displays the authentic Windows Shell COM right-click context menu (including 3rd-party extensions)
+    /// for a file or folder at the current cursor position.
+    /// </summary>
+    public static unsafe bool ShowNativeContextMenu(string path, nint ownerHwnd)
+    {
+        if (string.IsNullOrWhiteSpace(path) || (!File.Exists(path) && !Directory.Exists(path)))
+            return false;
+
+        ITEMIDLIST* fullPidl = null;
+        var hMenu = HMENU.Null;
+
+        try
+        {
+            var hr = PInvoke.SHParseDisplayName(path, null, out fullPidl, 0, out _);
+            if (hr.Failed || fullPidl == null)
+                return false;
+
+            var shellFolderIid = typeof(IShellFolder).GUID;
+            ITEMIDLIST* childPidl = null;
+            PInvoke.SHBindToParent(fullPidl, &shellFolderIid, out var parentObj, &childPidl);
+            if (parentObj is not IShellFolder parentFolder || childPidl == null)
+                return false;
+
+            var ctxMenuIid = typeof(IContextMenu).GUID;
+            var pidls = new ITEMIDLIST*[1] { childPidl };
+            object ctxObj;
+            fixed (ITEMIDLIST** pPidls = pidls)
+            {
+                parentFolder.GetUIObjectOf(new HWND(ownerHwnd), 1, pPidls, &ctxMenuIid, null, out ctxObj);
+            }
+
+            if (ctxObj is not IContextMenu ctxMenu)
+                return false;
+
+            hMenu = PInvoke.CreatePopupMenu();
+            if (hMenu.IsNull)
+                return false;
+
+            const uint firstCmdId = 1;
+            const uint lastCmdId = 0x7FFF;
+            ctxMenu.QueryContextMenu(hMenu, 0, firstCmdId, lastCmdId, CmfNormal);
+
+            PInvoke.GetCursorPos(out var pt);
+            PInvoke.SetForegroundWindow(new HWND(ownerHwnd));
+
+            var selected = PInvoke.TrackPopupMenuEx(
+                hMenu,
+                TpmReturnCmd | TpmRightButton,
+                pt.X,
+                pt.Y,
+                new HWND(ownerHwnd),
+                null);
+
+            if (selected.Value >= firstCmdId)
+            {
+                var cmdOffset = (uint)selected.Value - firstCmdId;
+                var invoke = new CMINVOKECOMMANDINFOEX
+                {
+                    cbSize = (uint)sizeof(CMINVOKECOMMANDINFOEX),
+                    fMask = CmicMaskUnicode | CmicMaskPtInvoke,
+                    hwnd = new HWND(ownerHwnd),
+                    lpVerb = new PCSTR((byte*)(nint)cmdOffset),
+                    lpVerbW = new PCWSTR((char*)(nint)cmdOffset),
+                    nShow = (int)SHOW_WINDOW_CMD.SW_SHOWNORMAL,
+                    ptInvoke = pt,
+                };
+                ctxMenu.InvokeCommand((CMINVOKECOMMANDINFO*)&invoke);
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (!hMenu.IsNull)
+                PInvoke.DestroyMenu(hMenu);
+            if (fullPidl != null)
+                PInvoke.ILFree(fullPidl);
+        }
+    }
+}

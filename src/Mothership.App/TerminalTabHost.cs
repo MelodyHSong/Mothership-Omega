@@ -13,13 +13,14 @@ public static class TerminalTabHost
     public static EasyTerminalControl CreateTerminalControl(
         TerminalProfileKind kind,
         string? workingDirectory,
-        ThemeDefinition theme)
+        ThemeDefinition theme,
+        string? initialCommand = null)
     {
         var cwd = (!string.IsNullOrWhiteSpace(workingDirectory) && Directory.Exists(workingDirectory))
             ? workingDirectory
             : MothershipPaths.Root;
 
-        var cmdLine = PowerShellRouter.BuildTerminalCommandLine(kind, cwd);
+        var cmdLine = PowerShellRouter.BuildTerminalCommandLine(kind, cwd, initialCommand);
 
         var control = new EasyTerminalControl
         {

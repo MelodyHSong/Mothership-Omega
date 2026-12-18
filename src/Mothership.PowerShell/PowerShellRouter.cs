@@ -60,7 +60,7 @@ public sealed class PowerShellRouter : IDisposable
         return (proc.ExitCode == 0, stdout.TrimEnd(), stderr.TrimEnd());
     }
 
-    public static string BuildTerminalCommandLine(TerminalProfileKind kind, string? workingDirectory = null)
+    public static string BuildTerminalCommandLine(TerminalProfileKind kind, string? workingDirectory = null, string? initialCommand = null)
     {
         var cwd = (!string.IsNullOrWhiteSpace(workingDirectory) && Directory.Exists(workingDirectory))
             ? workingDirectory
@@ -69,6 +69,7 @@ public sealed class PowerShellRouter : IDisposable
         var hasBootstrap = File.Exists(bootstrap);
         var escCwd = cwd.Replace("'", "''");
         var escBoot = bootstrap.Replace("'", "''");
+        var extra = string.IsNullOrWhiteSpace(initialCommand) ? "" : $"; {initialCommand}";
 
         switch (kind)
         {
@@ -76,13 +77,13 @@ public sealed class PowerShellRouter : IDisposable
             {
                 var pwsh = FindPowerShell7Executable() ?? "powershell.exe";
                 return hasBootstrap
-                    ? $"\"{pwsh}\" -NoLogo -NoExit -ExecutionPolicy Bypass -Command \"Set-Location -LiteralPath '{escCwd}'; & '{escBoot}'\""
-                    : $"\"{pwsh}\" -NoLogo -NoExit -Command \"Set-Location -LiteralPath '{escCwd}'\"";
+                    ? $"\"{pwsh}\" -NoLogo -NoExit -ExecutionPolicy Bypass -Command \"Set-Location -LiteralPath '{escCwd}'; & '{escBoot}'{extra}\""
+                    : $"\"{pwsh}\" -NoLogo -NoExit -Command \"Set-Location -LiteralPath '{escCwd}'{extra}\"";
             }
             case TerminalProfileKind.PowerShell51:
                 return hasBootstrap
-                    ? $"powershell.exe -NoLogo -NoExit -ExecutionPolicy Bypass -Command \"Set-Location -LiteralPath '{escCwd}'; & '{escBoot}'\""
-                    : $"powershell.exe -NoLogo -NoExit -Command \"Set-Location -LiteralPath '{escCwd}'\"";
+                    ? $"powershell.exe -NoLogo -NoExit -ExecutionPolicy Bypass -Command \"Set-Location -LiteralPath '{escCwd}'; & '{escBoot}'{extra}\""
+                    : $"powershell.exe -NoLogo -NoExit -Command \"Set-Location -LiteralPath '{escCwd}'{extra}\"";
             case TerminalProfileKind.Python:
             {
                 var py = FindExecutable("python.exe", "py.exe") ?? "python.exe";
@@ -90,7 +91,9 @@ public sealed class PowerShellRouter : IDisposable
             }
             case TerminalProfileKind.Cmd:
             default:
-                return $"cmd.exe /K cd /d \"{cwd}\"";
+                return string.IsNullOrWhiteSpace(initialCommand)
+                    ? $"cmd.exe /K cd /d \"{cwd}\""
+                    : $"cmd.exe /K \"cd /d \"{cwd}\" && {initialCommand}\"";
         }
     }
 

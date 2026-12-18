@@ -1,11 +1,12 @@
 <Window x:Class="Mothership.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:explorer="clr-namespace:Mothership.Explorer;assembly=Mothership.Explorer"
         Title="Ω >_ Møthership Ω — Command Deck"
         Width="1360"
-        Height="820"
-        MinWidth="860"
-        MinHeight="560"
+        Height="860"
+        MinWidth="900"
+        MinHeight="580"
         WindowStyle="None"
         AllowsTransparency="False"
         ResizeMode="CanResize"
@@ -100,7 +101,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Brand Emblem -->
+                    <!-- Brand Emblem + Layout Switcher -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="Ω >_"
                                    FontFamily="{DynamicResource FontMono}"
@@ -114,18 +115,12 @@
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource BrushTextPrimary}"
                                    VerticalAlignment="Center" />
-                        <Border Background="{DynamicResource BrushPanelElevated}"
-                                BorderBrush="{DynamicResource BrushBorderSubtle}"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Padding="8,2"
-                                Margin="10,0,0,0"
-                                VerticalAlignment="Center">
-                            <TextBlock Text="☆ Command Deck • .NET 10"
-                                       FontFamily="{DynamicResource FontUi}"
-                                       FontSize="11"
-                                       Foreground="{DynamicResource BrushAccentSecondary}" />
-                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+                            <Button x:Name="BtnModeSplit" Content="Split" Padding="9,4" Margin="0,0,3,0" Style="{StaticResource AccentButton}" Click="BtnModeSplit_Click" ToolTip="Explorer + Embedded Terminal" />
+                            <Button x:Name="BtnModeExplorer" Content="Explorer" Padding="9,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeExplorer_Click" ToolTip="Full-size Explorer" />
+                            <Button x:Name="BtnModeTerminal" Content="Terminal" Padding="9,4" Style="{StaticResource CozyButton}" Click="BtnModeTerminal_Click" ToolTip="Full-size Terminal" />
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- Center Quick Launcher Trigger -->
@@ -134,10 +129,10 @@
                             Style="{StaticResource CozyButton}"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            MinWidth="280"
+                            MinWidth="240"
                             Click="BtnLauncher_Click">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="☆ Quick Search Apps, Projects &amp; Tools..."
+                            <TextBlock Text="☆ Search Apps, Projects &amp; Tools..."
                                        Foreground="{DynamicResource BrushTextSecondary}" />
                             <TextBlock x:Name="TxtHotkeyBadge"
                                        Text="  Alt+Space"
@@ -150,13 +145,13 @@
                     <!-- Right Controls: Dock Monitor, Theme, Window Actions -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <ComboBox x:Name="ComboMonitor"
-                                  Width="190"
+                                  Width="185"
                                   Height="28"
                                   Margin="0,0,8,0"
                                   VerticalContentAlignment="Center"
                                   SelectionChanged="ComboMonitor_SelectionChanged" />
                         <ComboBox x:Name="ComboTheme"
-                                  Width="155"
+                                  Width="150"
                                   Height="28"
                                   Margin="0,0,10,0"
                                   VerticalContentAlignment="Center"
@@ -169,10 +164,10 @@
                 </Grid>
             </Border>
 
-            <!-- Main Workspace: Left Cozy Rail + Embedded ConPTY Terminal Deck -->
+            <!-- Main Workspace: Left Cozy Rail + Split Explorer / ConPTY Terminal Deck -->
             <Grid Grid.Row="1" Margin="10">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="240" />
+                    <ColumnDefinition Width="210" />
                     <ColumnDefinition Width="10" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
@@ -233,9 +228,10 @@
                                             <Button Style="{StaticResource CozyButton}"
                                                     HorizontalContentAlignment="Left"
                                                     Margin="0,0,0,6"
-                                                    Padding="10,7"
+                                                    Padding="9,6"
                                                     Tag="{Binding}"
-                                                    Click="DockProject_Click">
+                                                    Click="DockProject_Click"
+                                                    ToolTip="Click to open in Explorer &amp; sync terminal">
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Name}"
                                                                FontWeight="SemiBold"
@@ -243,7 +239,7 @@
                                                                Foreground="{DynamicResource BrushTextPrimary}" />
                                                     <TextBlock Text="{Binding Path}"
                                                                FontFamily="{DynamicResource FontMono}"
-                                                               FontSize="10"
+                                                               FontSize="9.5"
                                                                Foreground="{DynamicResource BrushTextMuted}"
                                                                TextTrimming="CharacterEllipsis" />
                                                 </StackPanel>
@@ -254,7 +250,7 @@
                             </ScrollViewer>
                         </DockPanel>
 
-                        <!-- Quick Runtime Probe (In-Process PS 7.6 + Out-of-Proc PS 5.1) -->
+                        <!-- Quick Runtime Probe -->
                         <Border Grid.Row="3"
                                 Background="{DynamicResource BrushPanelElevated}"
                                 BorderBrush="{DynamicResource BrushBorderSubtle}"
@@ -273,9 +269,9 @@
                                         Style="{StaticResource CozyButton}"
                                         Click="BtnProbePs_Click" />
                                 <TextBlock x:Name="TxtProbeOutput"
-                                           Text="In-proc PS 7.6 + worker PS 5.1 ready."
+                                           Text="PS 7.6 in-proc + PS 5.1 worker ready."
                                            FontFamily="{DynamicResource FontMono}"
-                                           FontSize="10"
+                                           FontSize="9.5"
                                            Foreground="{DynamicResource BrushTextSecondary}"
                                            TextWrapping="Wrap"
                                            Margin="0,6,0,0" />
@@ -284,47 +280,67 @@
                     </Grid>
                 </Border>
 
-                <!-- Right Main Panel: Multi-Tab ConPTY Terminal Host -->
-                <Border Grid.Column="2"
-                        Background="{DynamicResource BrushPanel}"
-                        BorderBrush="{DynamicResource BrushBorderSubtle}"
-                        BorderThickness="1"
-                        CornerRadius="{DynamicResource RadiusPanel}"
-                        Padding="8">
-                    <TabControl x:Name="TerminalTabs"
-                                Background="Transparent"
-                                BorderThickness="0">
-                        <TabControl.Resources>
-                            <Style TargetType="TabItem">
-                                <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
-                                <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
-                                <Setter Property="Margin" Value="0,0,4,6" />
-                                <Setter Property="Padding" Value="10,5" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="TabItem">
-                                            <Border x:Name="Bd"
-                                                    Background="{TemplateBinding Background}"
-                                                    BorderBrush="{DynamicResource BrushBorderSubtle}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="{DynamicResource RadiusControl}"
-                                                    Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
-                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </TabControl.Resources>
-                    </TabControl>
-                </Border>
+                <!-- Right Main Split Area: Explorer (Top) + ConPTY Terminal Deck (Bottom) -->
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition x:Name="ExplorerRow" Height="1.15*" MinHeight="0" />
+                        <RowDefinition x:Name="DeckSplitterRow" Height="8" />
+                        <RowDefinition x:Name="TerminalRow" Height="1*" MinHeight="0" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Milestone 2: Integrated Second-Screen Explorer -->
+                    <explorer:ExplorerView x:Name="DeckExplorer" Grid.Row="0" />
+
+                    <GridSplitter x:Name="DeckSplitter"
+                                  Grid.Row="1"
+                                  Height="8"
+                                  HorizontalAlignment="Stretch"
+                                  VerticalAlignment="Center"
+                                  Background="Transparent" />
+
+                    <!-- Multi-Tab ConPTY Terminal Host -->
+                    <Border x:Name="TerminalPanel"
+                            Grid.Row="2"
+                            Background="{DynamicResource BrushPanel}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource RadiusPanel}"
+                            Padding="8">
+                        <TabControl x:Name="TerminalTabs"
+                                    Background="Transparent"
+                                    BorderThickness="0">
+                            <TabControl.Resources>
+                                <Style TargetType="TabItem">
+                                    <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
+                                    <Setter Property="Margin" Value="0,0,4,6" />
+                                    <Setter Property="Padding" Value="10,5" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="TabItem">
+                                                <Border x:Name="Bd"
+                                                        Background="{TemplateBinding Background}"
+                                                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="{DynamicResource RadiusControl}"
+                                                        Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </TabControl.Resources>
+                        </TabControl>
+                    </Border>
+                </Grid>
             </Grid>
 
             <!-- Bottom Status Strip -->
@@ -341,7 +357,7 @@
                                Foreground="{DynamicResource BrushTextSecondary}"
                                DockPanel.Dock="Left" />
                     <TextBlock x:Name="TxtStatusRight"
-                               Text="feat/csharp-core • .NET 10 LTS"
+                               Text="feat/csharp-core • Milestone 2 (Explorer + Terminal Sync)"
                                FontFamily="{DynamicResource FontMono}"
                                FontSize="10"
                                Foreground="{DynamicResource BrushTextMuted}"
