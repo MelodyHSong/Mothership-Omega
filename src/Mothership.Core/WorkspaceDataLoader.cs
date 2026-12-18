@@ -68,6 +68,13 @@ public static class WorkspaceDataLoader
         catch { return []; }
     }
 
+    public static void SaveDockedProjects(List<DockProject> projects)
+    {
+        var opts = new JsonSerializerOptions { WriteIndented = true };
+        var payload = new DockRoot { Projects = projects };
+        File.WriteAllText(MothershipPaths.DockJson, JsonSerializer.Serialize(payload, opts) + Environment.NewLine);
+    }
+
     public static List<RegisteredTool> LoadTools()
     {
         try

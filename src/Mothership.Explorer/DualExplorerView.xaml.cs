@@ -51,6 +51,12 @@ public partial class DualExplorerView : UserControl
         RightPane.AttachDatabase(db);
     }
 
+    public void ApplyWatermark(AppearanceSettings appearance)
+    {
+        LeftPane.ApplyWatermark(appearance);
+        RightPane.ApplyWatermark(appearance);
+    }
+
     public void RefreshFavorites()
     {
         LeftPane.RefreshFavorites();

@@ -68,8 +68,9 @@ public partial class App : Application
 
         _db = new MothershipDatabase();
         var savedTheme = _db.GetSetting("theme", "bioluminescent-dusk");
+        var appearance = DeckCustomizationStore.LoadAppearance(_db);
         _themes = new ThemeService(MothershipPaths.ThemesDir, savedTheme);
-        ThemeResourceManager.Apply(_themes.ActiveTheme);
+        ThemeResourceManager.Apply(_themes.ActiveTheme, appearance);
 
         _psRouter = new PowerShellRouter();
         _fileSearch = new FileSearchService();
@@ -97,7 +98,7 @@ public partial class App : Application
         _ = _fileSearch.WarmupIndexAsync();
 
         _launcherWindow = new LauncherWindow(_catalog);
-        _mainWindow = new MainWindow(_themes, _db, _psRouter, _telemetry, _widgets, () => _launcherWindow.Summon());
+        _mainWindow = new MainWindow(_themes, _db, _psRouter, _telemetry, _widgets, appearance, () => _launcherWindow.Summon());
 
         _ipc.CommandReceived += (_, cmd) =>
         {
@@ -243,6 +244,15 @@ public partial class App : Application
 
             using var widgetHost = new WidgetHostService(telemetry);
             lines.Add($"WidgetHost: loaded '{widgetHost.CurrentHudConfig.Name}' (anchor={widgetHost.CurrentHudConfig.Anchor}, clickThrough={widgetHost.CurrentHudConfig.ClickThrough})");
+
+            // UI Polish: Appearance + Sidebar customization persistence check
+            var appCfg = DeckCustomizationStore.LoadAppearance(db);
+            appCfg.TerminalRetroCrt = true;
+            DeckCustomizationStore.SaveAppearance(db, appCfg);
+            var sbCfg = DeckCustomizationStore.LoadSidebar(db);
+            DeckCustomizationStore.SaveSidebar(db, sbCfg);
+            lines.Add($"Appearance: backdrop={appCfg.Backdrop} glass={appCfg.GlassOpacity:0.00} crt={appCfg.TerminalRetroCrt} wm={Path.GetFileName(appCfg.ResolveWatermarkPath())}");
+            lines.Add($"Sidebar shortcuts: {sbCfg.CustomShortcuts.Count}");
 
             // Verify Editor CRLF & UTF-8 BOM preservation roundtrip
             var tmpEdit = Path.Combine(Path.GetTempPath(), $"mship_edit_{Guid.NewGuid():N}.ps1");

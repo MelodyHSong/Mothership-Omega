@@ -1,0 +1,526 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+using Mothership.Core;
+using Mothership.Widgets;
+using Mothership.Win32;
+
+namespace Mothership.App;
+
+public partial class SettingsView : UserControl
+{
+    private readonly ThemeService _themes;
+    private readonly MothershipDatabase _db;
+    private readonly WidgetHostService _widgets;
+    private readonly AppearanceSettings _appearance;
+    private readonly SidebarConfig _sidebar;
+
+    private bool _loading = true;
+
+    public event EventHandler<AppearanceSettings>? AppearanceChanged;
+    public event EventHandler<SidebarConfig>? SidebarChanged;
+    public event EventHandler? DockProjectsChanged;
+    public event EventHandler<string>? OpenFileInEditorRequested;
+
+    public SettingsView(
+        ThemeService themes,
+        MothershipDatabase db,
+        WidgetHostService widgets,
+        AppearanceSettings appearance,
+        SidebarConfig sidebar)
+    {
+        InitializeComponent();
+        _themes = themes;
+        _db = db;
+        _widgets = widgets;
+        _appearance = appearance;
+        _sidebar = sidebar;
+
+        LoadAllFields();
+    }
+
+    public void LoadAllFields()
+    {
+        _loading = true;
+
+        // 1. Glass & Theme
+        SelectComboByText(ComboBackdrop, _appearance.Backdrop);
+        SliderGlassOpacity.Value = _appearance.GlassOpacity;
+        SliderWindowOpacity.Value = _appearance.WindowOpacity;
+        TxtGlassPct.Text = $"{_appearance.GlassOpacity * 100:0}%";
+        TxtWinPct.Text = $"{_appearance.WindowOpacity * 100:0}%";
+        RenderThemeCards();
+
+        // 2. Watermark
+        ChkWatermark.IsChecked = _appearance.WatermarkEnabled;
+        ChkWmExplorer.IsChecked = _appearance.WatermarkOnExplorer;
+        ChkWmTerminal.IsChecked = _appearance.WatermarkOnTerminal;
+        SliderWmOpacity.Value = _appearance.WatermarkOpacity;
+        SliderWmSize.Value = _appearance.WatermarkSize;
+        TxtWmOp.Text = $"{_appearance.WatermarkOpacity * 100:0}%";
+        TxtWmSz.Text = $"{_appearance.WatermarkSize:0}px";
+        SelectComboByText(ComboWmAlign, _appearance.WatermarkAlignment);
+        RefreshWatermarkPreview();
+
+        // 3. CRT & Terminal
+        ChkRetroCrt.IsChecked = _appearance.TerminalRetroCrt;
+        SliderScanlines.Value = _appearance.TerminalScanlineOpacity;
+        SliderPhosphor.Value = _appearance.TerminalPhosphorGlow;
+        SliderFontSize.Value = _appearance.TerminalFontSize;
+        TxtScanPct.Text = $"{_appearance.TerminalScanlineOpacity * 100:0}%";
+        TxtGlowPct.Text = $"{_appearance.TerminalPhosphorGlow * 100:0}%";
+        TxtFontSz.Text = $"{_appearance.TerminalFontSize}pt";
+
+        // 4. Sidebar
+        ChkSbShells.IsChecked = _sidebar.ShowShellConsoles;
+        ChkSbDock.IsChecked = _sidebar.ShowDockedWorkspaces;
+        ChkSbShortcuts.IsChecked = _sidebar.ShowCustomShortcuts;
+        ChkSbWidget.IsChecked = _sidebar.ShowWidgetControls;
+        ChkSbPsRouter.IsChecked = _sidebar.ShowPsRouter;
+        RenderDockEditor();
+        RenderShortcutEditor();
+
+        // 5. Widget & Startup
+        var monitors = MonitorService.GetMonitors();
+        ComboWidgetMon.ItemsSource = monitors.Select(m => m.Label).ToList();
+        var w = _widgets.CurrentHudConfig;
+        ComboWidgetMon.SelectedIndex = Math.Clamp(w.Monitor, 0, Math.Max(0, monitors.Count - 1));
+        SelectComboByText(ComboWidgetAnchor, w.Anchor);
+        SliderWidgetWidth.Value = w.Width;
+        SliderWidgetOpacity.Value = w.Opacity;
+        ChkWClick.IsChecked = w.ClickThrough;
+        ChkWPin.IsChecked = w.PinToDesktop;
+        ChkW24h.IsChecked = w.Time24h;
+        ChkWSec.IsChecked = w.ShowSeconds;
+        ChkWCpu.IsChecked = w.ShowCpu;
+        ChkWRam.IsChecked = w.ShowRam;
+        ChkWDisk.IsChecked = w.ShowDisk;
+        ChkWUp.IsChecked = w.ShowUptime;
+
+        ChkDeckStartup.IsChecked = StartupRegistryService.IsDeckStartupEnabled();
+
+        _loading = false;
+    }
+
+    private static void SelectComboByText(ComboBox cb, string value)
+    {
+        for (int i = 0; i < cb.Items.Count; i++)
+        {
+            var text = (cb.Items[i] as ComboBoxItem)?.Content?.ToString() ?? cb.Items[i]?.ToString();
+            if (string.Equals(text, value, StringComparison.OrdinalIgnoreCase))
+            {
+                cb.SelectedIndex = i;
+                return;
+            }
+        }
+        if (cb.Items.Count > 0) cb.SelectedIndex = 0;
+    }
+
+    private static string GetComboText(ComboBox cb, string fallback) =>
+        (cb.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? cb.SelectedItem?.ToString() ?? fallback;
+
+    private void RenderThemeCards()
+    {
+        ThemeSwatchesPanel.Children.Clear();
+        foreach (var theme in _themes.AvailableThemes)
+        {
+            var th = theme;
+            bool active = th.Id.Equals(_themes.ActiveTheme.Id, StringComparison.OrdinalIgnoreCase);
+
+            var card = new Border
+            {
+                Width = 175,
+                Margin = new Thickness(0, 0, 8, 8),
+                Padding = new Thickness(10, 8, 10, 8),
+                CornerRadius = new CornerRadius(10),
+                Background = new SolidColorBrush(ThemeResourceManager.ParseColor(th.Surfaces.Panel, "#151F26")),
+                BorderBrush = new SolidColorBrush(ThemeResourceManager.ParseColor(active ? th.Accents.Primary : th.Surfaces.BorderSubtle, "#5ED6C6")),
+                BorderThickness = new Thickness(active ? 2 : 1),
+                Cursor = System.Windows.Input.Cursors.Hand,
+            };
+
+            var sp = new StackPanel();
+            sp.Children.Add(new TextBlock
+            {
+                Text = active ? $"☆ {th.Name}" : th.Name,
+                FontWeight = FontWeights.SemiBold,
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(ThemeResourceManager.ParseColor(th.Text.Primary, "#E2F1EF")),
+                Margin = new Thickness(0, 0, 0, 6),
+            });
+
+            var dots = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var hex in new[] { th.Surfaces.Canvas, th.Accents.Primary, th.Accents.Secondary, th.Accents.WarmAlert, th.Accents.Success })
+            {
+                dots.Children.Add(new Border
+                {
+                    Width = 16,
+                    Height = 10,
+                    CornerRadius = new CornerRadius(3),
+                    Margin = new Thickness(0, 0, 4, 0),
+                    Background = new SolidColorBrush(ThemeResourceManager.ParseColor(hex, "#5ED6C6")),
+                });
+            }
+            sp.Children.Add(dots);
+
+            card.Child = sp;
+            card.MouseLeftButtonDown += (_, _) =>
+            {
+                _themes.SelectTheme(th.Id);
+                _db.SetSetting("theme", th.Id);
+                RenderThemeCards();
+                FlashStatus($"Switched theme -> {th.Name}");
+            };
+            ThemeSwatchesPanel.Children.Add(card);
+        }
+    }
+
+    private void RefreshWatermarkPreview()
+    {
+        var path = _appearance.ResolveWatermarkPath();
+        TxtWatermarkFile.Text = string.IsNullOrWhiteSpace(_appearance.WatermarkImagePath)
+            ? "app_icon.png (default Ω >_)"
+            : Path.GetFileName(path);
+
+        if (File.Exists(path))
+        {
+            try
+            {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.DecodePixelWidth = 140;
+                bmp.UriSource = new Uri(path, UriKind.Absolute);
+                bmp.EndInit();
+                bmp.Freeze();
+                ImgWmPreview.Source = bmp;
+                return;
+            }
+            catch { }
+        }
+        ImgWmPreview.Source = null;
+    }
+
+    private void CommitAppearance()
+    {
+        if (_loading) return;
+
+        _appearance.Backdrop = GetComboText(ComboBackdrop, "Acrylic");
+        _appearance.GlassOpacity = Math.Round(SliderGlassOpacity.Value, 2);
+        _appearance.WindowOpacity = Math.Round(SliderWindowOpacity.Value, 2);
+
+        _appearance.WatermarkEnabled = ChkWatermark.IsChecked == true;
+        _appearance.WatermarkOnExplorer = ChkWmExplorer.IsChecked == true;
+        _appearance.WatermarkOnTerminal = ChkWmTerminal.IsChecked == true;
+        _appearance.WatermarkOpacity = Math.Round(SliderWmOpacity.Value, 2);
+        _appearance.WatermarkSize = Math.Round(SliderWmSize.Value);
+        _appearance.WatermarkAlignment = GetComboText(ComboWmAlign, "BottomRight");
+
+        _appearance.TerminalRetroCrt = ChkRetroCrt.IsChecked == true;
+        _appearance.TerminalScanlineOpacity = Math.Round(SliderScanlines.Value, 2);
+        _appearance.TerminalPhosphorGlow = Math.Round(SliderPhosphor.Value, 2);
+        _appearance.TerminalFontSize = (int)Math.Round(SliderFontSize.Value);
+
+        TxtGlassPct.Text = $"{_appearance.GlassOpacity * 100:0}%";
+        TxtWinPct.Text = $"{_appearance.WindowOpacity * 100:0}%";
+        TxtWmOp.Text = $"{_appearance.WatermarkOpacity * 100:0}%";
+        TxtWmSz.Text = $"{_appearance.WatermarkSize:0}px";
+        TxtScanPct.Text = $"{_appearance.TerminalScanlineOpacity * 100:0}%";
+        TxtGlowPct.Text = $"{_appearance.TerminalPhosphorGlow * 100:0}%";
+        TxtFontSz.Text = $"{_appearance.TerminalFontSize}pt";
+
+        DeckCustomizationStore.SaveAppearance(_db, _appearance);
+        AppearanceChanged?.Invoke(this, _appearance);
+        FlashStatus("☆ Appearance updated live");
+    }
+
+    private void AppearanceControl_Changed(object sender, SelectionChangedEventArgs e) => CommitAppearance();
+    private void AppearanceSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => CommitAppearance();
+    private void AppearanceCheck_Changed(object sender, RoutedEventArgs e) => CommitAppearance();
+
+    private void BtnBrowseWatermark_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Choose Watermark PNG Image",
+            Filter = "PNG & Images|*.png;*.jpg;*.jpeg;*.webp|All Files|*.*",
+            InitialDirectory = MothershipPaths.AssetsDir,
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            _appearance.WatermarkImagePath = dlg.FileName;
+            _appearance.WatermarkEnabled = true;
+            ChkWatermark.IsChecked = true;
+            RefreshWatermarkPreview();
+            CommitAppearance();
+        }
+    }
+
+    private void BtnResetWatermark_Click(object sender, RoutedEventArgs e)
+    {
+        _appearance.WatermarkImagePath = "";
+        RefreshWatermarkPreview();
+        CommitAppearance();
+    }
+
+    private void BtnEditTheme_Click(object sender, RoutedEventArgs e)
+    {
+        var path = Path.Combine(MothershipPaths.ThemesDir, $"{_themes.ActiveTheme.Id}.json");
+        if (File.Exists(path))
+            OpenFileInEditorRequested?.Invoke(this, path);
+    }
+
+    private void BtnSyncWtCrt_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, msg) = WindowsTerminalSyncService.SyncRetroAndGlassToWindowsTerminal(_appearance);
+        FlashStatus(ok ? $"✓ {msg}" : $"! {msg}");
+    }
+
+    // ------------------------------------------------------------------
+    // LEFT SIDEBAR & DOCKED WORKSPACES EDITOR
+    // ------------------------------------------------------------------
+    private void SidebarSection_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _sidebar.ShowShellConsoles = ChkSbShells.IsChecked == true;
+        _sidebar.ShowDockedWorkspaces = ChkSbDock.IsChecked == true;
+        _sidebar.ShowCustomShortcuts = ChkSbShortcuts.IsChecked == true;
+        _sidebar.ShowWidgetControls = ChkSbWidget.IsChecked == true;
+        _sidebar.ShowPsRouter = ChkSbPsRouter.IsChecked == true;
+        DeckCustomizationStore.SaveSidebar(_db, _sidebar);
+        SidebarChanged?.Invoke(this, _sidebar);
+        FlashStatus("☆ Sidebar sections updated");
+    }
+
+    private void RenderDockEditor()
+    {
+        DockEditorList.Children.Clear();
+        var projects = WorkspaceDataLoader.LoadDockedProjects();
+
+        for (int i = 0; i < projects.Count; i++)
+        {
+            int idx = i;
+            var p = projects[i];
+            var row = new Border
+            {
+                Background = (Brush)Application.Current.Resources["BrushPanelElevated"],
+                BorderBrush = (Brush)Application.Current.Resources["BrushBorderSubtle"],
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(8, 5, 6, 5),
+                Margin = new Thickness(0, 0, 0, 5),
+            };
+
+            var dp = new DockPanel();
+            var btns = new StackPanel { Orientation = Orientation.Horizontal };
+            DockPanel.SetDock(btns, Dock.Right);
+
+            var up = MakeMiniBtn("↑", () => MoveDockProject(idx, -1));
+            var dn = MakeMiniBtn("↓", () => MoveDockProject(idx, +1));
+            var rm = MakeMiniBtn("✕", () => RemoveDockProject(idx));
+            btns.Children.Add(up);
+            btns.Children.Add(dn);
+            btns.Children.Add(rm);
+            dp.Children.Add(btns);
+
+            var info = new StackPanel();
+            info.Children.Add(new TextBlock { Text = p.Name, FontWeight = FontWeights.SemiBold, FontSize = 11.5 });
+            info.Children.Add(new TextBlock
+            {
+                Text = p.Path,
+                FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
+                FontSize = 9.5,
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            dp.Children.Add(info);
+
+            row.Child = dp;
+            DockEditorList.Children.Add(row);
+        }
+    }
+
+    private void BtnAddDockProject_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "Choose Workspace Folder to Pin to Sidebar" };
+        if (dlg.ShowDialog() != true) return;
+
+        var path = dlg.FolderName;
+        var name = Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } leaf ? leaf.ToLowerInvariant() : "workspace";
+        var projects = WorkspaceDataLoader.LoadDockedProjects();
+        projects.RemoveAll(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        projects.Add(new DockProject { Name = name, Path = path, Description = "" });
+        WorkspaceDataLoader.SaveDockedProjects(projects);
+        RenderDockEditor();
+        DockProjectsChanged?.Invoke(this, EventArgs.Empty);
+        FlashStatus($"☆ Pinned '{name}' to sidebar");
+    }
+
+    private void MoveDockProject(int idx, int delta)
+    {
+        var projects = WorkspaceDataLoader.LoadDockedProjects();
+        int target = idx + delta;
+        if (target < 0 || target >= projects.Count) return;
+        (projects[idx], projects[target]) = (projects[target], projects[idx]);
+        WorkspaceDataLoader.SaveDockedProjects(projects);
+        RenderDockEditor();
+        DockProjectsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RemoveDockProject(int idx)
+    {
+        var projects = WorkspaceDataLoader.LoadDockedProjects();
+        if (idx < 0 || idx >= projects.Count) return;
+        projects.RemoveAt(idx);
+        WorkspaceDataLoader.SaveDockedProjects(projects);
+        RenderDockEditor();
+        DockProjectsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RenderShortcutEditor()
+    {
+        ShortcutEditorList.Children.Clear();
+        for (int i = 0; i < _sidebar.CustomShortcuts.Count; i++)
+        {
+            int idx = i;
+            var sc = _sidebar.CustomShortcuts[i];
+            var row = new Border
+            {
+                Background = (Brush)Application.Current.Resources["BrushPanelElevated"],
+                BorderBrush = (Brush)Application.Current.Resources["BrushBorderSubtle"],
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(8, 5, 6, 5),
+                Margin = new Thickness(0, 0, 0, 5),
+            };
+
+            var dp = new DockPanel();
+            var btns = new StackPanel { Orientation = Orientation.Horizontal };
+            DockPanel.SetDock(btns, Dock.Right);
+            btns.Children.Add(MakeMiniBtn("↑", () => MoveShortcut(idx, -1)));
+            btns.Children.Add(MakeMiniBtn("↓", () => MoveShortcut(idx, +1)));
+            btns.Children.Add(MakeMiniBtn("✕", () => RemoveShortcut(idx)));
+            dp.Children.Add(btns);
+
+            var info = new StackPanel();
+            info.Children.Add(new TextBlock { Text = $"{sc.Icon} {sc.Label}  [{sc.Kind}]", FontWeight = FontWeights.SemiBold, FontSize = 11.5 });
+            info.Children.Add(new TextBlock
+            {
+                Text = sc.Target,
+                FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
+                FontSize = 9.5,
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            dp.Children.Add(info);
+
+            row.Child = dp;
+            ShortcutEditorList.Children.Add(row);
+        }
+    }
+
+    private void BtnAddShortcut_Click(object sender, RoutedEventArgs e)
+    {
+        var label = TxtNewScLabel.Text.Trim();
+        var target = TxtNewScTarget.Text.Trim();
+        if (string.IsNullOrWhiteSpace(label) || string.IsNullOrWhiteSpace(target))
+        {
+            FlashStatus("! Enter a label and target command/path");
+            return;
+        }
+
+        _sidebar.CustomShortcuts.Add(new SidebarShortcut
+        {
+            Icon = string.IsNullOrWhiteSpace(TxtNewScIcon.Text) ? "☆" : TxtNewScIcon.Text.Trim(),
+            Label = label,
+            Kind = GetComboText(ComboNewScKind, "ps7"),
+            Target = target,
+        });
+        TxtNewScLabel.Text = "";
+        TxtNewScTarget.Text = "";
+        DeckCustomizationStore.SaveSidebar(_db, _sidebar);
+        RenderShortcutEditor();
+        SidebarChanged?.Invoke(this, _sidebar);
+        FlashStatus($"☆ Added '{label}' to sidebar");
+    }
+
+    private void MoveShortcut(int idx, int delta)
+    {
+        int target = idx + delta;
+        if (target < 0 || target >= _sidebar.CustomShortcuts.Count) return;
+        (_sidebar.CustomShortcuts[idx], _sidebar.CustomShortcuts[target]) = (_sidebar.CustomShortcuts[target], _sidebar.CustomShortcuts[idx]);
+        DeckCustomizationStore.SaveSidebar(_db, _sidebar);
+        RenderShortcutEditor();
+        SidebarChanged?.Invoke(this, _sidebar);
+    }
+
+    private void RemoveShortcut(int idx)
+    {
+        if (idx < 0 || idx >= _sidebar.CustomShortcuts.Count) return;
+        _sidebar.CustomShortcuts.RemoveAt(idx);
+        DeckCustomizationStore.SaveSidebar(_db, _sidebar);
+        RenderShortcutEditor();
+        SidebarChanged?.Invoke(this, _sidebar);
+    }
+
+    private Button MakeMiniBtn(string text, Action onClick)
+    {
+        var b = new Button
+        {
+            Content = text,
+            Style = (Style)Resources["SetBtn"],
+            Padding = new Thickness(6, 2, 6, 2),
+            Margin = new Thickness(2, 0, 0, 0),
+            FontSize = 10,
+        };
+        b.Click += (_, _) => onClick();
+        return b;
+    }
+
+    // ------------------------------------------------------------------
+    // WIDGET & STARTUP SETTINGS
+    // ------------------------------------------------------------------
+    private void CommitWidgetSettings()
+    {
+        if (_loading) return;
+        var w = _widgets.CurrentHudConfig;
+        if (ComboWidgetMon.SelectedIndex >= 0) w.Monitor = ComboWidgetMon.SelectedIndex;
+        w.Anchor = GetComboText(ComboWidgetAnchor, "top-right");
+        w.Width = (int)Math.Round(SliderWidgetWidth.Value);
+        w.Opacity = Math.Round(SliderWidgetOpacity.Value, 2);
+        w.ClickThrough = ChkWClick.IsChecked == true;
+        w.PinToDesktop = ChkWPin.IsChecked == true;
+        w.Time24h = ChkW24h.IsChecked == true;
+        w.ShowSeconds = ChkWSec.IsChecked == true;
+        w.ShowCpu = ChkWCpu.IsChecked == true;
+        w.ShowRam = ChkWRam.IsChecked == true;
+        w.ShowDisk = ChkWDisk.IsChecked == true;
+        w.ShowUptime = ChkWUp.IsChecked == true;
+        _widgets.SaveHudConfig(w, applyLive: true);
+        FlashStatus("☆ Widget updated live");
+    }
+
+    private void WidgetSetting_Changed(object sender, SelectionChangedEventArgs e) => CommitWidgetSettings();
+    private void WidgetSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => CommitWidgetSettings();
+    private void WidgetCheck_Changed(object sender, RoutedEventArgs e) => CommitWidgetSettings();
+
+    private void BtnSettingsToggleWidget_Click(object sender, RoutedEventArgs e)
+    {
+        _widgets.ToggleHud();
+        FlashStatus(_widgets.CurrentHudConfig.Enabled ? "☆ Desktop Widget shown" : "☆ Desktop Widget hidden");
+    }
+
+    private void ChkDeckStartup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var exe = Environment.ProcessPath ?? "";
+        bool enable = ChkDeckStartup.IsChecked == true;
+        bool ok = StartupRegistryService.SetDeckStartup(enable, exe);
+        FlashStatus(ok ? (enable ? "✓ Command Deck added to Windows Startup" : "✓ Removed from Windows Startup") : "! Startup update failed");
+    }
+
+    private void FlashStatus(string msg) => TxtSaveFeedback.Text = msg;
+}

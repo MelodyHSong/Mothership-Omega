@@ -14,21 +14,25 @@ public static class TerminalTabHost
         TerminalProfileKind kind,
         string? workingDirectory,
         ThemeDefinition theme,
-        string? initialCommand = null)
+        string? initialCommand = null,
+        AppearanceSettings? appearance = null)
     {
         var cwd = (!string.IsNullOrWhiteSpace(workingDirectory) && Directory.Exists(workingDirectory))
             ? workingDirectory
             : MothershipPaths.Root;
 
         var cmdLine = PowerShellRouter.BuildTerminalCommandLine(kind, cwd, initialCommand);
+        var fontName = !string.IsNullOrWhiteSpace(appearance?.TerminalFontFamily)
+            ? appearance.TerminalFontFamily
+            : (!string.IsNullOrWhiteSpace(theme.Typography.MonoFont) ? theme.Typography.MonoFont : "Cascadia Code");
+        var fontSize = appearance is not null ? Math.Clamp(appearance.TerminalFontSize, 8, 22) : 11;
 
         var control = new EasyTerminalControl
         {
             StartupCommandLine = cmdLine,
             WorkingDirectory = cwd,
-            FontFamilyWhenSettingTheme = new FontFamily(
-                string.IsNullOrWhiteSpace(theme.Typography.MonoFont) ? "Cascadia Code" : theme.Typography.MonoFont),
-            FontSizeWhenSettingTheme = 11,
+            FontFamilyWhenSettingTheme = new FontFamily(fontName),
+            FontSizeWhenSettingTheme = fontSize,
             Theme = BuildTerminalTheme(theme),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
@@ -37,12 +41,17 @@ public static class TerminalTabHost
         return control;
     }
 
-    public static void ApplyTheme(EasyTerminalControl control, ThemeDefinition theme)
+    public static void ApplyTheme(EasyTerminalControl control, ThemeDefinition theme, AppearanceSettings? appearance = null)
     {
         try
         {
-            control.FontFamilyWhenSettingTheme = new FontFamily(
-                string.IsNullOrWhiteSpace(theme.Typography.MonoFont) ? "Cascadia Code" : theme.Typography.MonoFont);
+            var fontName = !string.IsNullOrWhiteSpace(appearance?.TerminalFontFamily)
+                ? appearance.TerminalFontFamily
+                : (!string.IsNullOrWhiteSpace(theme.Typography.MonoFont) ? theme.Typography.MonoFont : "Cascadia Code");
+            var fontSize = appearance is not null ? Math.Clamp(appearance.TerminalFontSize, 8, 22) : 11;
+
+            control.FontFamilyWhenSettingTheme = new FontFamily(fontName);
+            control.FontSizeWhenSettingTheme = fontSize;
             control.Theme = BuildTerminalTheme(theme);
         }
         catch

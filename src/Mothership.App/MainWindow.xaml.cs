@@ -1,10 +1,12 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using EasyWindowsTerminalControl;
+using Microsoft.Win32;
 using Mothership.Core;
 using Mothership.Explorer;
 using Mothership.PowerShell;
@@ -23,7 +25,12 @@ public partial class MainWindow : Window
     private readonly WidgetHostService _widgets;
     private readonly Action _summonLauncher;
 
+    private AppearanceSettings _appearance;
+    private SidebarConfig _sidebar;
     private ImpactMapView? _impactMapView;
+    private SettingsView? _settingsView;
+    private TerminalCrtOverlay? _crtOverlay;
+
     private List<MonitorDescriptor> _monitors = [];
     private GlobalHotkeyRegistration? _hotkey;
     private bool _isInitializing = true;
@@ -36,6 +43,7 @@ public partial class MainWindow : Window
         PowerShellRouter psRouter,
         SystemTelemetryService telemetry,
         WidgetHostService widgets,
+        AppearanceSettings appearance,
         Action summonLauncher)
     {
         InitializeComponent();
@@ -44,33 +52,33 @@ public partial class MainWindow : Window
         _psRouter = psRouter;
         _telemetry = telemetry;
         _widgets = widgets;
+        _appearance = appearance;
+        _sidebar = DeckCustomizationStore.LoadSidebar(_db);
         _summonLauncher = summonLauncher;
 
         _themes.ThemeChanged += OnThemeChanged;
         _widgets.HudConfigChanged += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
 
+        LocationChanged += (_, _) => SyncCrtOverlay();
+        SizeChanged += (_, _) => SyncCrtOverlay();
+        StateChanged += (_, _) => SyncCrtOverlay();
+        IsVisibleChanged += (_, _) => SyncCrtOverlay();
+
         DeckExplorer.AttachDatabase(_db);
         DeckExplorer.SyncActiveTerminalRequested += (_, dir) => SyncActiveTerminalToDirectory(dir);
         DeckExplorer.OpenTerminalActionRequested += (_, req) =>
         {
-            if (_layoutMode == "explorer")
+            if (_layoutMode is "explorer" or "settings")
                 ApplyLayoutMode("split");
             OpenTerminalTab(req.Runtime, req.WorkingDirectory, req.TabTitle, req.CommandToRun);
         };
         DeckExplorer.OpenInEditorRequested += (_, file) => OpenFileInEditor(file);
         DeckExplorer.CurrentDirectoryChanged += (_, _) => UpdateStatusBar();
 
-        // Wire built-in AvalonEdit Editor
         DeckEditor.GetActiveThemePath = () => Path.Combine(MothershipPaths.ThemesDir, $"{_themes.ActiveTheme.Id}.json");
         DeckEditor.GetWidgetConfigPath = () => _widgets.HudConfigPath;
-        DeckEditor.RunScriptRequested += (_, req) =>
-        {
-            OpenTerminalTab(req.Runtime, req.Directory, req.TabTitle, req.Command);
-        };
-        DeckEditor.FileSaved += (_, savedPath) =>
-        {
-            UpdateStatusBar($"Saved {Path.GetFileName(savedPath)} (live hot-reload active)");
-        };
+        DeckEditor.RunScriptRequested += (_, req) => OpenTerminalTab(req.Runtime, req.Directory, req.TabTitle, req.Command);
+        DeckEditor.FileSaved += (_, savedPath) => UpdateStatusBar($"Saved {Path.GetFileName(savedPath)} (live hot-reload active)");
     }
 
     public void ForceClose()
@@ -87,6 +95,7 @@ public partial class MainWindow : Window
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         MonitorService.BringToFront(hwnd);
         Activate();
+        Dispatcher.BeginInvoke(SyncCrtOverlay);
     }
 
     public void OpenFileInEditor(string filePath)
@@ -99,7 +108,7 @@ public partial class MainWindow : Window
     public void OpenDirectoryInExplorer(string path)
     {
         ShowAndFocus();
-        if (_layoutMode is "terminal" or "impact" or "editor")
+        if (_layoutMode is "terminal" or "impact" or "editor" or "settings")
             ApplyLayoutMode("split");
         DeckExplorer.NavigateTo(path);
     }
@@ -109,8 +118,14 @@ public partial class MainWindow : Window
         LoadMonitorsAndDock();
         LoadThemeSelector();
         LoadDockedProjects();
+        ApplySidebarConfig();
         RegisterGlobalHotkey();
         RefreshWidgetControls();
+
+        // Create owned click-through CRT scanline / phosphor glow / watermark overlay
+        _crtOverlay = new TerminalCrtOverlay { Owner = this };
+
+        ApplyAppearanceLive(_appearance);
 
         var savedLayout = _db.GetSetting("deck_layout", "split");
         ApplyLayoutMode(savedLayout);
@@ -121,6 +136,61 @@ public partial class MainWindow : Window
         OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, "Ω PS7");
         _isInitializing = false;
         UpdateStatusBar();
+        Dispatcher.BeginInvoke(SyncCrtOverlay);
+    }
+
+    private void ApplyAppearanceLive(AppearanceSettings appearance)
+    {
+        _appearance = appearance;
+        ThemeResourceManager.Apply(_themes.ActiveTheme, _appearance);
+
+        // Windows 11 DWM Acrylic / Mica frosted glass backdrop
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != 0)
+        {
+            var kind = _appearance.Backdrop switch
+            {
+                "Mica" => BackdropKind.Mica,
+                "MicaAlt" => BackdropKind.MicaAlt,
+                "Solid" => BackdropKind.Solid,
+                _ => BackdropKind.Acrylic,
+            };
+            DwmBackdropService.ApplyBackdrop(hwnd, kind);
+        }
+
+        Opacity = Math.Clamp(_appearance.WindowOpacity, 0.70, 1.0);
+        DeckExplorer.ApplyWatermark(_appearance);
+
+        foreach (var item in TerminalTabs.Items)
+        {
+            if (item is TabItem tab && tab.Tag is EasyTerminalControl ctrl)
+                TerminalTabHost.ApplyTheme(ctrl, _themes.ActiveTheme, _appearance);
+        }
+
+        _crtOverlay?.ApplySettings(_appearance, _themes.ActiveTheme);
+        SyncCrtOverlay();
+        UpdateStatusBar();
+    }
+
+    private void SyncCrtOverlay()
+    {
+        if (_crtOverlay is null) return;
+        bool wantOverlay = (_appearance.TerminalRetroCrt || (_appearance.WatermarkEnabled && _appearance.WatermarkOnTerminal)) &&
+                           TerminalPanel.Visibility == Visibility.Visible &&
+                           TerminalTabs.Items.Count > 0;
+        _crtOverlay.SyncBoundsToElement(TerminalPanel, wantOverlay);
+    }
+
+    private void ApplySidebarConfig()
+    {
+        SecShellConsoles.Visibility = _sidebar.ShowShellConsoles ? Visibility.Visible : Visibility.Collapsed;
+        SecDockedWorkspaces.Visibility = _sidebar.ShowDockedWorkspaces ? Visibility.Visible : Visibility.Collapsed;
+        SecCustomShortcuts.Visibility = _sidebar.ShowCustomShortcuts ? Visibility.Visible : Visibility.Collapsed;
+        SecWidgetControls.Visibility = _sidebar.ShowWidgetControls ? Visibility.Visible : Visibility.Collapsed;
+        SecPsRouter.Visibility = _sidebar.ShowPsRouter ? Visibility.Visible : Visibility.Collapsed;
+
+        CustomShortcutsList.ItemsSource = null;
+        CustomShortcutsList.ItemsSource = _sidebar.CustomShortcuts;
     }
 
     private ImpactMapView EnsureImpactMap()
@@ -136,6 +206,28 @@ public partial class MainWindow : Window
         return _impactMapView;
     }
 
+    private SettingsView EnsureSettingsView()
+    {
+        if (_settingsView is null)
+        {
+            _settingsView = new SettingsView(_themes, _db, _widgets, _appearance, _sidebar);
+            _settingsView.AppearanceChanged += (_, app) => ApplyAppearanceLive(app);
+            _settingsView.SidebarChanged += (_, sb) =>
+            {
+                _sidebar = sb;
+                ApplySidebarConfig();
+            };
+            _settingsView.DockProjectsChanged += (_, _) => LoadDockedProjects();
+            _settingsView.OpenFileInEditorRequested += (_, path) => OpenFileInEditor(path);
+            SettingsHost.Content = _settingsView;
+        }
+        else
+        {
+            _settingsView.LoadAllFields();
+        }
+        return _settingsView;
+    }
+
     private void ApplyLayoutMode(string mode)
     {
         _layoutMode = mode switch
@@ -144,6 +236,7 @@ public partial class MainWindow : Window
             "terminal" => "terminal",
             "impact" => "impact",
             "editor" => "editor",
+            "settings" => "settings",
             _ => "split",
         };
 
@@ -154,15 +247,19 @@ public partial class MainWindow : Window
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
         BtnModeImpact.Style = _layoutMode == "impact" ? accent : cozy;
         BtnModeEditor.Style = _layoutMode == "editor" ? accent : cozy;
+        BtnModeSettings.Style = _layoutMode == "settings" ? accent : cozy;
 
         DeckExplorer.Visibility = (_layoutMode is "split" or "explorer") ? Visibility.Visible : Visibility.Collapsed;
         ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
         DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsHost.Visibility = _layoutMode == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
         if (_layoutMode == "impact")
             _ = EnsureImpactMap().RefreshAsync();
+        else if (_layoutMode == "settings")
+            EnsureSettingsView();
 
-        if (_layoutMode == "explorer")
+        if (_layoutMode is "explorer" or "settings")
         {
             TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Collapsed;
@@ -190,15 +287,17 @@ public partial class MainWindow : Window
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
 
-        if (!_isInitializing)
+        if (!_isInitializing && _layoutMode != "settings")
             _db.SetSetting("deck_layout", _layoutMode);
+
+        Dispatcher.BeginInvoke(SyncCrtOverlay);
     }
 
     private void ApplyDualPane(bool enabled)
     {
         DeckExplorer.SetDualPane(enabled);
         BtnToggleDual.Style = (Style)Resources[enabled ? "AccentButton" : "CozyButton"];
-        if (enabled && _layoutMode is "terminal" or "impact" or "editor")
+        if (enabled && _layoutMode is "terminal" or "impact" or "editor" or "settings")
             ApplyLayoutMode("split");
         if (!_isInitializing)
             _db.SetSetting("dual_pane", enabled ? "true" : "false");
@@ -216,7 +315,7 @@ public partial class MainWindow : Window
 
     private void SyncActiveTerminalToDirectory(string dir)
     {
-        if (_layoutMode == "explorer")
+        if (_layoutMode is "explorer" or "settings")
             ApplyLayoutMode("split");
 
         if (TerminalTabs.SelectedItem is TabItem { Tag: EasyTerminalControl ctrl } && ctrl.ConPTYTerm is not null)
@@ -277,6 +376,7 @@ public partial class MainWindow : Window
         MonitorService.DockWindowToMonitor(hwnd, _monitors[monitorIndex], margin: 12);
         _db.SetSetting("dock_monitor", monitorIndex.ToString());
         UpdateStatusBar();
+        Dispatcher.BeginInvoke(SyncCrtOverlay);
     }
 
     private void LoadThemeSelector()
@@ -289,6 +389,7 @@ public partial class MainWindow : Window
 
     private void LoadDockedProjects()
     {
+        DockItemsList.ItemsSource = null;
         DockItemsList.ItemsSource = WorkspaceDataLoader.LoadDockedProjects();
         DeckExplorer.RefreshFavorites();
     }
@@ -303,7 +404,7 @@ public partial class MainWindow : Window
             _ => "CMD",
         };
 
-        var termControl = TerminalTabHost.CreateTerminalControl(kind, workingDirectory, _themes.ActiveTheme, initialCommand);
+        var termControl = TerminalTabHost.CreateTerminalControl(kind, workingDirectory, _themes.ActiveTheme, initialCommand, _appearance);
 
         var headerPanel = new StackPanel { Orientation = Orientation.Horizontal };
         headerPanel.Children.Add(new TextBlock
@@ -338,6 +439,7 @@ public partial class MainWindow : Window
         TerminalTabs.Items.Add(tab);
         TerminalTabs.SelectedItem = tab;
         UpdateStatusBar();
+        Dispatcher.BeginInvoke(SyncCrtOverlay);
     }
 
     private void CloseTerminalTab(TabItem tab)
@@ -349,20 +451,14 @@ public partial class MainWindow : Window
         }
         TerminalTabs.Items.Remove(tab);
         UpdateStatusBar();
+        Dispatcher.BeginInvoke(SyncCrtOverlay);
     }
 
     private void OnThemeChanged(object? sender, ThemeDefinition theme)
     {
         Dispatcher.Invoke(() =>
         {
-            ThemeResourceManager.Apply(theme);
-
-            foreach (var item in TerminalTabs.Items)
-            {
-                if (item is TabItem tab && tab.Tag is EasyTerminalControl ctrl)
-                    TerminalTabHost.ApplyTheme(ctrl, theme);
-            }
-
+            ApplyAppearanceLive(_appearance);
             _isInitializing = true;
             LoadThemeSelector();
             _isInitializing = false;
@@ -375,9 +471,12 @@ public partial class MainWindow : Window
         var monLabel = (ComboMonitor.SelectedIndex >= 0 && ComboMonitor.SelectedIndex < _monitors.Count)
             ? _monitors[ComboMonitor.SelectedIndex].Label
             : "Display 1";
-        var note = string.IsNullOrWhiteSpace(transientNote) ? $"{TerminalTabs.Items.Count} terminal tab(s)" : transientNote;
+        var crtTag = _appearance.TerminalRetroCrt ? "CRT ON" : "CRT OFF";
+        var note = string.IsNullOrWhiteSpace(transientNote) ? $"{_appearance.Backdrop} • {crtTag} • {TerminalTabs.Items.Count} tab(s)" : transientNote;
         TxtStatusLeft.Text = $"☆ {_themes.ActiveTheme.Name}  •  {monLabel}  •  {note}";
     }
+
+    private void TerminalPanel_SizeChanged(object sender, SizeChangedEventArgs e) => SyncCrtOverlay();
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -410,33 +509,62 @@ public partial class MainWindow : Window
     private void BtnModeTerminal_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("terminal");
     private void BtnModeImpact_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("impact");
     private void BtnModeEditor_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("editor");
+    private void BtnModeSettings_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("settings");
+    private void BtnEditSidebar_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("settings");
     private void BtnToggleDual_Click(object sender, RoutedEventArgs e) => ApplyDualPane(!DeckExplorer.IsDualPane);
 
-    private void BtnWidgetToggle_Click(object sender, RoutedEventArgs e)
+    private void BtnQuickAddDock_Click(object sender, RoutedEventArgs e)
     {
-        _widgets.ToggleHud();
-        RefreshWidgetControls();
+        var dlg = new OpenFolderDialog { Title = "Pin Workspace Folder to Sidebar" };
+        if (dlg.ShowDialog() != true) return;
+        var path = dlg.FolderName;
+        var name = Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } leaf ? leaf.ToLowerInvariant() : "workspace";
+        var projects = WorkspaceDataLoader.LoadDockedProjects();
+        projects.RemoveAll(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        projects.Add(new DockProject { Name = name, Path = path, Description = "" });
+        WorkspaceDataLoader.SaveDockedProjects(projects);
+        LoadDockedProjects();
     }
 
-    private void BtnWidgetDrag_Click(object sender, RoutedEventArgs e)
+    private void CustomShortcut_Click(object sender, RoutedEventArgs e)
     {
-        _widgets.ToggleHudClickThrough();
-        RefreshWidgetControls();
+        if (sender is not Button { Tag: SidebarShortcut sc }) return;
+        var target = MothershipPaths.ExpandTokens(sc.Target);
+        var args = MothershipPaths.ExpandTokens(sc.Args);
+
+        switch (sc.Kind.ToLowerInvariant())
+        {
+            case "folder":
+                OpenDirectoryInExplorer(target);
+                break;
+            case "exe":
+            case "url":
+                try { Process.Start(new ProcessStartInfo(target, args) { UseShellExecute = true }); } catch { }
+                break;
+            case "python":
+                if (_layoutMode is "explorer" or "settings") ApplyLayoutMode("split");
+                OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, $"Py {sc.Label}", $"python '{target.Replace("'", "''")}' {args}".Trim());
+                break;
+            case "ps51":
+                if (_layoutMode is "explorer" or "settings") ApplyLayoutMode("split");
+                OpenTerminalTab(TerminalProfileKind.PowerShell51, DeckExplorer.CurrentDirectory, $"PS5.1 {sc.Label}", target);
+                break;
+            default:
+                if (_layoutMode is "explorer" or "settings") ApplyLayoutMode("split");
+                OpenTerminalTab(TerminalProfileKind.PowerShell7, DeckExplorer.CurrentDirectory, $"Ω {sc.Label}", target);
+                break;
+        }
     }
 
-    private void BtnWidgetPin_Click(object sender, RoutedEventArgs e)
-    {
-        _widgets.ToggleHudPinToDesktop();
-        RefreshWidgetControls();
-    }
-
+    private void BtnWidgetToggle_Click(object sender, RoutedEventArgs e) { _widgets.ToggleHud(); RefreshWidgetControls(); }
+    private void BtnWidgetDrag_Click(object sender, RoutedEventArgs e) { _widgets.ToggleHudClickThrough(); RefreshWidgetControls(); }
+    private void BtnWidgetPin_Click(object sender, RoutedEventArgs e) { _widgets.ToggleHudPinToDesktop(); RefreshWidgetControls(); }
     private void BtnEditWidgetJson_Click(object sender, RoutedEventArgs e) => OpenFileInEditor(_widgets.HudConfigPath);
 
     private void BtnLauncher_Click(object sender, RoutedEventArgs e) => _summonLauncher();
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => Hide();
     private void BtnHide_Click(object sender, RoutedEventArgs e) => Hide();
     private void BtnDock_Click(object sender, RoutedEventArgs e) => SnapToMonitor(Math.Max(0, ComboMonitor.SelectedIndex));
-    private void BtnRefreshDock_Click(object sender, RoutedEventArgs e) => LoadDockedProjects();
 
     private void BtnNewPs7_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.PowerShell7, DeckExplorer.CurrentDirectory, "Ω PS7");
     private void BtnNewPs51_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.PowerShell51, DeckExplorer.CurrentDirectory, "PS 5.1");
@@ -474,6 +602,7 @@ public partial class MainWindow : Window
 
         _themes.ThemeChanged -= OnThemeChanged;
         _hotkey?.Dispose();
+        try { _crtOverlay?.Close(); } catch { }
 
         foreach (var item in TerminalTabs.Items.OfType<TabItem>().ToList())
             CloseTerminalTab(item);

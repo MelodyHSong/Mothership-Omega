@@ -54,6 +54,48 @@ public partial class ExplorerView : UserControl
             NavigateCurrentTab(ActiveTab.CurrentPath, pushHistory: false);
     }
 
+    public void ApplyWatermark(AppearanceSettings appearance)
+    {
+        bool show = appearance.WatermarkEnabled && appearance.WatermarkOnExplorer;
+        var path = appearance.ResolveWatermarkPath();
+        if (show && File.Exists(path))
+        {
+            try
+            {
+                var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bmp.UriSource = new Uri(path, UriKind.Absolute);
+                bmp.EndInit();
+                bmp.Freeze();
+
+                ExplorerWatermark.Source = bmp;
+                ExplorerWatermark.Opacity = Math.Clamp(appearance.WatermarkOpacity, 0.02, 0.35);
+                ExplorerWatermark.Width = Math.Clamp(appearance.WatermarkSize, 100, 480);
+                ExplorerWatermark.Height = ExplorerWatermark.Width;
+                switch (appearance.WatermarkAlignment)
+                {
+                    case "Center":
+                        ExplorerWatermark.HorizontalAlignment = HorizontalAlignment.Center;
+                        ExplorerWatermark.VerticalAlignment = VerticalAlignment.Center;
+                        break;
+                    case "TopRight":
+                        ExplorerWatermark.HorizontalAlignment = HorizontalAlignment.Right;
+                        ExplorerWatermark.VerticalAlignment = VerticalAlignment.Top;
+                        break;
+                    default:
+                        ExplorerWatermark.HorizontalAlignment = HorizontalAlignment.Right;
+                        ExplorerWatermark.VerticalAlignment = VerticalAlignment.Bottom;
+                        break;
+                }
+                ExplorerWatermark.Visibility = Visibility.Visible;
+                return;
+            }
+            catch { }
+        }
+        ExplorerWatermark.Visibility = Visibility.Collapsed;
+    }
+
     public void SetChromeVisibility(bool showSidebar, bool showPreview)
     {
         _sidebarVisible = showSidebar;

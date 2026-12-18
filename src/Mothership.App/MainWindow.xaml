@@ -11,7 +11,7 @@
         WindowStyle="None"
         AllowsTransparency="False"
         ResizeMode="CanResize"
-        Background="{DynamicResource BrushCanvas}"
+        Background="Transparent"
         Foreground="{DynamicResource BrushTextPrimary}"
         Icon="pack://application:,,,/Assets/app_icon.ico"
         Loaded="Window_Loaded"
@@ -19,7 +19,7 @@
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0"
                       ResizeBorderThickness="6"
-                      GlassFrameThickness="0"
+                      GlassFrameThickness="-1"
                       CornerRadius="0" />
     </WindowChrome.WindowChrome>
 
@@ -81,8 +81,8 @@
         </Style>
     </Window.Resources>
 
-    <Border BorderBrush="{DynamicResource BrushBorderSubtle}" BorderThickness="1">
-        <Grid Background="{DynamicResource BrushCanvas}">
+    <Border BorderBrush="{DynamicResource BrushBorderSubtle}" BorderThickness="1" Background="{DynamicResource BrushCanvas}">
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="52" />
                 <RowDefinition Height="*" />
@@ -122,7 +122,8 @@
                             <Button x:Name="BtnModeExplorer" Content="Explorer" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeExplorer_Click" ToolTip="Full-size Explorer" />
                             <Button x:Name="BtnModeTerminal" Content="Terminal" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeTerminal_Click" ToolTip="Full-size Terminal" />
                             <Button x:Name="BtnModeImpact" Content="Impact Map" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeImpact_Click" ToolTip="Application Impact Treemap (CPU/RAM)" />
-                            <Button x:Name="BtnModeEditor" Content="Editor" Padding="8,4" Margin="0,0,6,0" Style="{StaticResource CozyButton}" Click="BtnModeEditor_Click" ToolTip="Built-In AvalonEdit Script &amp; Theme Editor" />
+                            <Button x:Name="BtnModeEditor" Content="Editor" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeEditor_Click" ToolTip="Built-In AvalonEdit Script &amp; Theme Editor" />
+                            <Button x:Name="BtnModeSettings" Content="⚙ Settings" Padding="8,4" Margin="0,0,6,0" Style="{StaticResource CozyButton}" Click="BtnModeSettings_Click" ToolTip="Glass, Watermark, CRT, Sidebar, &amp; Widget Studio" />
                             <Button x:Name="BtnToggleDual" Content="◫ Dual" Padding="8,4" Style="{StaticResource CozyButton}" Click="BtnToggleDual_Click" ToolTip="Toggle Dual-Pane Explorer" />
                         </StackPanel>
                     </StackPanel>
@@ -133,7 +134,7 @@
                             Style="{StaticResource CozyButton}"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            MinWidth="195"
+                            MinWidth="165"
                             Click="BtnLauncher_Click">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="☆ Search..."
@@ -141,7 +142,7 @@
                             <TextBlock x:Name="TxtHotkeyBadge"
                                        Text="  Alt+Space"
                                        FontFamily="{DynamicResource FontMono}"
-                                       FontSize="11"
+                                       FontSize="10.5"
                                        Foreground="{DynamicResource BrushAccentPrimary}" />
                         </StackPanel>
                     </Button>
@@ -149,177 +150,226 @@
                     <!-- Right Controls: Dock Monitor, Theme, Window Actions -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <ComboBox x:Name="ComboMonitor"
-                                  Width="180"
+                                  Width="172"
                                   Height="28"
-                                  Margin="0,0,8,0"
+                                  Margin="0,0,6,0"
                                   VerticalContentAlignment="Center"
                                   SelectionChanged="ComboMonitor_SelectionChanged" />
                         <ComboBox x:Name="ComboTheme"
-                                  Width="145"
+                                  Width="140"
                                   Height="28"
-                                  Margin="0,0,10,0"
+                                  Margin="0,0,8,0"
                                   VerticalContentAlignment="Center"
                                   SelectionChanged="ComboTheme_SelectionChanged" />
 
-                        <Button Content="—" Width="30" Height="28" Margin="0,0,4,0" Style="{StaticResource CozyButton}" Padding="0" Click="BtnMinimize_Click" ToolTip="Hide to Tray" />
-                        <Button Content="□" Width="30" Height="28" Margin="0,0,4,0" Style="{StaticResource CozyButton}" Padding="0" Click="BtnDock_Click" ToolTip="Snap to Selected Monitor" />
-                        <Button Content="✕" Width="30" Height="28" Style="{StaticResource CozyButton}" Padding="0" Foreground="{DynamicResource BrushDestructive}" Click="BtnHide_Click" ToolTip="Hide to System Tray" />
+                        <Button Content="—" Width="28" Height="28" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Padding="0" Click="BtnMinimize_Click" ToolTip="Hide to Tray" />
+                        <Button Content="□" Width="28" Height="28" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Padding="0" Click="BtnDock_Click" ToolTip="Snap to Selected Monitor" />
+                        <Button Content="✕" Width="28" Height="28" Style="{StaticResource CozyButton}" Padding="0" Foreground="{DynamicResource BrushDestructive}" Click="BtnHide_Click" ToolTip="Hide to System Tray" />
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <!-- Main Workspace: Left Cozy Rail + Dynamic Top View + ConPTY Terminal Deck -->
+            <!-- Main Workspace: Customizable Left Sidebar + Dynamic Top View + ConPTY Terminal Deck -->
             <Grid Grid.Row="1" Margin="10">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="215" />
+                    <ColumnDefinition Width="220" />
                     <ColumnDefinition Width="10" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left Sidebar Rail -->
+                <!-- Left Customizable Sidebar Rail -->
                 <Border Grid.Column="0"
                         Background="{DynamicResource BrushPanel}"
                         BorderBrush="{DynamicResource BrushBorderSubtle}"
                         BorderThickness="1"
                         CornerRadius="{DynamicResource RadiusPanel}"
-                        Padding="12">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <!-- New Shell Tabs -->
-                        <StackPanel Grid.Row="0" Margin="0,0,0,10">
-                            <TextBlock Text="SHELL CONSOLES"
+                        Padding="11">
+                    <DockPanel>
+                        <!-- Sidebar Top Mini-Header with Edit Button -->
+                        <DockPanel DockPanel.Dock="Top" Margin="2,0,0,8">
+                            <TextBlock Text="☆ COMMAND RAIL"
                                        FontFamily="{DynamicResource FontMono}"
                                        FontSize="10"
                                        FontWeight="Bold"
-                                       Foreground="{DynamicResource BrushTextMuted}"
-                                       Margin="2,0,0,7" />
-                            <UniformGrid Columns="2">
-                                <Button Content="+ Ω PS 7" Margin="0,0,4,6" Style="{StaticResource AccentButton}" Click="BtnNewPs7_Click" />
-                                <Button Content="+ PS 5.1" Margin="4,0,0,6" Style="{StaticResource CozyButton}" Click="BtnNewPs51_Click" />
-                                <Button Content="+ Python" Margin="0,0,4,0" Style="{StaticResource CozyButton}" Click="BtnNewPy_Click" />
-                                <Button Content="+ CMD" Margin="4,0,0,0" Style="{StaticResource CozyButton}" Click="BtnNewCmd_Click" />
-                            </UniformGrid>
-                        </StackPanel>
-
-                        <Separator Grid.Row="1" Background="{DynamicResource BrushBorderSubtle}" Margin="0,2,0,8" />
-
-                        <!-- Docked Workspaces -->
-                        <DockPanel Grid.Row="2">
-                            <DockPanel DockPanel.Dock="Top" Margin="2,0,0,7">
-                                <TextBlock Text="☆ DOCKED WORKSPACES"
-                                           FontFamily="{DynamicResource FontMono}"
-                                           FontSize="10"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource BrushAccentPrimary}"
-                                           VerticalAlignment="Center" />
-                                <Button Content="↻"
-                                        Style="{StaticResource CozyButton}"
-                                        Padding="6,1"
-                                        HorizontalAlignment="Right"
-                                        Click="BtnRefreshDock_Click"
-                                        ToolTip="Reload dock.json" />
-                            </DockPanel>
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="DockItemsList">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button Style="{StaticResource CozyButton}"
-                                                    HorizontalContentAlignment="Left"
-                                                    Margin="0,0,0,5"
-                                                    Padding="8,5"
-                                                    Tag="{Binding}"
-                                                    Click="DockProject_Click"
-                                                    ToolTip="Click to open in Explorer &amp; sync terminal">
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Name}"
-                                                               FontWeight="SemiBold"
-                                                               FontSize="11.5"
-                                                               Foreground="{DynamicResource BrushTextPrimary}" />
-                                                    <TextBlock Text="{Binding Path}"
-                                                               FontFamily="{DynamicResource FontMono}"
-                                                               FontSize="9"
-                                                               Foreground="{DynamicResource BrushTextMuted}"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
+                                       Foreground="{DynamicResource BrushAccentPrimary}"
+                                       VerticalAlignment="Center" />
+                            <Button Content="✎ Edit"
+                                    Style="{StaticResource CozyButton}"
+                                    Padding="7,2"
+                                    FontSize="10"
+                                    HorizontalAlignment="Right"
+                                    Click="BtnEditSidebar_Click"
+                                    ToolTip="Edit sidebar sections, docked folders, &amp; custom shortcuts" />
                         </DockPanel>
 
-                        <!-- Native Desktop Widget Controls (Milestone 4) -->
-                        <Border Grid.Row="3"
-                                Background="{DynamicResource BrushPanelElevated}"
-                                BorderBrush="{DynamicResource BrushBorderSubtle}"
-                                BorderThickness="1"
-                                CornerRadius="{DynamicResource RadiusControl}"
-                                Padding="9"
-                                Margin="0,8,0,0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel>
-                                <TextBlock Text="☆ DESKTOP WIDGET HUD"
-                                           FontFamily="{DynamicResource FontMono}"
-                                           FontSize="9.5"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource BrushAccentPrimary}"
-                                           Margin="0,0,0,6" />
-                                <Button x:Name="BtnWidgetToggle"
-                                        Content="▶ Show Telemetry Widget"
-                                        Style="{StaticResource CozyButton}"
-                                        Margin="0,0,0,5"
-                                        Click="BtnWidgetToggle_Click" />
-                                <UniformGrid Columns="2" Margin="0,0,0,5">
-                                    <Button x:Name="BtnWidgetDrag" Content="🔒 Locked" Margin="0,0,3,0" Padding="4,3" FontSize="10.5" Style="{StaticResource CozyButton}" Click="BtnWidgetDrag_Click" ToolTip="Toggle click-through vs drag mode" />
-                                    <Button x:Name="BtnWidgetPin" Content="Topmost" Margin="3,0,0,0" Padding="4,3" FontSize="10.5" Style="{StaticResource CozyButton}" Click="BtnWidgetPin_Click" ToolTip="Toggle Always-on-Top vs Desktop-Pinned (survives Win+D)" />
-                                </UniformGrid>
-                                <Button Content="✎ Edit Widget JSON"
-                                        Padding="6,3"
-                                        FontSize="10.5"
-                                        Style="{StaticResource CozyButton}"
-                                        Click="BtnEditWidgetJson_Click" />
-                            </StackPanel>
-                        </Border>
+                                <!-- Section 1: Shell Consoles -->
+                                <StackPanel x:Name="SecShellConsoles" Margin="0,0,0,10">
+                                    <TextBlock Text="SHELL CONSOLES"
+                                               FontFamily="{DynamicResource FontMono}"
+                                               FontSize="9.5"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource BrushTextMuted}"
+                                               Margin="2,0,0,6" />
+                                    <UniformGrid Columns="2">
+                                        <Button Content="+ Ω PS 7" Margin="0,0,4,5" Style="{StaticResource AccentButton}" Click="BtnNewPs7_Click" />
+                                        <Button Content="+ PS 5.1" Margin="4,0,0,5" Style="{StaticResource CozyButton}" Click="BtnNewPs51_Click" />
+                                        <Button Content="+ Python" Margin="0,0,4,0" Style="{StaticResource CozyButton}" Click="BtnNewPy_Click" />
+                                        <Button Content="+ CMD" Margin="4,0,0,0" Style="{StaticResource CozyButton}" Click="BtnNewCmd_Click" />
+                                    </UniformGrid>
+                                    <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,10,0,0" />
+                                </StackPanel>
 
-                        <!-- Quick Runtime Probe -->
-                        <Border Grid.Row="4"
-                                Background="{DynamicResource BrushPanelElevated}"
-                                BorderBrush="{DynamicResource BrushBorderSubtle}"
-                                BorderThickness="1"
-                                CornerRadius="{DynamicResource RadiusControl}"
-                                Padding="9"
-                                Margin="0,8,0,0">
-                            <StackPanel>
-                                <TextBlock Text="DUAL PS ROUTER"
-                                           FontFamily="{DynamicResource FontMono}"
-                                           FontSize="9.5"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource BrushAccentSecondary}"
-                                           Margin="0,0,0,5" />
-                                <Button Content="⚡ Verify PS 7.6 + PS 5.1"
-                                        Padding="6,3"
-                                        FontSize="10.5"
-                                        Style="{StaticResource CozyButton}"
-                                        Click="BtnProbePs_Click" />
-                                <TextBlock x:Name="TxtProbeOutput"
-                                           Text="PS 7.6 in-proc + PS 5.1 worker ready."
-                                           FontFamily="{DynamicResource FontMono}"
-                                           FontSize="9"
-                                           Foreground="{DynamicResource BrushTextSecondary}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,5,0,0" />
+                                <!-- Section 2: Docked Workspaces -->
+                                <StackPanel x:Name="SecDockedWorkspaces" Margin="0,0,0,10">
+                                    <DockPanel Margin="2,0,0,6">
+                                        <TextBlock Text="DOCKED WORKSPACES"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="9.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource BrushTextMuted}"
+                                                   VerticalAlignment="Center" />
+                                        <Button Content="+"
+                                                Style="{StaticResource CozyButton}"
+                                                Padding="6,0"
+                                                FontSize="11"
+                                                HorizontalAlignment="Right"
+                                                Click="BtnQuickAddDock_Click"
+                                                ToolTip="Pin a folder to sidebar" />
+                                    </DockPanel>
+                                    <ItemsControl x:Name="DockItemsList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource CozyButton}"
+                                                        HorizontalContentAlignment="Left"
+                                                        Margin="0,0,0,5"
+                                                        Padding="8,5"
+                                                        Tag="{Binding}"
+                                                        Click="DockProject_Click"
+                                                        ToolTip="Click to open in Explorer &amp; sync terminal">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Name}"
+                                                                   FontWeight="SemiBold"
+                                                                   FontSize="11.5"
+                                                                   Foreground="{DynamicResource BrushTextPrimary}" />
+                                                        <TextBlock Text="{Binding Path}"
+                                                                   FontFamily="{DynamicResource FontMono}"
+                                                                   FontSize="9"
+                                                                   Foreground="{DynamicResource BrushTextMuted}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,6,0,0" />
+                                </StackPanel>
+
+                                <!-- Section 3: Custom Sidebar Shortcuts -->
+                                <StackPanel x:Name="SecCustomShortcuts" Margin="0,0,0,10">
+                                    <TextBlock Text="CUSTOM SHORTCUTS"
+                                               FontFamily="{DynamicResource FontMono}"
+                                               FontSize="9.5"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource BrushAccentSecondary}"
+                                               Margin="2,0,0,6" />
+                                    <ItemsControl x:Name="CustomShortcutsList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource CozyButton}"
+                                                        HorizontalContentAlignment="Left"
+                                                        Margin="0,0,0,5"
+                                                        Padding="8,5"
+                                                        Tag="{Binding}"
+                                                        Click="CustomShortcut_Click"
+                                                        ToolTip="{Binding Target}">
+                                                    <DockPanel>
+                                                        <TextBlock Text="{Binding Kind}"
+                                                                   DockPanel.Dock="Right"
+                                                                   FontFamily="{DynamicResource FontMono}"
+                                                                   FontSize="9"
+                                                                   Foreground="{DynamicResource BrushTextMuted}"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="6,0,0,0" />
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Icon}" Margin="0,0,6,0" Foreground="{DynamicResource BrushAccentPrimary}" />
+                                                            <TextBlock Text="{Binding Label}" FontSize="11.5" Foreground="{DynamicResource BrushTextPrimary}" TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,6,0,0" />
+                                </StackPanel>
+
+                                <!-- Section 4: Native Desktop Widget Controls -->
+                                <Border x:Name="SecWidgetControls"
+                                        Background="{DynamicResource BrushPanelElevated}"
+                                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                        BorderThickness="1"
+                                        CornerRadius="{DynamicResource RadiusControl}"
+                                        Padding="9"
+                                        Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="☆ DESKTOP WIDGET HUD"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="9.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                                   Margin="0,0,0,6" />
+                                        <Button x:Name="BtnWidgetToggle"
+                                                Content="▶ Show Telemetry Widget"
+                                                Style="{StaticResource CozyButton}"
+                                                Margin="0,0,0,5"
+                                                Click="BtnWidgetToggle_Click" />
+                                        <UniformGrid Columns="2" Margin="0,0,0,5">
+                                            <Button x:Name="BtnWidgetDrag" Content="🔒 Locked" Margin="0,0,3,0" Padding="4,3" FontSize="10.5" Style="{StaticResource CozyButton}" Click="BtnWidgetDrag_Click" />
+                                            <Button x:Name="BtnWidgetPin" Content="Topmost" Margin="3,0,0,0" Padding="4,3" FontSize="10.5" Style="{StaticResource CozyButton}" Click="BtnWidgetPin_Click" />
+                                        </UniformGrid>
+                                        <Button Content="✎ Edit Widget JSON"
+                                                Padding="6,3"
+                                                FontSize="10.5"
+                                                Style="{StaticResource CozyButton}"
+                                                Click="BtnEditWidgetJson_Click" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Section 5: Dual PS Router Probe -->
+                                <Border x:Name="SecPsRouter"
+                                        Background="{DynamicResource BrushPanelElevated}"
+                                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                        BorderThickness="1"
+                                        CornerRadius="{DynamicResource RadiusControl}"
+                                        Padding="9">
+                                    <StackPanel>
+                                        <TextBlock Text="DUAL PS ROUTER"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="9.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource BrushAccentSecondary}"
+                                                   Margin="0,0,0,5" />
+                                        <Button Content="⚡ Verify PS 7.6 + PS 5.1"
+                                                Padding="6,3"
+                                                FontSize="10.5"
+                                                Style="{StaticResource CozyButton}"
+                                                Click="BtnProbePs_Click" />
+                                        <TextBlock x:Name="TxtProbeOutput"
+                                                   Text="PS 7.6 in-proc + PS 5.1 worker ready."
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="9"
+                                                   Foreground="{DynamicResource BrushTextSecondary}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,5,0,0" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
-                        </Border>
-                    </Grid>
+                        </ScrollViewer>
+                    </DockPanel>
                 </Border>
 
-                <!-- Right Main Split Area: Top Workspace (Explorer / Impact Map / Editor) + ConPTY Terminal Deck -->
+                <!-- Right Main Split Area: Top Workspace (Explorer / Impact Map / Editor / Settings) + ConPTY Terminal Deck -->
                 <Grid Grid.Column="2">
                     <Grid.RowDefinitions>
                         <RowDefinition x:Name="TopWorkspaceRow" Height="1.18*" MinHeight="0" />
@@ -332,6 +382,7 @@
                         <explorer:DualExplorerView x:Name="DeckExplorer" Visibility="Visible" />
                         <ContentControl x:Name="ImpactMapHost" Visibility="Collapsed" />
                         <editor:DeckEditorView x:Name="DeckEditor" Visibility="Collapsed" />
+                        <ContentControl x:Name="SettingsHost" Visibility="Collapsed" />
                     </Grid>
 
                     <GridSplitter x:Name="DeckSplitter"
@@ -348,7 +399,8 @@
                             BorderBrush="{DynamicResource BrushBorderSubtle}"
                             BorderThickness="1"
                             CornerRadius="{DynamicResource RadiusPanel}"
-                            Padding="8">
+                            Padding="8"
+                            SizeChanged="TerminalPanel_SizeChanged">
                         <TabControl x:Name="TerminalTabs"
                                     Background="Transparent"
                                     BorderThickness="0">
@@ -394,13 +446,13 @@
                     Padding="14,0">
                 <DockPanel VerticalAlignment="Center">
                     <TextBlock x:Name="TxtStatusLeft"
-                               Text="☆ Bioluminescent Dusk  •  Ready"
+                               Text="☆ Bioluminescent Dusk  •  Acrylic Glass"
                                FontFamily="{DynamicResource FontUi}"
                                FontSize="11"
                                Foreground="{DynamicResource BrushTextSecondary}"
                                DockPanel.Dock="Left" />
                     <TextBlock x:Name="TxtStatusRight"
-                               Text="feat/csharp-core • .NET 10 LTS • Milestones 1–4 Complete"
+                               Text="Cozy Alien Glass • CRT Overlay • .NET 10 LTS"
                                FontFamily="{DynamicResource FontMono}"
                                FontSize="10"
                                Foreground="{DynamicResource BrushTextMuted}"

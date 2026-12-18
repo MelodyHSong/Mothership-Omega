@@ -101,4 +101,14 @@ public static class DesktopWidgetWin32
             x, y, 0, 0,
             SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
     }
+
+    public static void PositionOwnedOverlay(nint hwnd, int x, int y, int width, int height)
+    {
+        SetWidgetClickThroughOnly(hwnd, clickThrough: true);
+        PInvoke.SetWindowPos(
+            new HWND(hwnd),
+            HWND.Null,
+            x, y, width, height,
+            SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
+    }
 }

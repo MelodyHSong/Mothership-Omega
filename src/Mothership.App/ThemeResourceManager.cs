@@ -6,17 +6,24 @@ namespace Mothership.App;
 
 public static class ThemeResourceManager
 {
-    public static void Apply(ThemeDefinition theme)
+    public static void Apply(ThemeDefinition theme, AppearanceSettings? appearance = null)
     {
         var res = Application.Current?.Resources;
         if (res is null)
             return;
 
-        res["BrushCanvas"] = MakeBrush(theme.Surfaces.Canvas, "#0E1418");
-        res["BrushPanel"] = MakeBrush(theme.Surfaces.Panel, "#151F26");
-        res["BrushPanelElevated"] = MakeBrush(theme.Surfaces.PanelElevated, "#1D2A33");
-        res["BrushBorderSubtle"] = MakeBrush(theme.Surfaces.BorderSubtle, "#2E4A52");
-        res["BrushHover"] = MakeBrush(theme.Surfaces.Hover, "#233640");
+        bool isGlass = appearance is not null && !appearance.Backdrop.Equals("Solid", StringComparison.OrdinalIgnoreCase);
+        double glassOp = appearance is not null ? Math.Clamp(appearance.GlassOpacity, 0.35, 1.0) : 1.0;
+
+        byte canvasAlpha = isGlass ? (byte)Math.Round(Math.Clamp(glassOp * 0.72, 0.25, 0.96) * 255) : (byte)255;
+        byte panelAlpha = isGlass ? (byte)Math.Round(Math.Clamp(glassOp * 0.88, 0.40, 0.98) * 255) : (byte)255;
+        byte elevatedAlpha = isGlass ? (byte)Math.Round(Math.Clamp(glassOp * 0.94, 0.50, 0.99) * 255) : (byte)255;
+
+        res["BrushCanvas"] = MakeBrush(theme.Surfaces.Canvas, "#0E1418", canvasAlpha);
+        res["BrushPanel"] = MakeBrush(theme.Surfaces.Panel, "#151F26", panelAlpha);
+        res["BrushPanelElevated"] = MakeBrush(theme.Surfaces.PanelElevated, "#1D2A33", elevatedAlpha);
+        res["BrushBorderSubtle"] = MakeBrush(theme.Surfaces.BorderSubtle, "#2E4A52", 210);
+        res["BrushHover"] = MakeBrush(theme.Surfaces.Hover, "#233640", 230);
 
         res["BrushTextPrimary"] = MakeBrush(theme.Text.Primary, "#E2F1EF");
         res["BrushTextSecondary"] = MakeBrush(theme.Text.Secondary, "#9CB8B5");
@@ -51,9 +58,12 @@ public static class ThemeResourceManager
         return (Color)ColorConverter.ConvertFromString(fallback);
     }
 
-    private static SolidColorBrush MakeBrush(string? hex, string fallback)
+    private static SolidColorBrush MakeBrush(string? hex, string fallback, byte? overrideAlpha = null)
     {
-        var brush = new SolidColorBrush(ParseColor(hex, fallback));
+        var c = ParseColor(hex, fallback);
+        if (overrideAlpha.HasValue)
+            c = Color.FromArgb(overrideAlpha.Value, c.R, c.G, c.B);
+        var brush = new SolidColorBrush(c);
         brush.Freeze();
         return brush;
     }
