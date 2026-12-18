@@ -48,7 +48,7 @@ public partial class ImpactMapView : UserControl
             ? groups.OrderByDescending(g => g.CpuPercent).ThenByDescending(g => g.PrivateMemoryMb).ToList()
             : groups.OrderByDescending(g => g.PrivateMemoryMb).ToList();
 
-        TxtSystemSummary.Text = $"  •  CPU {sys.CpuPercent:0.0}%  •  RAM {sys.RamUsedGb:0.1}/{sys.RamTotalGb:0} GB ({sys.RamPercent:0}%)  •  {groups.Count} grouped apps";
+        TxtSystemSummary.Text = $"  •  CPU {sys.CpuPercent:0.0}%  •  RAM {sys.RamUsedGb:0.0}/{sys.RamTotalGb:0} GB ({sys.RamPercent:0}%)  •  {groups.Count} grouped apps";
         RenderTreemap();
     }
 
@@ -92,7 +92,7 @@ public partial class ImpactMapView : UserControl
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(8, 6, 8, 6),
                 Cursor = Cursors.Hand,
-                ToolTip = $"{group.DisplayName}\nProcesses: {group.ProcessCount}  |  RAM: {group.PrivateMemoryMb:0.0} MB  |  CPU: {group.CpuPercent:0.1}%\n{group.ExecutablePath ?? group.ProcessName}",
+                ToolTip = $"{group.DisplayName}\nProcesses: {group.ProcessCount}  |  RAM: {group.PrivateMemoryMb:0.0} MB  |  CPU: {group.CpuPercent:0.0}%\n{group.ExecutablePath ?? group.ProcessName}",
             };
 
             var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
@@ -122,8 +122,8 @@ public partial class ImpactMapView : UserControl
             if (box.Width >= 85 && box.Height >= 54)
             {
                 var metricLine = group.PrivateMemoryMb >= 1024
-                    ? $"{group.PrivateMemoryMb / 1024.0:0.1} GB  •  {group.CpuPercent:0.1}% CPU"
-                    : $"{group.PrivateMemoryMb:0} MB  •  {group.CpuPercent:0.1}% CPU";
+                    ? $"{group.PrivateMemoryMb / 1024.0:0.0} GB  •  {group.CpuPercent:0.0}% CPU"
+                    : $"{group.PrivateMemoryMb:0} MB  •  {group.CpuPercent:0.0}% CPU";
 
                 stack.Children.Add(new TextBlock
                 {
@@ -206,7 +206,7 @@ public partial class ImpactMapView : UserControl
     private void SelectGroup(AppImpactGroup group)
     {
         _selected = group;
-        TxtSelectedInfo.Text = $"{group.DisplayName}  •  {group.ProcessCount} proc(s)  •  RAM: {group.PrivateMemoryMb:0.0} MB  •  CPU: {group.CpuPercent:0.1}%  •  PIDs: {string.Join(", ", group.Pids.Take(6))}";
+        TxtSelectedInfo.Text = $"{group.DisplayName}  •  {group.ProcessCount} proc(s)  •  RAM: {group.PrivateMemoryMb:0.0} MB  •  CPU: {group.CpuPercent:0.0}%  •  PIDs: {string.Join(", ", group.Pids.Take(6))}";
         BtnInspectPs.IsEnabled = true;
         BtnOpenFolder.IsEnabled = !string.IsNullOrEmpty(group.ExecutablePath);
         BtnLowerPriority.IsEnabled = true;

@@ -151,7 +151,7 @@ public partial class NativeTelemetryWidget : Window
             snap.CpuPercent >= 85 ? "BrushDestructive" : (snap.CpuPercent >= 65 ? "BrushWarmAlert" : "BrushSuccess")];
 
         BarRam.Value = snap.RamPercent;
-        TxtRamVal.Text = $"{snap.RamUsedGb:0.1}/{snap.RamTotalGb:0} GB ({snap.RamPercent:0}%)";
+        TxtRamVal.Text = $"{snap.RamUsedGb:0.0}/{snap.RamTotalGb:0} GB ({snap.RamPercent:0}%)";
 
         BarDisk.Value = snap.DiskPercent;
         TxtDiskVal.Text = $"{snap.DiskFreeGb:0} GB free ({snap.DiskPercent:0}%)";

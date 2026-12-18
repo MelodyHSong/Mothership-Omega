@@ -36,7 +36,7 @@ public static class EditorDocumentHelper
             var tailBuf = new byte[fi.Length - start];
             int read = fs.Read(tailBuf, 0, tailBuf.Length);
             var tailText = Encoding.UTF8.GetString(tailBuf, 0, read);
-            var notice = $"Large file guard ({fi.Length / (1024.0 * 1024.0):0.1} MB > 25 MB): opened last {TailBytes / 1024} KB in Read-Only mode.";
+            var notice = $"Large file guard ({fi.Length / (1024.0 * 1024.0):0.0} MB > 25 MB): opened last {TailBytes / 1024} KB in Read-Only mode.";
             return new LoadedDocument(filePath, tailText, false, "\r\n", true, fi.LastWriteTimeUtc, notice);
         }
 

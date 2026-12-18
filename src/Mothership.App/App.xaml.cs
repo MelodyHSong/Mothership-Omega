@@ -239,7 +239,7 @@ public partial class App : Application
             var telemetry = new SystemTelemetryService();
             var sysSnap = telemetry.CaptureSystemMetrics();
             var impactGroups = telemetry.CaptureAppImpactGroups(12);
-            lines.Add($"Telemetry: RAM {sysSnap.RamUsedGb:0.1}/{sysSnap.RamTotalGb:0}GB ({sysSnap.RamPercent:0}%), Disk {sysSnap.DiskFreeGb:0}GB free, AppGroups={impactGroups.Count}");
+            lines.Add($"Telemetry: RAM {sysSnap.RamUsedGb:0.0}/{sysSnap.RamTotalGb:0}GB ({sysSnap.RamPercent:0}%), Disk {sysSnap.DiskFreeGb:0}GB free, AppGroups={impactGroups.Count}");
 
             using var widgetHost = new WidgetHostService(telemetry);
             lines.Add($"WidgetHost: loaded '{widgetHost.CurrentHudConfig.Name}' (anchor={widgetHost.CurrentHudConfig.Anchor}, clickThrough={widgetHost.CurrentHudConfig.ClickThrough})");
