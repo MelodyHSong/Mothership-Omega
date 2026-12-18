@@ -84,7 +84,7 @@
                         <TextBlock Text="☆ Translucent Alien Glass &amp; Theme"
                                    FontSize="13.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource BrushAccentPrimary}" />
-                        <Button Content="✎ Edit Active Theme JSON"
+                        <Button Content="⚒ Edit Active Theme in Forge"
                                 Style="{StaticResource SetBtn}"
                                 HorizontalAlignment="Right"
                                 Click="BtnEditTheme_Click" />

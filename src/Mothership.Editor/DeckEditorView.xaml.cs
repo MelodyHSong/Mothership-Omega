@@ -87,8 +87,8 @@ public partial class DeckEditorView : UserControl
             if (_lastKnownWriteUtc != default && Math.Abs((diskWriteUtc - _lastKnownWriteUtc).TotalSeconds) > 1.5)
             {
                 var ans = MessageBox.Show(
-                    $"'{Path.GetFileName(_currentFilePath)}' was modified outside the editor.\n\nOverwrite disk version anyway?",
-                    "Møthership Ω Editor — External Change Detected",
+                    $"'{Path.GetFileName(_currentFilePath)}' was modified outside Forge.\n\nOverwrite disk version anyway?",
+                    "Møthership Ω Forge — External Change Detected",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning);
                 if (ans != MessageBoxResult.Yes)

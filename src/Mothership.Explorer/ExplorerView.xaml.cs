@@ -580,7 +580,7 @@ public partial class ExplorerView : UserControl
             AddMenuItem("Open", OpenSelectedEntry);
             if (ext is ".md" or ".markdown" or ".txt" or ".note")
                 AddMenuItem("☆ Open in Stellar Notes", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
-            AddMenuItem("✎ Edit in Deck Editor", () => OpenInEditorRequested?.Invoke(this, primary.FullPath));
+            AddMenuItem("⚒ Open in Forge", () => OpenInEditorRequested?.Invoke(this, primary.FullPath));
             ItemContextMenu.Items.Add(new Separator());
 
             var dir = Path.GetDirectoryName(primary.FullPath) ?? CurrentDirectory;

@@ -132,7 +132,7 @@
                             <Button x:Name="BtnModeExplorer" Content="Explorer" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeExplorer_Click" ToolTip="Full-size Explorer" />
                             <Button x:Name="BtnModeTerminal" Content="Terminal" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeTerminal_Click" ToolTip="Full-size Terminal" />
                             <Button x:Name="BtnBays" Content="✦ Bays ▾" Padding="9,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnBays_Click" ToolTip="Stellar Bays: Notes, Impact Map, Snooper, &amp; Visor" />
-                            <Button x:Name="BtnModeEditor" Content="Editor" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeEditor_Click" ToolTip="Built-In AvalonEdit Script &amp; Theme Editor" />
+                            <Button x:Name="BtnModeEditor" Content="⚒ Forge" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeEditor_Click" ToolTip="Forge — Runnable Script &amp; Config Workbench (PS 7, PS 5.1, Python, JSON)" />
                             <Button x:Name="BtnModeSettings" Content="⚙ Settings" Padding="8,4" Margin="0,0,6,0" Style="{StaticResource CozyButton}" Click="BtnModeSettings_Click" ToolTip="Glass, Watermark, CRT, Sidebar, &amp; Widget Studio" />
                             <Button x:Name="BtnToggleDual" Content="◫ Dual" Padding="8,4" Style="{StaticResource CozyButton}" Click="BtnToggleDual_Click" ToolTip="Toggle Dual-Pane Explorer" />
 
@@ -397,7 +397,7 @@
                                             <Button x:Name="BtnWidgetDrag" Content="🔒 Locked" Margin="0,0,3,0" Padding="4,3" FontSize="10.5" Style="{StaticResource CozyButton}" Click="BtnWidgetDrag_Click" />
                                             <Button x:Name="BtnWidgetPin" Content="Topmost" Margin="3,0,0,0" Padding="4,3" FontSize="10.5" Style="{StaticResource CozyButton}" Click="BtnWidgetPin_Click" />
                                         </UniformGrid>
-                                        <Button Content="✎ Edit Widget JSON"
+                                        <Button Content="⚒ Widget JSON in Forge"
                                                 Padding="6,3"
                                                 FontSize="10.5"
                                                 Style="{StaticResource CozyButton}"
