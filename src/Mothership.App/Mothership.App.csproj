@@ -24,7 +24,4 @@
     <Resource Include="..\..\assets\app_icon.ico" Link="Assets\app_icon.ico" />
     <Resource Include="..\..\assets\app_icon.png" Link="Assets\app_icon.png" />
   </ItemGroup>
-  <Target Name="StopRunningDeckBeforeBuild" BeforeTargets="PrepareForBuild" Condition="'$(Configuration)' == 'Debug'">
-    <Exec Command="taskkill /IM MothershipCommandDeck.exe /F &gt;nul 2&gt;&amp;1 || exit /b 0" IgnoreExitCode="true" />
-  </Target>
 </Project>
