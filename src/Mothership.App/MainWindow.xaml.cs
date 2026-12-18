@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private TerminalCrtOverlay? _crtOverlay;
 
     private List<MonitorDescriptor> _monitors = [];
+    private int _selectedMonitorIndex;
     private GlobalHotkeyRegistration? _hotkey;
     private bool _isInitializing = true;
     private bool _allowClose;
@@ -143,10 +144,13 @@ public partial class MainWindow : Window
         _appearance = appearance;
         ThemeResourceManager.Apply(_themes.ActiveTheme, _appearance);
 
-        // Windows 11 DWM Acrylic / Mica frosted glass backdrop
+        // Windows 11 DWM Acrylic / Mica frosted glass backdrop + suppress accent titlebar bleed
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != 0)
         {
+            if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is HwndTarget target)
+                target.BackgroundColor = System.Windows.Media.Colors.Transparent;
+
             var kind = _appearance.Backdrop switch
             {
                 "Mica" => BackdropKind.Mica,
@@ -154,7 +158,9 @@ public partial class MainWindow : Window
                 "Solid" => BackdropKind.Solid,
                 _ => BackdropKind.Acrylic,
             };
-            DwmBackdropService.ApplyBackdrop(hwnd, kind);
+            var bdr = ThemeResourceManager.ParseColor(_themes.ActiveTheme.Surfaces.BorderSubtle, "#2E4A52");
+            int bdrRef = (bdr.B << 16) | (bdr.G << 8) | bdr.R;
+            DwmBackdropService.ApplyBackdrop(hwnd, kind, bdrRef);
         }
 
         Opacity = Math.Clamp(_appearance.WindowOpacity, 0.70, 1.0);
@@ -216,6 +222,11 @@ public partial class MainWindow : Window
                 ApplySidebarConfig();
             };
             _settingsView.DockProjectsChanged += (_, _) => LoadDockedProjects();
+            _settingsView.DeckMonitorSelected += (_, monIdx) =>
+            {
+                _monitors = MonitorService.GetMonitors();
+                SnapToMonitor(monIdx);
+            };
             _settingsView.OpenFileInEditorRequested += (_, path) => OpenFileInEditor(path);
             SettingsHost.Content = _settingsView;
         }
@@ -355,13 +366,12 @@ public partial class MainWindow : Window
     private void LoadMonitorsAndDock()
     {
         _monitors = MonitorService.GetMonitors();
-        ComboMonitor.ItemsSource = _monitors.Select(m => m.Label).ToList();
 
         var savedIdxStr = _db.GetSetting("dock_monitor", _monitors.Count > 1 ? "1" : "0");
         if (!int.TryParse(savedIdxStr, out var monIdx) || monIdx < 0 || monIdx >= _monitors.Count)
             monIdx = _monitors.Count > 1 ? 1 : 0;
 
-        ComboMonitor.SelectedIndex = monIdx;
+        _selectedMonitorIndex = monIdx;
         SnapToMonitor(monIdx);
     }
 
@@ -370,6 +380,7 @@ public partial class MainWindow : Window
         if (monitorIndex < 0 || monitorIndex >= _monitors.Count)
             return;
 
+        _selectedMonitorIndex = monitorIndex;
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         MonitorService.DockWindowToMonitor(hwnd, _monitors[monitorIndex], margin: 12);
         _db.SetSetting("dock_monitor", monitorIndex.ToString());
@@ -455,8 +466,8 @@ public partial class MainWindow : Window
 
     private void UpdateStatusBar(string? transientNote = null)
     {
-        var monLabel = (ComboMonitor.SelectedIndex >= 0 && ComboMonitor.SelectedIndex < _monitors.Count)
-            ? _monitors[ComboMonitor.SelectedIndex].Label
+        var monLabel = (_selectedMonitorIndex >= 0 && _selectedMonitorIndex < _monitors.Count)
+            ? _monitors[_selectedMonitorIndex].Label
             : "Display 1";
         var crtTag = _appearance.TerminalRetroCrt ? "CRT ON" : "CRT OFF";
         var note = string.IsNullOrWhiteSpace(transientNote) ? $"{_appearance.Backdrop} • {crtTag} • {TerminalTabs.Items.Count} tab(s)" : transientNote;
@@ -468,15 +479,9 @@ public partial class MainWindow : Window
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount == 2)
-            SnapToMonitor(Math.Max(0, ComboMonitor.SelectedIndex));
+            SnapToMonitor(Math.Max(0, _selectedMonitorIndex));
         else if (e.LeftButton == MouseButtonState.Pressed)
             DragMove();
-    }
-
-    private void ComboMonitor_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_isInitializing || ComboMonitor.SelectedIndex < 0) return;
-        SnapToMonitor(ComboMonitor.SelectedIndex);
     }
 
     private void BtnModeSplit_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("split");
@@ -539,7 +544,7 @@ public partial class MainWindow : Window
     private void BtnLauncher_Click(object sender, RoutedEventArgs e) => _summonLauncher();
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => Hide();
     private void BtnHide_Click(object sender, RoutedEventArgs e) => Hide();
-    private void BtnDock_Click(object sender, RoutedEventArgs e) => SnapToMonitor(Math.Max(0, ComboMonitor.SelectedIndex));
+    private void BtnDock_Click(object sender, RoutedEventArgs e) => SnapToMonitor(Math.Max(0, _selectedMonitorIndex));
 
     private void BtnNewPs7_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.PowerShell7, DeckExplorer.CurrentDirectory, "Ω PS7");
     private void BtnNewPs51_Click(object sender, RoutedEventArgs e) => OpenTerminalTab(TerminalProfileKind.PowerShell51, DeckExplorer.CurrentDirectory, "PS 5.1");

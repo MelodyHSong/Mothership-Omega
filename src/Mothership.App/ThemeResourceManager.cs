@@ -20,6 +20,7 @@ public static class ThemeResourceManager
         byte elevatedAlpha = isGlass ? (byte)Math.Round(Math.Clamp(glassOp * 0.94, 0.50, 0.99) * 255) : (byte)255;
 
         res["BrushCanvas"] = MakeBrush(theme.Surfaces.Canvas, "#0E1418", canvasAlpha);
+        res["BrushCanvasOpaque"] = MakeBrush(theme.Surfaces.Canvas, "#0E1418", 255);
         res["BrushPanel"] = MakeBrush(theme.Surfaces.Panel, "#151F26", panelAlpha);
         res["BrushPanelElevated"] = MakeBrush(theme.Surfaces.PanelElevated, "#1D2A33", elevatedAlpha);
         res["BrushBorderSubtle"] = MakeBrush(theme.Surfaces.BorderSubtle, "#2E4A52", 210);

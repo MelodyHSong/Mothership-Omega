@@ -20,6 +20,8 @@
         <WindowChrome CaptionHeight="0"
                       ResizeBorderThickness="6"
                       GlassFrameThickness="-1"
+                      UseAeroCaptionButtons="False"
+                      NonClientFrameEdges="None"
                       CornerRadius="0" />
     </WindowChrome.WindowChrome>
 
@@ -59,7 +61,7 @@
 
         <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource CozyButton}">
             <Setter Property="Background" Value="{DynamicResource BrushAccentPrimary}" />
-            <Setter Property="Foreground" Value="{DynamicResource BrushCanvas}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushCanvasOpaque}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Template">
@@ -85,7 +87,7 @@
         </Style>
     </Window.Resources>
 
-    <Border BorderBrush="{DynamicResource BrushBorderSubtle}" BorderThickness="1" Background="{DynamicResource BrushCanvas}">
+    <Border BorderThickness="0" Background="{DynamicResource BrushCanvas}">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="52" />
@@ -151,17 +153,10 @@
                         </StackPanel>
                     </Button>
 
-                    <!-- Right Controls: Dock Monitor & Window Actions -->
+                    <!-- Right Controls: Window Actions (Monitor selector moved to Settings) -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <ComboBox x:Name="ComboMonitor"
-                                  Width="195"
-                                  Height="28"
-                                  Margin="0,0,8,0"
-                                  VerticalContentAlignment="Center"
-                                  SelectionChanged="ComboMonitor_SelectionChanged" />
-
-                        <Button Content="—" Width="28" Height="28" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Padding="0" Click="BtnMinimize_Click" ToolTip="Hide to Tray" />
-                        <Button Content="□" Width="28" Height="28" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Padding="0" Click="BtnDock_Click" ToolTip="Snap to Selected Monitor" />
+                        <Button Content="—" Width="28" Height="28" Margin="0,0,4,0" Style="{StaticResource CozyButton}" Padding="0" Click="BtnMinimize_Click" ToolTip="Hide to Tray" />
+                        <Button Content="□" Width="28" Height="28" Margin="0,0,4,0" Style="{StaticResource CozyButton}" Padding="0" Click="BtnDock_Click" ToolTip="Snap to Configured Monitor (change in Settings)" />
                         <Button Content="✕" Width="28" Height="28" Style="{StaticResource CozyButton}" Padding="0" Foreground="{DynamicResource BrushDestructive}" Click="BtnHide_Click" ToolTip="Hide to System Tray" />
                     </StackPanel>
                 </Grid>

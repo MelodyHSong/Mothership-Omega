@@ -25,6 +25,7 @@ public partial class SettingsView : UserControl
     public event EventHandler<AppearanceSettings>? AppearanceChanged;
     public event EventHandler<SidebarConfig>? SidebarChanged;
     public event EventHandler? DockProjectsChanged;
+    public event EventHandler<int>? DeckMonitorSelected;
     public event EventHandler<string>? OpenFileInEditorRequested;
 
     public SettingsView(
@@ -86,9 +87,16 @@ public partial class SettingsView : UserControl
         RenderDockEditor();
         RenderShortcutEditor();
 
-        // 5. Widget & Startup
+        // 5. Displays, Widget & Startup
         var monitors = MonitorService.GetMonitors();
-        ComboWidgetMon.ItemsSource = monitors.Select(m => m.Label).ToList();
+        var monLabels = monitors.Select(m => m.Label).ToList();
+        ComboDeckMon.ItemsSource = monLabels;
+        var savedDeckMonStr = _db.GetSetting("dock_monitor", monitors.Count > 1 ? "1" : "0");
+        if (!int.TryParse(savedDeckMonStr, out var deckMonIdx) || deckMonIdx < 0 || deckMonIdx >= monitors.Count)
+            deckMonIdx = monitors.Count > 1 ? 1 : 0;
+        ComboDeckMon.SelectedIndex = deckMonIdx;
+
+        ComboWidgetMon.ItemsSource = monLabels;
         var w = _widgets.CurrentHudConfig;
         ComboWidgetMon.SelectedIndex = Math.Clamp(w.Monitor, 0, Math.Max(0, monitors.Count - 1));
         SelectComboByText(ComboWidgetAnchor, w.Anchor);
@@ -503,6 +511,20 @@ public partial class SettingsView : UserControl
         w.ShowUptime = ChkWUp.IsChecked == true;
         _widgets.SaveHudConfig(w, applyLive: true);
         FlashStatus("☆ Widget updated live");
+    }
+
+    private void ComboDeckMon_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ComboDeckMon.SelectedIndex < 0) return;
+        DeckMonitorSelected?.Invoke(this, ComboDeckMon.SelectedIndex);
+        FlashStatus($"☆ Command Deck docked to screen {ComboDeckMon.SelectedIndex + 1}");
+    }
+
+    private void BtnSnapDeckNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (ComboDeckMon.SelectedIndex < 0) return;
+        DeckMonitorSelected?.Invoke(this, ComboDeckMon.SelectedIndex);
+        FlashStatus($"☆ Snapped Command Deck to screen {ComboDeckMon.SelectedIndex + 1}");
     }
 
     private void WidgetSetting_Changed(object sender, SelectionChangedEventArgs e) => CommitWidgetSettings();

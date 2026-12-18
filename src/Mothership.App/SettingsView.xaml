@@ -36,7 +36,7 @@
 
         <Style x:Key="SetAccentBtn" TargetType="Button" BasedOn="{StaticResource SetBtn}">
             <Setter Property="Background" Value="{DynamicResource BrushAccentPrimary}" />
-            <Setter Property="Foreground" Value="{DynamicResource BrushCanvas}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushCanvasOpaque}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
@@ -296,15 +296,29 @@
                 </StackPanel>
             </Border>
 
-            <!-- 5. DESKTOP WIDGET & WINDOWS STARTUP -->
+            <!-- 5. DISPLAYS, DESKTOP WIDGET & WINDOWS STARTUP -->
             <Border Style="{StaticResource SetCard}">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,10">
-                        <TextBlock Text="☾ Desktop Telemetry Widget &amp; Windows Startup"
+                        <TextBlock Text="☾ Displays, Desktop Telemetry Widget &amp; Startup"
                                    FontSize="13.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource BrushSuccess}" />
                         <Button x:Name="BtnSettingsToggleWidget" Content="▶ Toggle Widget" Style="{StaticResource SetBtn}" HorizontalAlignment="Right" Click="BtnSettingsToggleWidget_Click" />
                     </DockPanel>
+
+                    <WrapPanel Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                            <TextBlock Text="Command Deck Screen:" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold" />
+                            <ComboBox x:Name="ComboDeckMon" Width="225" SelectionChanged="ComboDeckMon_SelectionChanged" />
+                        </StackPanel>
+                        <Button Content="□ Snap Deck Now"
+                                Style="{StaticResource SetBtn}"
+                                Padding="10,4"
+                                Margin="0,0,0,4"
+                                Click="BtnSnapDeckNow_Click" />
+                    </WrapPanel>
+
+                    <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,0,0,10" />
 
                     <WrapPanel Margin="0,0,0,8">
                         <StackPanel Orientation="Horizontal" Margin="0,0,14,6">
