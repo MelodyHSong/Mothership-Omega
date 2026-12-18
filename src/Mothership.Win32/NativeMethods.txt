@@ -9,6 +9,10 @@ GetWindowLong
 SetWindowLong
 SetForegroundWindow
 ShowWindow
+FindWindow
+FindWindowEx
+SendMessageTimeout
+SetParent
 DestroyIcon
 CreatePopupMenu
 DestroyMenu

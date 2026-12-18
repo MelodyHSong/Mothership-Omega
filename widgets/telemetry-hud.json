@@ -1,0 +1,22 @@
+{
+  "id": "telemetry-hud",
+  "name": "Orbital Telemetry HUD",
+  "enabled": false,
+  "monitor": 0,
+  "anchor": "top-right",
+  "marginX": 24,
+  "marginY": 24,
+  "customX": 40,
+  "customY": 40,
+  "width": 295,
+  "opacity": 0.90,
+  "clickThrough": true,
+  "pinToDesktop": false,
+  "time24h": false,
+  "showSeconds": false,
+  "showCpu": true,
+  "showRam": true,
+  "showDisk": true,
+  "showUptime": true,
+  "diskDrive": "C:\\"
+}

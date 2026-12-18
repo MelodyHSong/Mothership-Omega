@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,6 +8,8 @@ using EasyWindowsTerminalControl;
 using Mothership.Core;
 using Mothership.Explorer;
 using Mothership.PowerShell;
+using Mothership.Telemetry;
+using Mothership.Widgets;
 using Mothership.Win32;
 
 namespace Mothership.App;
@@ -16,8 +19,11 @@ public partial class MainWindow : Window
     private readonly ThemeService _themes;
     private readonly MothershipDatabase _db;
     private readonly PowerShellRouter _psRouter;
+    private readonly SystemTelemetryService _telemetry;
+    private readonly WidgetHostService _widgets;
     private readonly Action _summonLauncher;
 
+    private ImpactMapView? _impactMapView;
     private List<MonitorDescriptor> _monitors = [];
     private GlobalHotkeyRegistration? _hotkey;
     private bool _isInitializing = true;
@@ -28,15 +34,20 @@ public partial class MainWindow : Window
         ThemeService themes,
         MothershipDatabase db,
         PowerShellRouter psRouter,
+        SystemTelemetryService telemetry,
+        WidgetHostService widgets,
         Action summonLauncher)
     {
         InitializeComponent();
         _themes = themes;
         _db = db;
         _psRouter = psRouter;
+        _telemetry = telemetry;
+        _widgets = widgets;
         _summonLauncher = summonLauncher;
 
         _themes.ThemeChanged += OnThemeChanged;
+        _widgets.HudConfigChanged += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
 
         DeckExplorer.AttachDatabase(_db);
         DeckExplorer.SyncActiveTerminalRequested += (_, dir) => SyncActiveTerminalToDirectory(dir);
@@ -46,7 +57,20 @@ public partial class MainWindow : Window
                 ApplyLayoutMode("split");
             OpenTerminalTab(req.Runtime, req.WorkingDirectory, req.TabTitle, req.CommandToRun);
         };
+        DeckExplorer.OpenInEditorRequested += (_, file) => OpenFileInEditor(file);
         DeckExplorer.CurrentDirectoryChanged += (_, _) => UpdateStatusBar();
+
+        // Wire built-in AvalonEdit Editor
+        DeckEditor.GetActiveThemePath = () => Path.Combine(MothershipPaths.ThemesDir, $"{_themes.ActiveTheme.Id}.json");
+        DeckEditor.GetWidgetConfigPath = () => _widgets.HudConfigPath;
+        DeckEditor.RunScriptRequested += (_, req) =>
+        {
+            OpenTerminalTab(req.Runtime, req.Directory, req.TabTitle, req.Command);
+        };
+        DeckEditor.FileSaved += (_, savedPath) =>
+        {
+            UpdateStatusBar($"Saved {Path.GetFileName(savedPath)} (live hot-reload active)");
+        };
     }
 
     public void ForceClose()
@@ -65,12 +89,28 @@ public partial class MainWindow : Window
         Activate();
     }
 
+    public void OpenFileInEditor(string filePath)
+    {
+        ShowAndFocus();
+        DeckEditor.OpenFile(filePath);
+        ApplyLayoutMode("editor");
+    }
+
+    public void OpenDirectoryInExplorer(string path)
+    {
+        ShowAndFocus();
+        if (_layoutMode is "terminal" or "impact" or "editor")
+            ApplyLayoutMode("split");
+        DeckExplorer.NavigateTo(path);
+    }
+
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         LoadMonitorsAndDock();
         LoadThemeSelector();
         LoadDockedProjects();
         RegisterGlobalHotkey();
+        RefreshWidgetControls();
 
         var savedLayout = _db.GetSetting("deck_layout", "split");
         ApplyLayoutMode(savedLayout);
@@ -78,10 +118,22 @@ public partial class MainWindow : Window
         var savedDual = _db.GetSetting("dual_pane", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
         ApplyDualPane(savedDual);
 
-        // Open initial embedded PowerShell 7 tab with Møthership Ω prompt & modules
         OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, "Ω PS7");
         _isInitializing = false;
         UpdateStatusBar();
+    }
+
+    private ImpactMapView EnsureImpactMap()
+    {
+        if (_impactMapView is null)
+        {
+            _impactMapView = new ImpactMapView(_telemetry);
+            _impactMapView.OpenFolderRequested += (_, dir) => OpenDirectoryInExplorer(dir);
+            _impactMapView.InspectInPowerShellRequested += (_, req) =>
+                OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, req.Title, req.PsCommand);
+            ImpactMapHost.Content = _impactMapView;
+        }
+        return _impactMapView;
     }
 
     private void ApplyLayoutMode(string mode)
@@ -90,6 +142,8 @@ public partial class MainWindow : Window
         {
             "explorer" => "explorer",
             "terminal" => "terminal",
+            "impact" => "impact",
+            "editor" => "editor",
             _ => "split",
         };
 
@@ -98,37 +152,66 @@ public partial class MainWindow : Window
         BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
         BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
+        BtnModeImpact.Style = _layoutMode == "impact" ? accent : cozy;
+        BtnModeEditor.Style = _layoutMode == "editor" ? accent : cozy;
+
+        DeckExplorer.Visibility = (_layoutMode is "split" or "explorer") ? Visibility.Visible : Visibility.Collapsed;
+        ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
+        DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_layoutMode == "impact")
+            _ = EnsureImpactMap().RefreshAsync();
 
         if (_layoutMode == "explorer")
         {
-            DeckExplorer.Visibility = Visibility.Visible;
+            TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Collapsed;
             TerminalPanel.Visibility = Visibility.Collapsed;
-            ExplorerRow.Height = new GridLength(1, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(1, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(0);
             TerminalRow.Height = new GridLength(0);
         }
         else if (_layoutMode == "terminal")
         {
-            DeckExplorer.Visibility = Visibility.Collapsed;
+            TopWorkspaceHost.Visibility = Visibility.Collapsed;
             DeckSplitter.Visibility = Visibility.Collapsed;
             TerminalPanel.Visibility = Visibility.Visible;
-            ExplorerRow.Height = new GridLength(0);
+            TopWorkspaceRow.Height = new GridLength(0);
             DeckSplitterRow.Height = new GridLength(0);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
         else
         {
-            DeckExplorer.Visibility = Visibility.Visible;
+            TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Visible;
             TerminalPanel.Visibility = Visibility.Visible;
-            ExplorerRow.Height = new GridLength(1.15, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(_layoutMode == "editor" ? 1.45 : 1.18, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(8);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
 
         if (!_isInitializing)
             _db.SetSetting("deck_layout", _layoutMode);
+    }
+
+    private void ApplyDualPane(bool enabled)
+    {
+        DeckExplorer.SetDualPane(enabled);
+        BtnToggleDual.Style = (Style)Resources[enabled ? "AccentButton" : "CozyButton"];
+        if (enabled && _layoutMode is "terminal" or "impact" or "editor")
+            ApplyLayoutMode("split");
+        if (!_isInitializing)
+            _db.SetSetting("dual_pane", enabled ? "true" : "false");
+    }
+
+    private void RefreshWidgetControls()
+    {
+        var cfg = _widgets.CurrentHudConfig;
+        bool running = _widgets.IsHudRunning || cfg.Enabled;
+        BtnWidgetToggle.Content = running ? "■ Hide Telemetry Widget" : "▶ Show Telemetry Widget";
+        BtnWidgetToggle.Style = (Style)Resources[running ? "AccentButton" : "CozyButton"];
+        BtnWidgetDrag.Content = cfg.ClickThrough ? "🔒 Locked" : "✥ Dragging";
+        BtnWidgetPin.Content = cfg.PinToDesktop ? "📌 Desktop" : "Topmost";
     }
 
     private void SyncActiveTerminalToDirectory(string dir)
@@ -146,13 +229,10 @@ public partial class MainWindow : Window
                 UpdateStatusBar($"Synced active terminal -> {dir}");
                 return;
             }
-            catch
-            {
-                // Fall back to opening a new terminal tab in the target folder
-            }
+            catch { }
         }
 
-        OpenTerminalTab(TerminalProfileKind.PowerShell7, dir, $"Ω {System.IO.Path.GetFileName(dir.TrimEnd('\\'))}");
+        OpenTerminalTab(TerminalProfileKind.PowerShell7, dir, $"Ω {Path.GetFileName(dir.TrimEnd('\\'))}");
     }
 
     private void RegisterGlobalHotkey()
@@ -325,28 +405,32 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ApplyDualPane(bool enabled)
-    {
-        DeckExplorer.SetDualPane(enabled);
-        BtnToggleDual.Style = (Style)Resources[enabled ? "AccentButton" : "CozyButton"];
-        if (enabled && _layoutMode == "terminal")
-            ApplyLayoutMode("split");
-        if (!_isInitializing)
-            _db.SetSetting("dual_pane", enabled ? "true" : "false");
-    }
-
-    public void OpenDirectoryInExplorer(string path)
-    {
-        ShowAndFocus();
-        if (_layoutMode == "terminal")
-            ApplyLayoutMode("split");
-        DeckExplorer.NavigateTo(path);
-    }
-
     private void BtnModeSplit_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("split");
     private void BtnModeExplorer_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("explorer");
     private void BtnModeTerminal_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("terminal");
+    private void BtnModeImpact_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("impact");
+    private void BtnModeEditor_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("editor");
     private void BtnToggleDual_Click(object sender, RoutedEventArgs e) => ApplyDualPane(!DeckExplorer.IsDualPane);
+
+    private void BtnWidgetToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _widgets.ToggleHud();
+        RefreshWidgetControls();
+    }
+
+    private void BtnWidgetDrag_Click(object sender, RoutedEventArgs e)
+    {
+        _widgets.ToggleHudClickThrough();
+        RefreshWidgetControls();
+    }
+
+    private void BtnWidgetPin_Click(object sender, RoutedEventArgs e)
+    {
+        _widgets.ToggleHudPinToDesktop();
+        RefreshWidgetControls();
+    }
+
+    private void BtnEditWidgetJson_Click(object sender, RoutedEventArgs e) => OpenFileInEditor(_widgets.HudConfigPath);
 
     private void BtnLauncher_Click(object sender, RoutedEventArgs e) => _summonLauncher();
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => Hide();
@@ -363,7 +447,7 @@ public partial class MainWindow : Window
     {
         if (sender is Button { Tag: DockProject proj })
         {
-            DeckExplorer.NavigateTo(proj.Path);
+            OpenDirectoryInExplorer(proj.Path);
             SyncActiveTerminalToDirectory(proj.Path);
         }
     }

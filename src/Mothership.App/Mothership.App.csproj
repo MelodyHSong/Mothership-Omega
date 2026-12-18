@@ -16,6 +16,9 @@
     <ProjectReference Include="..\Mothership.PowerShell\Mothership.PowerShell.csproj" />
     <ProjectReference Include="..\Mothership.Explorer\Mothership.Explorer.csproj" />
     <ProjectReference Include="..\Mothership.Search\Mothership.Search.csproj" />
+    <ProjectReference Include="..\Mothership.Telemetry\Mothership.Telemetry.csproj" />
+    <ProjectReference Include="..\Mothership.Widgets\Mothership.Widgets.csproj" />
+    <ProjectReference Include="..\Mothership.Editor\Mothership.Editor.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="EasyWindowsTerminalControl" Version="1.0.38" />

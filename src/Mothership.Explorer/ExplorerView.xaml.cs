@@ -36,6 +36,7 @@ public partial class ExplorerView : UserControl
     public event EventHandler<string>? CurrentDirectoryChanged;
     public event EventHandler<string>? SyncActiveTerminalRequested;
     public event EventHandler<TerminalActionRequest>? OpenTerminalActionRequested;
+    public event EventHandler<string>? OpenInEditorRequested;
 
     private ExplorerTabState? ActiveTab =>
         (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
@@ -525,6 +526,7 @@ public partial class ExplorerView : UserControl
         else
         {
             AddMenuItem("Open", OpenSelectedEntry);
+            AddMenuItem("✎ Edit in Deck Editor", () => OpenInEditorRequested?.Invoke(this, primary.FullPath));
             ItemContextMenu.Items.Add(new Separator());
 
             var ext = primary.Extension.ToLowerInvariant();

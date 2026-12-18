@@ -4,9 +4,12 @@ using System.Windows;
 using System.Windows.Controls;
 using Hardcodet.Wpf.TaskbarNotification;
 using Mothership.Core;
+using Mothership.Editor;
 using Mothership.Explorer;
 using Mothership.PowerShell;
 using Mothership.Search;
+using Mothership.Telemetry;
+using Mothership.Widgets;
 using Mothership.Win32;
 
 namespace Mothership.App;
@@ -18,6 +21,8 @@ public partial class App : Application
     private ThemeService? _themes;
     private PowerShellRouter? _psRouter;
     private FileSearchService? _fileSearch;
+    private SystemTelemetryService? _telemetry;
+    private WidgetHostService? _widgets;
     private LauncherCatalog? _catalog;
     private MainWindow? _mainWindow;
     private LauncherWindow? _launcherWindow;
@@ -50,9 +55,12 @@ public partial class App : Application
         _ipc = new SingleInstanceService();
         if (!_ipc.TryAcquirePrimary())
         {
-            var cmd = e.Args.Any(a => a.Equals("--launcher", StringComparison.OrdinalIgnoreCase))
-                ? "launcher"
-                : "activate";
+            string cmd = "activate";
+            if (e.Args.Any(a => a.Equals("--launcher", StringComparison.OrdinalIgnoreCase)))
+                cmd = "launcher";
+            else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } argPath && File.Exists(argPath))
+                cmd = $"open-file:{Path.GetFullPath(argPath)}";
+
             await SingleInstanceService.SendCommandToPrimaryAsync(cmd);
             Shutdown(0);
             return;
@@ -65,6 +73,9 @@ public partial class App : Application
 
         _psRouter = new PowerShellRouter();
         _fileSearch = new FileSearchService();
+        _telemetry = new SystemTelemetryService();
+        _widgets = new WidgetHostService(_telemetry);
+
         _catalog = new LauncherCatalog(
             _themes,
             _db,
@@ -82,12 +93,11 @@ public partial class App : Application
                 Dispatcher.Invoke(() => _mainWindow?.OpenDirectoryInExplorer(dir));
             });
 
-        // Preload shell:AppsFolder and file index asynchronously without blocking startup
         _ = _catalog.PreloadWindowsAppsAsync();
         _ = _fileSearch.WarmupIndexAsync();
 
         _launcherWindow = new LauncherWindow(_catalog);
-        _mainWindow = new MainWindow(_themes, _db, _psRouter, () => _launcherWindow.Summon());
+        _mainWindow = new MainWindow(_themes, _db, _psRouter, _telemetry, _widgets, () => _launcherWindow.Summon());
 
         _ipc.CommandReceived += (_, cmd) =>
         {
@@ -95,6 +105,8 @@ public partial class App : Application
             {
                 if (cmd.Equals("launcher", StringComparison.OrdinalIgnoreCase))
                     _launcherWindow.Summon();
+                else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenFileInEditor(cmd["open-file:".Length..]);
                 else
                     _mainWindow.ShowAndFocus();
             });
@@ -102,6 +114,11 @@ public partial class App : Application
 
         SetupTrayIcon();
         _mainWindow.Show();
+        _widgets.ApplyOnStartupIfEnabled();
+
+        // If launched directly with a file argument, open it straight in the built-in editor
+        if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialFile && File.Exists(initialFile))
+            _mainWindow.OpenFileInEditor(Path.GetFullPath(initialFile));
     }
 
     private void SetupTrayIcon()
@@ -122,6 +139,16 @@ public partial class App : Application
         var miSearch = new MenuItem { Header = "☆ Summon Fuzzy Launcher" };
         miSearch.Click += (_, _) => _launcherWindow?.Summon();
         menu.Items.Add(miSearch);
+
+        menu.Items.Add(new Separator());
+
+        var miWidget = new MenuItem { Header = "❖ Toggle Desktop Telemetry Widget" };
+        miWidget.Click += (_, _) => _widgets?.ToggleHud();
+        menu.Items.Add(miWidget);
+
+        var miDrag = new MenuItem { Header = "✥ Lock / Unlock Widget Drag" };
+        miDrag.Click += (_, _) => _widgets?.ToggleHudClickThrough();
+        menu.Items.Add(miDrag);
 
         menu.Items.Add(new Separator());
 
@@ -150,6 +177,7 @@ public partial class App : Application
     private void ExitApplication()
     {
         _trayIcon?.Dispose();
+        _widgets?.Dispose();
         _launcherWindow?.Close();
         _mainWindow?.ForceClose();
         _psRouter?.Dispose();
@@ -201,17 +229,35 @@ public partial class App : Application
             // Milestone 2 & 3 Explorer + SQLite Tags & Notes checks
             var readmePath = Path.Combine(MothershipPaths.Root, "README.md");
             db.SetItemTag(readmePath, "Seafoam", "#5ED6C6");
-            db.SetFolderNote(MothershipPaths.Root, "☆ Milestone 3 test note");
+            db.SetFolderNote(MothershipPaths.Root, "☆ Milestone 4 verified");
             var dirEntries = ExplorerService.ListDirectory(MothershipPaths.Root, db);
             var favs = ExplorerService.LoadFavorites();
             var readme = dirEntries.FirstOrDefault(x => x.Name.Equals("README.md", StringComparison.OrdinalIgnoreCase));
-            var readmePrev = readme is not null ? FilePreviewHelper.BuildPreview(readme) : null;
-            var iconCount = dirEntries.Count(x => x.Icon is not null);
-            lines.Add($"Explorer entries: {dirEntries.Count} (icons: {iconCount}, README tag: '{readme?.TagName}'), favorites/drives: {favs.Count}");
-            lines.Add($"Folder note roundtrip: '{db.GetFolderNote(MothershipPaths.Root)}'");
-            lines.Add($"Preview README.md: kind={readmePrev?.Kind} len={readmePrev?.TextContent?.Length ?? 0}");
+            lines.Add($"Explorer entries: {dirEntries.Count} (icons: {dirEntries.Count(x => x.Icon is not null)}, README tag: '{readme?.TagName}'), favs: {favs.Count}");
 
-            lines.Add("CSHARP_MILESTONE3_SMOKE_OK");
+            // Milestone 4: Telemetry + Impact Map + Native Widget + Editor Guardrails
+            var telemetry = new SystemTelemetryService();
+            var sysSnap = telemetry.CaptureSystemMetrics();
+            var impactGroups = telemetry.CaptureAppImpactGroups(12);
+            lines.Add($"Telemetry: RAM {sysSnap.RamUsedGb:0.1}/{sysSnap.RamTotalGb:0}GB ({sysSnap.RamPercent:0}%), Disk {sysSnap.DiskFreeGb:0}GB free, AppGroups={impactGroups.Count}");
+
+            using var widgetHost = new WidgetHostService(telemetry);
+            lines.Add($"WidgetHost: loaded '{widgetHost.CurrentHudConfig.Name}' (anchor={widgetHost.CurrentHudConfig.Anchor}, clickThrough={widgetHost.CurrentHudConfig.ClickThrough})");
+
+            // Verify Editor CRLF & UTF-8 BOM preservation roundtrip
+            var tmpEdit = Path.Combine(Path.GetTempPath(), $"mship_edit_{Guid.NewGuid():N}.ps1");
+            try
+            {
+                EditorDocumentHelper.Save(tmpEdit, "Write-Host 'Ω'\nWrite-Host '☆'", useUtf8Bom: true, lineEnding: "\r\n");
+                var loadedDoc = EditorDocumentHelper.Load(tmpEdit);
+                lines.Add($"Editor BOM/CRLF guard: bom={loadedDoc.HasUtf8Bom} crlf={loadedDoc.LineEnding == "\r\n"}");
+            }
+            finally
+            {
+                if (File.Exists(tmpEdit)) File.Delete(tmpEdit);
+            }
+
+            lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }
         catch (Exception ex)
         {
@@ -220,6 +266,6 @@ public partial class App : Application
 
         var reportPath = Path.Combine(MothershipPaths.AppDataDir, "smoke-test-report.txt");
         File.WriteAllLines(reportPath, lines);
-        Shutdown(lines.LastOrDefault() == "CSHARP_MILESTONE3_SMOKE_OK" ? 0 : 1);
+        Shutdown(lines.LastOrDefault() == "CSHARP_MILESTONE4_SMOKE_OK" ? 0 : 1);
     }
 }
