@@ -239,8 +239,14 @@
                                   BorderThickness="0"
                                   Foreground="{DynamicResource BrushTextPrimary}"
                                   SelectionMode="Extended"
+                                  AllowDrop="True"
                                   SelectionChanged="FileListView_SelectionChanged"
                                   MouseDoubleClick="FileListView_MouseDoubleClick"
+                                  PreviewMouseLeftButtonDown="FileListView_PreviewMouseLeftButtonDown"
+                                  PreviewMouseMove="FileListView_PreviewMouseMove"
+                                  DragOver="FileListView_DragOver"
+                                  DragLeave="FileListView_DragLeave"
+                                  Drop="FileListView_Drop"
                                   ContextMenuOpening="FileListView_ContextMenuOpening">
                             <ListView.Resources>
                                 <Style TargetType="GridViewColumnHeader">
@@ -264,6 +270,8 @@
                                             <ControlTemplate TargetType="ListViewItem">
                                                 <Border x:Name="Bd"
                                                         Background="{TemplateBinding Background}"
+                                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                                        BorderThickness="{TemplateBinding BorderThickness}"
                                                         CornerRadius="5"
                                                         Padding="{TemplateBinding Padding}">
                                                     <GridViewRowPresenter VerticalAlignment="Center" />

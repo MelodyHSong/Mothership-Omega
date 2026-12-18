@@ -350,6 +350,30 @@ public partial class App : Application
             var gitSnap = await ForgeGitService.GetRepoSnapshotAsync(MothershipPaths.Root);
             lines.Add($"ForgeGit: isRepo={gitSnap.IsGitRepo} branch='{gitSnap.BranchName}' changed={gitSnap.ChangedFiles.Count} commits={gitSnap.RecentCommits.Count}");
 
+            // Explorer Drag & Drop transfer & self-drop guard roundtrip
+            var tmpDnd = Path.Combine(Path.GetTempPath(), $"mship_dnd_{Guid.NewGuid():N}");
+            try
+            {
+                var subA = Path.Combine(tmpDnd, "srcDir");
+                var subB = Path.Combine(tmpDnd, "dstDir");
+                Directory.CreateDirectory(subA);
+                Directory.CreateDirectory(subB);
+                var sampleFile = Path.Combine(subA, "probe.txt");
+                File.WriteAllText(sampleFile, "hello");
+
+                bool blocksSelfDrop = !ExplorerTransferHelper.CanDropPathsIntoFolder([subA], subA, isCopy: false);
+                var copyRes = ExplorerTransferHelper.TransferPaths([sampleFile], subB, move: false);
+                var dupCopyRes = ExplorerTransferHelper.TransferPaths([sampleFile], subB, move: false);
+                bool copiedBoth = File.Exists(Path.Combine(subB, "probe.txt")) && File.Exists(Path.Combine(subB, "probe - Copy.txt"));
+                var moveRes = ExplorerTransferHelper.TransferPaths([sampleFile], tmpDnd, move: true);
+                bool movedOk = !File.Exists(sampleFile) && File.Exists(Path.Combine(tmpDnd, "probe.txt"));
+                lines.Add($"ExplorerDnD: selfGuard={blocksSelfDrop} copy={copyRes.Succeeded} dupCopy={dupCopyRes.Succeeded} copiedBoth={copiedBoth} move={moveRes.Succeeded} movedOk={movedOk}");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpDnd)) Directory.Delete(tmpDnd, recursive: true);
+            }
+
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }
         catch (Exception ex)

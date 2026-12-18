@@ -26,6 +26,9 @@ public partial class ExplorerView : UserControl
     private bool _millerMode;
     private bool _suppressFilterEvent;
     private MothershipDatabase? _db;
+    private Point _dragStartPoint;
+    private bool _isDragging;
+    private ListViewItem? _highlightedDropRow;
 
     public string CurrentDirectory => ActiveTab?.CurrentPath ?? MothershipPaths.Root;
 
@@ -205,6 +208,7 @@ public partial class ExplorerView : UserControl
                     ToolTip = f.Path,
                 };
                 btn.Click += (_, _) => NavigateCurrentTab(f.Path, pushHistory: true);
+                AttachFolderDropTarget(btn, f.Path);
                 FavoritesPanel.Children.Add(btn);
             }
         }
@@ -334,6 +338,22 @@ public partial class ExplorerView : UserControl
                     try { Process.Start(new ProcessStartInfo(entry.FullPath) { UseShellExecute = true }); } catch { }
                 }
             };
+
+            // Drag OUT & Drop INTO Miller Column folder
+            var colPath = part.FullPath;
+            lb.AllowDrop = true;
+            lb.PreviewMouseLeftButtonDown += (_, me) => _dragStartPoint = me.GetPosition(null);
+            lb.PreviewMouseMove += (_, me) =>
+            {
+                if (me.LeftButton != MouseButtonState.Pressed || _isDragging) return;
+                var delta = me.GetPosition(null) - _dragStartPoint;
+                if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                    Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+                if (lb.SelectedItem is ExplorerEntry entry && (File.Exists(entry.FullPath) || Directory.Exists(entry.FullPath)))
+                    StartFileDrag(lb, [entry.FullPath]);
+            };
+            lb.DragOver += (_, de) => HandleFolderDragOver(de, colPath);
+            lb.Drop += (_, de) => HandleFolderDrop(de, colPath);
 
             colGrid.Children.Add(lb);
             colBorder.Child = colGrid;
@@ -466,6 +486,7 @@ public partial class ExplorerView : UserControl
                 Foreground = (Brush)Application.Current.Resources[i == parts.Count - 1 ? "BrushAccentPrimary" : "BrushTextPrimary"],
             };
             btn.Click += (_, _) => NavigateCurrentTab(part.FullPath, pushHistory: true);
+            AttachFolderDropTarget(btn, part.FullPath);
             BreadcrumbPanel.Children.Add(btn);
         }
     }
@@ -662,38 +683,218 @@ public partial class ExplorerView : UserControl
 
     private void TransferToFolder(List<ExplorerEntry> entries, string destDir, bool move)
     {
-        try
+        ExecuteFileDropTransfer(entries.Select(e => e.FullPath).ToArray(), destDir, move);
+    }
+
+    // ------------------------------------------------------------------
+    // DRAG & DROP (Internal, Subfolder, Breadcrumb, Favorites, Dual-Pane, External)
+    // ------------------------------------------------------------------
+    private void FileListView_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStartPoint = e.GetPosition(null);
+
+        // Preserve multi-selection when pressing down on an already-selected item to start dragging all selected items
+        if (FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) is { IsSelected: true } &&
+            FileListView.SelectedItems.Count > 1 &&
+            Keyboard.Modifiers == ModifierKeys.None)
         {
-            foreach (var entry in entries)
-            {
-                var destPath = Path.Combine(destDir, entry.Name);
-                if (entry.IsDirectory)
-                {
-                    if (move) Directory.Move(entry.FullPath, destPath);
-                    else CopyDirectoryRecursive(entry.FullPath, destPath);
-                }
-                else
-                {
-                    if (move) File.Move(entry.FullPath, destPath, overwrite: false);
-                    else File.Copy(entry.FullPath, destPath, overwrite: false);
-                }
-            }
-            RefreshCurrentFolder();
-            RefreshOtherPane?.Invoke();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Transfer error:\n{ex.Message}", "Møthership Ω Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+            e.Handled = true;
         }
     }
 
-    private static void CopyDirectoryRecursive(string sourceDir, string destDir)
+    private void FileListView_PreviewMouseMove(object sender, MouseEventArgs e)
     {
-        Directory.CreateDirectory(destDir);
-        foreach (var file in Directory.GetFiles(sourceDir))
-            File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)), overwrite: false);
-        foreach (var sub in Directory.GetDirectories(sourceDir))
-            CopyDirectoryRecursive(sub, Path.Combine(destDir, Path.GetFileName(sub)));
+        if (e.LeftButton != MouseButtonState.Pressed || _isDragging) return;
+
+        var pos = e.GetPosition(null);
+        if (Math.Abs(pos.X - _dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        // Ignore scrollbar drags
+        if (FindAncestor<System.Windows.Controls.Primitives.ScrollBar>(e.OriginalSource as DependencyObject) is not null)
+            return;
+
+        var selected = FileListView.SelectedItems.OfType<ExplorerEntry>()
+            .Select(x => x.FullPath)
+            .Where(p => File.Exists(p) || Directory.Exists(p))
+            .ToArray();
+
+        if (selected.Length == 0 &&
+            FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is ExplorerEntry single &&
+            (File.Exists(single.FullPath) || Directory.Exists(single.FullPath)))
+        {
+            selected = [single.FullPath];
+        }
+
+        if (selected.Length > 0)
+            StartFileDrag(FileListView, selected);
+    }
+
+    private void StartFileDrag(DependencyObject dragSource, string[] paths)
+    {
+        _isDragging = true;
+        try
+        {
+            var data = new DataObject(DataFormats.FileDrop, paths);
+            DragDrop.DoDragDrop(dragSource, data, DragDropEffects.Copy | DragDropEffects.Move);
+        }
+        finally
+        {
+            _isDragging = false;
+            ClearDropRowHighlight();
+        }
+    }
+
+    private void FileListView_DragOver(object sender, DragEventArgs e)
+    {
+        var (destDir, targetRow) = ResolveListViewDropTarget(e.OriginalSource as DependencyObject);
+        SetDropRowHighlight(targetRow);
+        HandleFolderDragOver(e, destDir);
+    }
+
+    private void FileListView_DragLeave(object sender, DragEventArgs e)
+    {
+        ClearDropRowHighlight();
+    }
+
+    private void FileListView_Drop(object sender, DragEventArgs e)
+    {
+        var (destDir, _) = ResolveListViewDropTarget(e.OriginalSource as DependencyObject);
+        ClearDropRowHighlight();
+        HandleFolderDrop(e, destDir);
+    }
+
+    private (string DestDir, ListViewItem? FolderRow) ResolveListViewDropTarget(DependencyObject? origin)
+    {
+        var row = FindAncestor<ListViewItem>(origin);
+        if (row?.DataContext is ExplorerEntry { IsDirectory: true } folderEntry && Directory.Exists(folderEntry.FullPath))
+            return (folderEntry.FullPath, row);
+        return (CurrentDirectory, null);
+    }
+
+    private void SetDropRowHighlight(ListViewItem? row)
+    {
+        if (ReferenceEquals(_highlightedDropRow, row)) return;
+        ClearDropRowHighlight();
+        if (row is not null)
+        {
+            row.BorderBrush = (Brush)Application.Current.Resources["BrushAccentPrimary"];
+            row.BorderThickness = new Thickness(1);
+            _highlightedDropRow = row;
+        }
+    }
+
+    private void ClearDropRowHighlight()
+    {
+        if (_highlightedDropRow is not null)
+        {
+            _highlightedDropRow.ClearValue(BorderBrushProperty);
+            _highlightedDropRow.ClearValue(BorderThicknessProperty);
+            _highlightedDropRow = null;
+        }
+    }
+
+    private void AttachFolderDropTarget(Button btn, string targetFolder)
+    {
+        btn.AllowDrop = true;
+        btn.DragOver += (_, e) =>
+        {
+            HandleFolderDragOver(e, targetFolder);
+            if (e.Effects != DragDropEffects.None)
+            {
+                btn.BorderBrush = (Brush)Application.Current.Resources["BrushAccentPrimary"];
+                btn.BorderThickness = new Thickness(1);
+            }
+        };
+        btn.DragLeave += (_, _) =>
+        {
+            btn.BorderThickness = new Thickness(0);
+        };
+        btn.Drop += (_, e) =>
+        {
+            btn.BorderThickness = new Thickness(0);
+            HandleFolderDrop(e, targetFolder);
+        };
+    }
+
+    private static (bool IsCopy, DragDropEffects Effect) ResolveDropOperation(DragEventArgs e, string[] paths, string destDir)
+    {
+        if (paths.Length == 0 || !Directory.Exists(destDir))
+            return (false, DragDropEffects.None);
+
+        bool ctrl = (e.KeyStates & DragDropKeyStates.ControlKey) != 0;
+        bool shift = (e.KeyStates & DragDropKeyStates.ShiftKey) != 0;
+        bool isCopy = ctrl || (!shift && !ExplorerTransferHelper.IsSameVolume(paths[0], destDir));
+
+        if (!ExplorerTransferHelper.CanDropPathsIntoFolder(paths, destDir, isCopy))
+            return (isCopy, DragDropEffects.None);
+
+        var effect = isCopy ? DragDropEffects.Copy : DragDropEffects.Move;
+        if ((e.AllowedEffects & effect) == 0)
+            effect = (e.AllowedEffects & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.None;
+
+        return (effect == DragDropEffects.Copy, effect);
+    }
+
+    private void HandleFolderDragOver(DragEventArgs e, string destDir)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop) ||
+            e.Data.GetData(DataFormats.FileDrop) is not string[] paths)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        var (_, effect) = ResolveDropOperation(e, paths, destDir);
+        e.Effects = effect;
+        e.Handled = true;
+    }
+
+    private void HandleFolderDrop(DragEventArgs e, string destDir)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop) ||
+            e.Data.GetData(DataFormats.FileDrop) is not string[] paths)
+            return;
+
+        var (isCopy, effect) = ResolveDropOperation(e, paths, destDir);
+        e.Effects = effect;
+        e.Handled = true;
+        if (effect == DragDropEffects.None) return;
+
+        ExecuteFileDropTransfer(paths, destDir, move: !isCopy);
+    }
+
+    private void ExecuteFileDropTransfer(string[] sourcePaths, string destDir, bool move)
+    {
+        var summary = ExplorerTransferHelper.TransferPaths(sourcePaths, destDir, move);
+        RefreshCurrentFolder();
+        RefreshOtherPane?.Invoke();
+
+        var verb = move ? "Moved" : "Copied";
+        var destLeaf = Path.GetFileName(destDir.TrimEnd('\\')) is { Length: > 0 } leaf ? leaf : destDir;
+        if (summary.Succeeded > 0)
+            TxtSyncHint.Text = $"☆ {verb} {summary.Succeeded} item(s) → {destLeaf}";
+
+        if (summary.Errors.Count > 0)
+        {
+            MessageBox.Show(
+                string.Join("\n", summary.Errors.Take(8)),
+                $"Møthership Ω Explorer — {verb} Notice",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match) return match;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
     }
 
     private void AddMenuItem(string header, Action action)

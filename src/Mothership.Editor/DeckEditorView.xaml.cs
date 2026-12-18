@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -1015,6 +1016,305 @@ public partial class DeckEditorView : UserControl
     private void BtnRunPs7_Click(object sender, RoutedEventArgs e) => RunWith(TerminalProfileKind.PowerShell7, isPython: false);
     private void BtnRunPs51_Click(object sender, RoutedEventArgs e) => RunWith(TerminalProfileKind.PowerShell51, isPython: false);
     private void BtnRunPy_Click(object sender, RoutedEventArgs e) => RunWith(TerminalProfileKind.PowerShell7, isPython: true);
+
+    // ------------------------------------------------------------------
+    // FORGE FILE TREE RIGHT-CLICK CONTEXT MENU & DRAG-IN SUPPORT
+    // ------------------------------------------------------------------
+    private void FileTreeView_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var item = FindVisualAncestor<TreeViewItem>(e.OriginalSource as DependencyObject);
+        if (item is not null)
+        {
+            item.IsSelected = true;
+            item.Focus();
+        }
+        else if (FileTreeView.SelectedItem is TreeViewItem prev)
+        {
+            prev.IsSelected = false;
+        }
+    }
+
+    private void FileTreeView_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        TreeContextMenu.Items.Clear();
+
+        var selectedItem = FileTreeView.SelectedItem as TreeViewItem;
+        var targetPath = selectedItem?.Tag as string;
+
+        if (string.IsNullOrWhiteSpace(targetPath) || (!File.Exists(targetPath) && !Directory.Exists(targetPath)))
+        {
+            // Right-clicked empty tree background -> workspace root actions
+            BuildFolderContextMenu(_workspaceRoot, isRoot: true);
+            return;
+        }
+
+        if (Directory.Exists(targetPath))
+            BuildFolderContextMenu(targetPath, isRoot: false);
+        else
+            BuildFileContextMenu(targetPath);
+    }
+
+    private void BuildFileContextMenu(string filePath)
+    {
+        var fileName = Path.GetFileName(filePath);
+        var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        var dir = Path.GetDirectoryName(filePath) ?? _workspaceRoot;
+
+        AddTreeMenuItem("⚒ Open in Forge Tab", () => OpenFile(filePath));
+
+        if (_gitSnapshot?.IsGitRepo == true)
+        {
+            bool untracked = _gitSnapshot.BadgeByFullPath.TryGetValue(filePath, out var b) && b == "?";
+            AddTreeMenuItem("⎇ View Live Git Diff", () => _ = ShowFileDiffAsync(filePath, untracked));
+        }
+
+        if (ext is ".ps1" or ".psm1")
+        {
+            TreeContextMenu.Items.Add(new Separator());
+            AddTreeMenuItem("▶ Run in PowerShell 7", () =>
+                RunScriptRequested?.Invoke(this, (TerminalProfileKind.PowerShell7, dir, $"& '{filePath.Replace("'", "''")}'", $"Ω {fileName}")));
+            AddTreeMenuItem("▶ Run in PowerShell 5.1", () =>
+                RunScriptRequested?.Invoke(this, (TerminalProfileKind.PowerShell51, dir, $"& '{filePath.Replace("'", "''")}'", $"PS5.1 {fileName}")));
+        }
+        else if (ext == ".py")
+        {
+            TreeContextMenu.Items.Add(new Separator());
+            AddTreeMenuItem("▶ Run Python Script", () =>
+                RunScriptRequested?.Invoke(this, (TerminalProfileKind.PowerShell7, dir, $"python '{filePath.Replace("'", "''")}'", $"Py {fileName}")));
+        }
+        else if (ext is ".bat" or ".cmd")
+        {
+            TreeContextMenu.Items.Add(new Separator());
+            AddTreeMenuItem("▶ Run Batch Script", () =>
+                RunScriptRequested?.Invoke(this, (TerminalProfileKind.PowerShell7, dir, $"& '{filePath.Replace("'", "''")}'", $"BAT {fileName}")));
+        }
+
+        TreeContextMenu.Items.Add(new Separator());
+        AddTreeMenuItem("✎ Rename...", () => RenamePath(filePath, isDir: false));
+        AddTreeMenuItem("📋 Copy Full Path", () => CopyToClipboard(filePath, "Copied full path."));
+        AddTreeMenuItem("📋 Copy Relative Path", () =>
+            CopyToClipboard(Path.GetRelativePath(_workspaceRoot, filePath).Replace('\\', '/'), "Copied relative path."));
+        AddTreeMenuItem("📂 Reveal in Windows Explorer", () => RevealInWindowsExplorer(filePath, isDir: false));
+
+        TreeContextMenu.Items.Add(new Separator());
+        AddTreeMenuItem("🗑 Delete File", () => DeletePath(filePath, isDir: false));
+    }
+
+    private void BuildFolderContextMenu(string folderPath, bool isRoot)
+    {
+        AddTreeMenuItem("+ New File...", () => CreateNewFileIn(folderPath));
+        AddTreeMenuItem("+ New Folder...", () => CreateNewFolderIn(folderPath));
+
+        TreeContextMenu.Items.Add(new Separator());
+        if (!isRoot)
+            AddTreeMenuItem("⚒ Set as Forge Workspace Root", () => OpenWorkspaceFolder(folderPath));
+        AddTreeMenuItem("Ω Open PowerShell 7 Here", () =>
+            RunScriptRequested?.Invoke(this, (TerminalProfileKind.PowerShell7, folderPath, "", $"Ω {Path.GetFileName(folderPath.TrimEnd('\\'))}")));
+
+        TreeContextMenu.Items.Add(new Separator());
+        if (!isRoot)
+            AddTreeMenuItem("✎ Rename Folder...", () => RenamePath(folderPath, isDir: true));
+        AddTreeMenuItem("📋 Copy Folder Path", () => CopyToClipboard(folderPath, "Copied folder path."));
+        AddTreeMenuItem("📂 Reveal in Windows Explorer", () => RevealInWindowsExplorer(folderPath, isDir: true));
+
+        if (!isRoot)
+        {
+            TreeContextMenu.Items.Add(new Separator());
+            AddTreeMenuItem("🗑 Delete Folder", () => DeletePath(folderPath, isDir: true));
+        }
+    }
+
+    private void AddTreeMenuItem(string header, Action action)
+    {
+        var mi = new MenuItem { Header = header };
+        mi.Click += (_, _) => action();
+        TreeContextMenu.Items.Add(mi);
+    }
+
+    private void CreateNewFileIn(string folderPath)
+    {
+        var name = ForgePromptDialog.Show(this, "⚒ New File in Forge", $"Create a new file inside '{Path.GetFileName(folderPath.TrimEnd('\\'))}':", "script.ps1");
+        if (string.IsNullOrWhiteSpace(name)) return;
+
+        var fullPath = Path.Combine(folderPath, name);
+        try
+        {
+            if (File.Exists(fullPath))
+            {
+                OpenFile(fullPath);
+                TxtEditorStatus.Text = $"Opened existing file '{name}'.";
+                return;
+            }
+            var dir = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(fullPath, "");
+            OpenFile(fullPath);
+            _ = RefreshWorkspaceAndGitAsync();
+            TxtEditorStatus.Text = $"☆ Created '{name}'.";
+        }
+        catch (Exception ex)
+        {
+            TxtEditorStatus.Text = $"! Could not create file: {ex.Message}";
+        }
+    }
+
+    private void CreateNewFolderIn(string folderPath)
+    {
+        var name = ForgePromptDialog.Show(this, "⚒ New Folder", $"Create a subfolder inside '{Path.GetFileName(folderPath.TrimEnd('\\'))}':", "new-folder");
+        if (string.IsNullOrWhiteSpace(name)) return;
+
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(folderPath, name));
+            _ = RefreshWorkspaceAndGitAsync();
+            TxtEditorStatus.Text = $"☆ Created folder '{name}'.";
+        }
+        catch (Exception ex)
+        {
+            TxtEditorStatus.Text = $"! Could not create folder: {ex.Message}";
+        }
+    }
+
+    private void RenamePath(string oldPath, bool isDir)
+    {
+        var oldName = Path.GetFileName(oldPath.TrimEnd('\\'));
+        var newName = ForgePromptDialog.Show(this, isDir ? "⚒ Rename Folder" : "⚒ Rename File", $"Rename '{oldName}' to:", oldName);
+        if (string.IsNullOrWhiteSpace(newName) || newName.Equals(oldName, StringComparison.Ordinal)) return;
+
+        var parent = Path.GetDirectoryName(oldPath.TrimEnd('\\'));
+        if (string.IsNullOrWhiteSpace(parent)) return;
+        var newPath = Path.Combine(parent, newName);
+
+        try
+        {
+            if (isDir)
+                Directory.Move(oldPath, newPath);
+            else
+                File.Move(oldPath, newPath);
+
+            // Keep any open Forge tab synced to the renamed path!
+            for (int i = 0; i < _tabs.Count; i++)
+            {
+                if (!isDir && string.Equals(_tabs[i].FilePath, oldPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    _tabs[i].FilePath = newPath;
+                    _tabs[i].Highlighting = ResolveHighlighting(newPath);
+                    if (i == _activeTabIndex)
+                        CodeEditor.SyntaxHighlighting = _tabs[i].Highlighting;
+                }
+                else if (isDir && _tabs[i].FilePath is { Length: > 0 } tp &&
+                         tp.StartsWith(oldPath.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                {
+                    _tabs[i].FilePath = newPath.TrimEnd('\\') + tp[oldPath.TrimEnd('\\').Length..];
+                }
+            }
+
+            RenderTabStrip();
+            _ = RefreshWorkspaceAndGitAsync();
+            TxtEditorStatus.Text = $"☆ Renamed '{oldName}' → '{newName}'.";
+        }
+        catch (Exception ex)
+        {
+            TxtEditorStatus.Text = $"! Rename failed: {ex.Message}";
+        }
+    }
+
+    private void DeletePath(string targetPath, bool isDir)
+    {
+        var name = Path.GetFileName(targetPath.TrimEnd('\\'));
+        var ans = MessageBox.Show(
+            $"Permanently delete {(isDir ? "folder" : "file")} '{name}'?",
+            "Møthership Ω Forge — Confirm Delete",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (ans != MessageBoxResult.Yes) return;
+
+        try
+        {
+            if (isDir)
+                Directory.Delete(targetPath, recursive: true);
+            else
+                File.Delete(targetPath);
+
+            // Close open tab if it pointed to the deleted file
+            var openIdx = _tabs.FindIndex(t => string.Equals(t.FilePath, targetPath, StringComparison.OrdinalIgnoreCase));
+            if (openIdx >= 0)
+            {
+                _tabs[openIdx].IsDirty = false;
+                CloseTab(openIdx);
+            }
+
+            _ = RefreshWorkspaceAndGitAsync();
+            TxtEditorStatus.Text = $"✓ Deleted '{name}'.";
+        }
+        catch (Exception ex)
+        {
+            TxtEditorStatus.Text = $"! Delete failed: {ex.Message}";
+        }
+    }
+
+    private void CopyToClipboard(string text, string statusMsg)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+            TxtEditorStatus.Text = $"☆ {statusMsg}";
+        }
+        catch { }
+    }
+
+    private static void RevealInWindowsExplorer(string path, bool isDir)
+    {
+        try
+        {
+            if (isDir)
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+            else
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private void ForgeSurface_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) &&
+            e.Data.GetData(DataFormats.FileDrop) is string[] paths &&
+            paths.Any(p => File.Exists(p) || Directory.Exists(p)))
+        {
+            e.Effects = DragDropEffects.Copy;
+        }
+        else
+        {
+            e.Effects = DragDropEffects.None;
+        }
+        e.Handled = true;
+    }
+
+    private void ForgeSurface_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop) ||
+            e.Data.GetData(DataFormats.FileDrop) is not string[] paths)
+            return;
+
+        e.Handled = true;
+        foreach (var p in paths)
+        {
+            if (File.Exists(p))
+                OpenFile(p);
+            else if (Directory.Exists(p))
+                OpenWorkspaceFolder(p);
+        }
+    }
+
+    private static T? FindVisualAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match) return match;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
 
     private void RunWith(TerminalProfileKind runtime, bool isPython)
     {

@@ -168,7 +168,13 @@
                                       Background="Transparent"
                                       BorderThickness="0"
                                       Foreground="{DynamicResource BrushTextPrimary}"
-                                      ItemContainerStyle="{StaticResource ForgeTreeItem}" />
+                                      ItemContainerStyle="{StaticResource ForgeTreeItem}"
+                                      PreviewMouseRightButtonDown="FileTreeView_PreviewMouseRightButtonDown"
+                                      ContextMenuOpening="FileTreeView_ContextMenuOpening">
+                                <TreeView.ContextMenu>
+                                    <ContextMenu x:Name="TreeContextMenu" />
+                                </TreeView.ContextMenu>
+                            </TreeView>
                         </Grid>
 
                         <!-- Sidebar Pane B: Live Git Viewer -->
@@ -282,14 +288,17 @@
                         </ScrollViewer>
                     </DockPanel>
 
-                    <!-- Code Surface + Optional Live Git Diff Viewer -->
+                    <!-- Code Surface + Optional Live Git Diff Viewer (also accepts dropped files!) -->
                     <Border Grid.Row="1"
                             Background="{DynamicResource BrushViewport}"
                             BorderBrush="{DynamicResource BrushBorderSubtle}"
                             BorderThickness="1"
                             CornerRadius="8"
                             Padding="4"
-                            ClipToBounds="True">
+                            ClipToBounds="True"
+                            AllowDrop="True"
+                            DragOver="ForgeSurface_DragOver"
+                            Drop="ForgeSurface_Drop">
                         <Grid>
                             <!-- Mode A: AvalonEdit Code & Config Editor -->
                             <avalon:TextEditor x:Name="CodeEditor"
