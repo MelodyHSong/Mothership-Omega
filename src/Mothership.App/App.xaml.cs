@@ -24,6 +24,19 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        DispatcherUnhandledException += (_, args) =>
+        {
+            LogCrash("DispatcherUnhandledException", args.Exception);
+            MessageBox.Show($"Møthership Ω encountered an error:\n\n{args.Exception.Message}\n\nDetails logged to:\n{MothershipPaths.LogPath}",
+                "Møthership Ω", MessageBoxButton.OK, MessageBoxImage.Error);
+            args.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex)
+                LogCrash("AppDomainUnhandledException", ex);
+        };
+
         var isSmokeTest = e.Args.Any(a => a.Equals("--smoke-test", StringComparison.OrdinalIgnoreCase));
         if (isSmokeTest)
         {
@@ -110,6 +123,15 @@ public partial class App : Application
             ContextMenu = menu,
         };
         _trayIcon.TrayMouseDoubleClick += (_, _) => _mainWindow?.ShowAndFocus();
+    }
+
+    private static void LogCrash(string source, Exception ex)
+    {
+        try
+        {
+            File.AppendAllText(MothershipPaths.LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {source}:\n{ex}\n\n");
+        }
+        catch { }
     }
 
     private void ExitApplication()
