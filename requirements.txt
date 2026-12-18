@@ -1,0 +1,10 @@
+# ☆ Møthership Ω — Python Dependencies
+#
+# Standard Library Modules Used (No installation required):
+#   - tkinter, ttk, os, sys, json, re, shutil, subprocess, argparse, ctypes, winreg
+#
+# Required to regenerate the warm cosmic Ω >_ icon assets (assets/app_icon.ico & .png):
+pillow>=10.0.0
+
+# Recommended for full live CPU / RAM / Disk / Network / Battery telemetry in overlay.py:
+psutil>=5.9.0

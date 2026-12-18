@@ -1,0 +1,44 @@
+# ====================================================
+# ☆ Møthership Ω — Git Ignore Configuration
+# ====================================================
+
+# .NET / C# Build & IDE Artifacts
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+TestResults/
+
+# SQLite Runtime Files
+*.db
+*.db-wal
+*.db-shm
+
+# Python Bytecode & Cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+
+# IDE & Editor Configurations
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+Thumbs.db
+ehthumbs.db
+.DS_Store
+
+# Backups & Local Runtime State
+*.bak
+*.tmp
+user_data/

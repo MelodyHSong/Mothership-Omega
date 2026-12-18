@@ -1,0 +1,11 @@
+{
+  "name": "Project Dock",
+  "version": "1.0.0",
+  "runtime": "powershell",
+  "entry": "dock.psm1",
+  "enabled": true,
+  "description": "Bookmark, scan, and fuzzy-jump between projects & workspaces (dock).",
+  "commands": [
+    "dock"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Python Venv Bay",
+  "version": "1.0.0",
+  "runtime": "powershell",
+  "entry": "py-bay.psm1",
+  "enabled": true,
+  "description": "One-command Python virtual environment helpers: vact, vnew, vinfo.",
+  "commands": [
+    "vact",
+    "vnew",
+    "vinfo"
+  ]
+}

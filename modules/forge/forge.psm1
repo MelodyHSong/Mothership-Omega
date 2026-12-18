@@ -1,0 +1,55 @@
+﻿# ==============================================================================
+# Author: MelodyHSong
+# Language: PowerShell (5.1 & 7+ compatible)
+# File Name: modules/forge/forge.psm1
+# Description: Project Forge — scaffolds new desktop tools directly from
+#              Cassiopeia Studios' _DesktopToolTemplate.
+# ==============================================================================
+
+$script:DefaultTemplateDir = if ($env:MOTHERSHIP_FORGE_TEMPLATE_DIR) { $env:MOTHERSHIP_FORGE_TEMPLATE_DIR } else { Join-Path $env:LOCALAPPDATA "MothershipOmega\templates\desktop-tool" }
+
+function Invoke-MshipForge {
+    param(
+        [Parameter(Position = 0)][string]$ProjectName,
+        [ValidateSet("minimal", "shell", "dist", "full")]
+        [string]$Profile = "shell",
+        [string]$Dest,
+        [switch]$Inspect,
+        [switch]$Dock
+    )
+
+    $scaffoldPy = Join-Path $script:DefaultTemplateDir "scaffold.py"
+    if (-not (Test-Path -LiteralPath $scaffoldPy)) {
+        Write-MshipLine "Template scaffold.py not found at: $scaffoldPy" -Level Error
+        return
+    }
+
+    $py = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $py) {
+        Write-MshipLine "Python is required to run Project Forge." -Level Error
+        return
+    }
+
+    $env:PYTHONUTF8 = "1"
+    if ($Inspect -or -not $ProjectName) {
+        if (-not $Inspect) {
+            Write-Host ""
+            Write-MshipLine "Usage: forge <ProjectName> [-Profile minimal|shell|dist|full] [-Dest <path>] [-Dock]" -Level Info
+            Write-MshipLine "       forge -Inspect   (view template tiers)" -Level Muted
+            Write-Host ""
+        }
+        & $py.Source $scaffoldPy --inspect
+        return
+    }
+
+    $targetDest = if ($Dest) { $Dest } else { Join-Path (Get-Location).ProviderPath $ProjectName }
+    Write-MshipLine "Forging '$ProjectName' (profile: $Profile) -> $targetDest" -Level Info
+    & $py.Source $scaffoldPy --create $ProjectName --dest $targetDest --profile $Profile
+
+    if ($LASTEXITCODE -eq 0 -and $Dock -and (Get-Command dock -ErrorAction SilentlyContinue)) {
+        dock add $ProjectName $targetDest "Forged via Mothership ($Profile)"
+    }
+}
+
+Set-Alias -Name "forge" -Value "Invoke-MshipForge" -Scope Global -Force
+Export-ModuleMember -Function @("Invoke-MshipForge") -Alias @("forge")

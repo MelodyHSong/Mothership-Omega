@@ -1,0 +1,12 @@
+{
+  "name": "Core Commands",
+  "version": "1.0.0",
+  "runtime": "powershell",
+  "entry": "core-commands.psm1",
+  "enabled": true,
+  "description": "Built-in mship CLI for help, modules, reloading, config, and scaffolding.",
+  "commands": [
+    "mship",
+    "mothership"
+  ]
+}

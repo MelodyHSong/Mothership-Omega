@@ -1,0 +1,12 @@
+{
+  "name": "Universal Tool & Snippet Bay",
+  "version": "1.0.0",
+  "runtime": "powershell",
+  "entry": "tools.psm1",
+  "enabled": true,
+  "description": "Register and run any .ps1, .py, .bat, .exe, shell snippet, folder, or URL (run-tool, snip).",
+  "commands": [
+    "run-tool",
+    "snip"
+  ]
+}

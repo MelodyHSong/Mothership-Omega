@@ -1,0 +1,11 @@
+{
+  "name": "Project Forge",
+  "version": "1.0.0",
+  "runtime": "powershell",
+  "entry": "forge.psm1",
+  "enabled": true,
+  "description": "Scaffold new Windows desktop tools from _DesktopToolTemplate (forge).",
+  "commands": [
+    "forge"
+  ]
+}

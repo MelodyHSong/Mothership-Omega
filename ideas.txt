@@ -1,0 +1,68 @@
+========================================
+MØTHERSHIP Ω — STYLE & IDENTITY NOTES
+========================================
+
+Concept
+-------
+
+A cozy alien PowerShell terminal wrapper.
+Warm, protective "home base" vibe blended with subtle retro-futuristic,
+extraterrestrial charm and clean developer minimalism.
+
+This will not be jusPowerShell terminal wrapper, but a full-fledged development environment.
+Functions, tools, modules, and so on. 
+
+
+
+Brand Naming
+------------
+
+- Full Display Title: Møthership Ω
+- Quieter Alternate:  Mothership Ω (puts full spotlight on Ω)
+- Lowercase CLI Vibe: møthership
+- ASCII Launch Alias: mothership or mship (easy to type, no Alt-codes)
+
+
+
+Glyphs & Visual Marks
+---------------------
+
+- Logo / App Icon / README Header:  Ω >_
+
+  * Balanced silhouette: the flat baseline of "_" mirrors the feet of "Ω".
+  * Immediately reads as a terminal tool even without the full name.
+  * "Ω" evokes a saucer dome, arched airlock, or glowing canopy.
+
+
+
+- Live Shell Prompt:                Ω > 
+
+  * Include a trailing space ("Ω > ").
+  * Drops the "_" to avoid visual clutter next to the real blinking cursor.
+
+
+
+- Compact Tab Badge:                Ω
+- Alternate Emblem / Window Badge:  Ø >_  (or softer: ø >_ / (ø))
+
+
+
+Typography & Rendering
+----------------------
+
+- Works well in modern monospace fonts like Cascadia Code, JetBrains Mono,
+  and Nerd Fonts.
+- PowerShell 7 handles UTF-8 glyphs (ø, Ø, Ω) cleanly.
+- Keeping a single space between the glyph and ">" prevents visual crowding
+  at smaller sizes (taskbars, narrow sidebars, compact tabs).
+
+
+
+Tone & Polish Notes
+-------------------
+
+- Pair "Ω" with warm, soft, or pastel colors and playful accents (e.g., ☆)
+  so it stays cozy and inviting rather than stark or severe.
+- Using both "ø" and "Ω" gives it distinctive alien-script / indie-game charm.
+- Keep static marks (Ω >_) for headers/icons and clean prompts (Ω > ) for
+  active typing sessions.

@@ -1,0 +1,74 @@
+{
+  "tools": [
+    {
+      "slug": "mship-doctor",
+      "name": "Environment Doctor",
+      "type": "python",
+      "category": "Utilities",
+      "target": "{ROOT}\\modules\\doctor\\doctor.py",
+      "args": "",
+      "cwd": "",
+      "description": "Check PowerShell 7, Windows Terminal, Git, Python, Pillow, and monospace fonts."
+    },
+    {
+      "slug": "listening-ports",
+      "name": "Listening Ports",
+      "type": "command",
+      "category": "Utilities",
+      "target": "ports",
+      "args": "",
+      "cwd": "",
+      "description": "Show all active listening TCP ports with owning process & PID."
+    },
+    {
+      "slug": "disk-sizes",
+      "name": "Folder Sizes",
+      "type": "command",
+      "category": "Utilities",
+      "target": "sizes",
+      "args": "",
+      "cwd": "",
+      "description": "Warm-cosmic horizontal bar chart of largest files and folders."
+    },
+    {
+      "slug": "path-inspector",
+      "name": "PATH Inspector",
+      "type": "command",
+      "category": "Utilities",
+      "target": "path-list",
+      "args": "",
+      "cwd": "",
+      "description": "Inspect user/system PATH entries and flag broken or duplicate folders."
+    },
+    {
+      "slug": "clean-py-cache",
+      "name": "Clean Python Cache (Dry-Run)",
+      "type": "command",
+      "category": "Utilities",
+      "target": "clean-cache",
+      "args": "",
+      "cwd": "",
+      "description": "Preview __pycache__ and test cache folders ready to clean."
+    },
+    {
+      "slug": "codebase-dir",
+      "name": "Cassiopeia Codebase",
+      "type": "folder",
+      "category": "Projects",
+      "target": "C:\\Users\\Melody\\Desktop\\Cassiopeia Studios\\Codebase",
+      "args": "",
+      "cwd": "",
+      "description": "Open the Cassiopeia Studios Codebase root folder in Explorer."
+    },
+    {
+      "slug": "task-manager",
+      "name": "Windows Task Manager",
+      "type": "exe",
+      "category": "Apps",
+      "target": "taskmgr.exe",
+      "args": "",
+      "cwd": "",
+      "description": "Launch native Windows Task Manager."
+    }
+  ]
+}

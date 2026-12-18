@@ -1,0 +1,10 @@
+{
+  "name": "Environment Doctor",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entry": "doctor.py",
+  "command": "mship-doctor",
+  "aliases": [],
+  "enabled": true,
+  "description": "Verifies shell runtimes, Windows Terminal, Git, Python, Pillow, and fonts."
+}

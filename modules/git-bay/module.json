@@ -1,0 +1,15 @@
+{
+  "name": "Cozy Git Bay",
+  "version": "1.0.0",
+  "runtime": "powershell",
+  "entry": "git-bay.psm1",
+  "enabled": true,
+  "description": "Warm-cosmic git helpers: gs (status), gl (graph log), gnew (branch), gquick (commit), gundo (soft reset).",
+  "commands": [
+    "gs",
+    "gl",
+    "gnew",
+    "gquick",
+    "gundo"
+  ]
+}

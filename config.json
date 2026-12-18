@@ -1,0 +1,59 @@
+{
+  "app_name": "Møthership Ω",
+  "slug": "mothership",
+  "version": "1.0.0",
+  "shell": {
+    "preferred": "auto",
+    "set_tab_title": true,
+    "show_greeting": true,
+    "greeting_style": "hud"
+  },
+  "theme": {
+    "palette": "warm_cosmic",
+    "use_color": true,
+    "psreadline_theme": true
+  },
+  "prompt": {
+    "layout": "single",
+    "show_path": true,
+    "max_path_segments": 3,
+    "show_git": true,
+    "show_venv": true,
+    "show_duration": true,
+    "min_duration_seconds": 2.0
+  },
+  "modules": {
+    "auto_load": true,
+    "disabled": []
+  },
+  "startup": {
+    "enabled": true,
+    "launch_overlay": true,
+    "launch_deck": false,
+    "launch_terminal": true
+  },
+  "overlay": {
+    "enabled": true,
+    "monitor": 1,
+    "anchor": "top-right",
+    "size": "compact",
+    "scale": 1.0,
+    "margin_x": 16,
+    "margin_y": 24,
+    "custom_x": 3208,
+    "custom_y": 1512,
+    "opacity": 0.43,
+    "clickthrough": true,
+    "always_on_top": true,
+    "refresh_ms": 1000,
+    "time_24h": false,
+    "show_seconds": false,
+    "show_date": true,
+    "show_cpu": true,
+    "show_ram": true,
+    "show_disk": true,
+    "show_net": true,
+    "show_uptime": true,
+    "disk_drive": "C:\\"
+  }
+}
