@@ -1,0 +1,172 @@
+using System.Drawing;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Hardcodet.Wpf.TaskbarNotification;
+using Mothership.Core;
+using Mothership.PowerShell;
+using Mothership.Win32;
+
+namespace Mothership.App;
+
+public partial class App : Application
+{
+    private SingleInstanceService? _ipc;
+    private MothershipDatabase? _db;
+    private ThemeService? _themes;
+    private PowerShellRouter? _psRouter;
+    private LauncherCatalog? _catalog;
+    private MainWindow? _mainWindow;
+    private LauncherWindow? _launcherWindow;
+    private TaskbarIcon? _trayIcon;
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        var isSmokeTest = e.Args.Any(a => a.Equals("--smoke-test", StringComparison.OrdinalIgnoreCase));
+        if (isSmokeTest)
+        {
+            await RunSmokeTestAndExitAsync();
+            return;
+        }
+
+        _ipc = new SingleInstanceService();
+        if (!_ipc.TryAcquirePrimary())
+        {
+            var cmd = e.Args.Any(a => a.Equals("--launcher", StringComparison.OrdinalIgnoreCase))
+                ? "launcher"
+                : "activate";
+            await SingleInstanceService.SendCommandToPrimaryAsync(cmd);
+            Shutdown(0);
+            return;
+        }
+
+        _db = new MothershipDatabase();
+        var savedTheme = _db.GetSetting("theme", "bioluminescent-dusk");
+        _themes = new ThemeService(MothershipPaths.ThemesDir, savedTheme);
+        ThemeResourceManager.Apply(_themes.ActiveTheme);
+
+        _psRouter = new PowerShellRouter();
+        _catalog = new LauncherCatalog(_themes, _db, (kind, dir, title) =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _mainWindow?.ShowAndFocus();
+                _mainWindow?.OpenTerminalTab(kind, dir, title);
+            });
+        });
+
+        // Preload shell:AppsFolder asynchronously without blocking startup
+        _ = _catalog.PreloadWindowsAppsAsync();
+
+        _launcherWindow = new LauncherWindow(_catalog);
+        _mainWindow = new MainWindow(_themes, _db, _psRouter, () => _launcherWindow.Summon());
+
+        _ipc.CommandReceived += (_, cmd) =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (cmd.Equals("launcher", StringComparison.OrdinalIgnoreCase))
+                    _launcherWindow.Summon();
+                else
+                    _mainWindow.ShowAndFocus();
+            });
+        };
+
+        SetupTrayIcon();
+        _mainWindow.Show();
+    }
+
+    private void SetupTrayIcon()
+    {
+        Icon? icon = null;
+        var icoPath = Path.Combine(MothershipPaths.AssetsDir, "app_icon.ico");
+        if (File.Exists(icoPath))
+        {
+            try { icon = new Icon(icoPath); } catch { }
+        }
+
+        var menu = new ContextMenu();
+
+        var miShow = new MenuItem { Header = "Ω Show Command Deck" };
+        miShow.Click += (_, _) => _mainWindow?.ShowAndFocus();
+        menu.Items.Add(miShow);
+
+        var miSearch = new MenuItem { Header = "☆ Summon Fuzzy Launcher" };
+        miSearch.Click += (_, _) => _launcherWindow?.Summon();
+        menu.Items.Add(miSearch);
+
+        menu.Items.Add(new Separator());
+
+        var miExit = new MenuItem { Header = "✕ Exit Møthership Ω" };
+        miExit.Click += (_, _) => ExitApplication();
+        menu.Items.Add(miExit);
+
+        _trayIcon = new TaskbarIcon
+        {
+            Icon = icon ?? SystemIcons.Application,
+            ToolTipText = "Ω >_ Møthership Ω — Command Deck",
+            ContextMenu = menu,
+        };
+        _trayIcon.TrayMouseDoubleClick += (_, _) => _mainWindow?.ShowAndFocus();
+    }
+
+    private void ExitApplication()
+    {
+        _trayIcon?.Dispose();
+        _launcherWindow?.Close();
+        _mainWindow?.ForceClose();
+        _psRouter?.Dispose();
+        _themes?.Dispose();
+        _db?.Dispose();
+        _ipc?.Dispose();
+        Shutdown(0);
+    }
+
+    private async Task RunSmokeTestAndExitAsync()
+    {
+        var lines = new List<string>();
+        try
+        {
+            using var db = new MothershipDatabase(Path.Combine(Path.GetTempPath(), $"mship_smoke_{Guid.NewGuid():N}.db"));
+            db.SetSetting("probe", "ok");
+            lines.Add($"SQLite: {db.GetSetting("probe")}");
+
+            using var themes = new ThemeService(MothershipPaths.ThemesDir, "bioluminescent-dusk");
+            ThemeResourceManager.Apply(themes.ActiveTheme);
+            lines.Add($"Themes loaded: {themes.AvailableThemes.Count} (active: {themes.ActiveTheme.Id})");
+
+            var monitors = MonitorService.GetMonitors();
+            lines.Add($"Monitors: {string.Join(" | ", monitors.Select(m => m.Label))}");
+
+            var apps = AppsFolderService.GetInstalledApps();
+            lines.Add($"AppsFolder count: {apps.Count}");
+
+            using var router = new PowerShellRouter();
+            var r7 = await router.ExecuteAsync("$PSVersionTable.PSVersion.ToString()", PowerShellRuntime.PowerShell7);
+            var r5 = await router.ExecuteAsync("$PSVersionTable.PSVersion.ToString()", PowerShellRuntime.WindowsPowerShell51);
+            lines.Add($"PS7 in-proc: ok={r7.Success} ver={r7.Output} ({r7.Duration.TotalMilliseconds:0}ms)");
+            lines.Add($"PS5.1 worker: ok={r5.Success} ver={r5.Output} ({r5.Duration.TotalMilliseconds:0}ms)");
+
+            var pyDoctor = Path.Combine(MothershipPaths.ModulesDir, "doctor", "doctor.py");
+            var pyRes = await router.RunPythonSidecarAsync(pyDoctor);
+            lines.Add($"Python sidecar: ok={pyRes.Success} lines={pyRes.Output.Split('\n').Length}");
+
+            var catalog = new LauncherCatalog(themes, db, (_, _, _) => { });
+            await catalog.PreloadWindowsAppsAsync();
+            var matches = catalog.Search("biolum");
+            lines.Add($"Fuzzy search 'biolum': {matches.Count} hit(s), top='{matches.FirstOrDefault()?.Title}'");
+
+            lines.Add("CSHARP_MILESTONE1_SMOKE_OK");
+        }
+        catch (Exception ex)
+        {
+            lines.Add("SMOKE_ERROR: " + ex);
+        }
+
+        var reportPath = Path.Combine(MothershipPaths.AppDataDir, "smoke-test-report.txt");
+        File.WriteAllLines(reportPath, lines);
+        Shutdown(lines.LastOrDefault() == "CSHARP_MILESTONE1_SMOKE_OK" ? 0 : 1);
+    }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "bioluminescent-dusk",
+  "name": "Bioluminescent Dusk",
+  "version": "1.0",
+  "description": "Quiet orbital greenhouse — deep sea-slate with glowing seafoam, soft lavender, and spore amber.",
+  "surfaces": {
+    "canvas": "#0E1418",
+    "panel": "#151F26",
+    "panelElevated": "#1D2A33",
+    "borderSubtle": "#2E4A52",
+    "hover": "#233640"
+  },
+  "text": {
+    "primary": "#E2F1EF",
+    "secondary": "#9CB8B5",
+    "muted": "#678280"
+  },
+  "accents": {
+    "primary": "#5ED6C6",
+    "secondary": "#A79BFF",
+    "warmAlert": "#F2B866",
+    "destructive": "#F07F85",
+    "success": "#7FE09E"
+  },
+  "geometry": {
+    "cornerRadiusPanel": 14,
+    "cornerRadiusControl": 8,
+    "borderThickness": 1,
+    "glowOpacity": 0.18
+  },
+  "typography": {
+    "uiFont": "Segoe UI Variable",
+    "monoFont": "Cascadia Code"
+  },
+  "motion": {
+    "ambientParticlesEnabled": true,
+    "pauseAmbientWhenIdle": true,
+    "transitionMs": 180
+  }
+}

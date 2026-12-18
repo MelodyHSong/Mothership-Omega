@@ -1,0 +1,40 @@
+{
+  "id": "nebula-peach",
+  "name": "Nebula Peach",
+  "version": "1.0",
+  "description": "Cozy dusk cocoa with sunset coral-peach, cream gold, soft rose, and warm sage.",
+  "surfaces": {
+    "canvas": "#191418",
+    "panel": "#221B20",
+    "panelElevated": "#2E242B",
+    "borderSubtle": "#4B3A45",
+    "hover": "#3B2E37"
+  },
+  "text": {
+    "primary": "#F5EBE4",
+    "secondary": "#BA9FA6",
+    "muted": "#826C73"
+  },
+  "accents": {
+    "primary": "#FFAD8F",
+    "secondary": "#EEB3D7",
+    "warmAlert": "#FAD692",
+    "destructive": "#F57E82",
+    "success": "#A8E0BA"
+  },
+  "geometry": {
+    "cornerRadiusPanel": 14,
+    "cornerRadiusControl": 8,
+    "borderThickness": 1,
+    "glowOpacity": 0.18
+  },
+  "typography": {
+    "uiFont": "Segoe UI Variable",
+    "monoFont": "Cascadia Code"
+  },
+  "motion": {
+    "ambientParticlesEnabled": true,
+    "pauseAmbientWhenIdle": true,
+    "transitionMs": 180
+  }
+}

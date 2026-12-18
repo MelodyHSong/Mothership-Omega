@@ -1,0 +1,203 @@
+using System.Diagnostics;
+using System.IO;
+using Mothership.Core;
+using Mothership.PowerShell;
+using Mothership.Win32;
+
+namespace Mothership.App;
+
+public sealed record LauncherEntry(
+    string Key,
+    string Category,
+    string Title,
+    string Subtitle,
+    Action Execute);
+
+public sealed class LauncherCatalog
+{
+    private readonly ThemeService _themes;
+    private readonly MothershipDatabase _db;
+    private readonly Action<TerminalProfileKind, string?, string?> _openTerminalTab;
+    private readonly Lock _sync = new();
+
+    private List<InstalledWindowsApp> _windowsApps = [];
+    private bool _appsLoaded;
+
+    public LauncherCatalog(
+        ThemeService themes,
+        MothershipDatabase db,
+        Action<TerminalProfileKind, string?, string?> openTerminalTab)
+    {
+        _themes = themes;
+        _db = db;
+        _openTerminalTab = openTerminalTab;
+    }
+
+    public Task PreloadWindowsAppsAsync()
+    {
+        return Task.Run(() =>
+        {
+            var apps = AppsFolderService.GetInstalledApps();
+            lock (_sync)
+            {
+                _windowsApps = apps;
+                _appsLoaded = true;
+            }
+        });
+    }
+
+    public List<LauncherEntry> Search(string query, int limit = 24)
+    {
+        var all = BuildAllEntries();
+        var boosts = _db.GetLaunchBoosts();
+
+        var scored = new List<(LauncherEntry Entry, double Score)>(all.Count);
+        foreach (var entry in all)
+        {
+            var match = FuzzyMatcher.Score(query, entry.Title, entry.Subtitle + " " + entry.Category);
+            if (match <= 0)
+                continue;
+
+            boosts.TryGetValue(entry.Key, out var boost);
+            // When query is empty, surface Docked Projects, Themes, Tools, & most-used apps first
+            var categoryBias = string.IsNullOrWhiteSpace(query)
+                ? entry.Category switch
+                {
+                    "Dock" => 35.0,
+                    "Tool" => 25.0,
+                    "PS7" => 20.0,
+                    "Theme" => 10.0,
+                    _ => 0.0,
+                }
+                : 0.0;
+
+            scored.Add((entry, match + boost + categoryBias));
+        }
+
+        return scored
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Entry.Title, StringComparer.OrdinalIgnoreCase)
+            .Take(limit)
+            .Select(x => x.Entry)
+            .ToList();
+    }
+
+    public void ExecuteAndRecord(LauncherEntry entry)
+    {
+        _db.RecordLaunch(entry.Key, entry.Category, entry.Title);
+        entry.Execute();
+    }
+
+    private List<LauncherEntry> BuildAllEntries()
+    {
+        var entries = new List<LauncherEntry>();
+
+        // 1. Quick Shell Launchers
+        entries.Add(new("shell:ps7", "PS7", "New PowerShell 7 Terminal", "Open an embedded Ω PowerShell 7 tab",
+            () => _openTerminalTab(TerminalProfileKind.PowerShell7, null, "Ω PS7")));
+        entries.Add(new("shell:ps51", "PS5.1", "New Windows PowerShell 5.1 Terminal", "Open a legacy Windows PowerShell 5.1 tab",
+            () => _openTerminalTab(TerminalProfileKind.PowerShell51, null, "PS 5.1")));
+        entries.Add(new("shell:python", "Py", "New Python REPL Terminal", "Open an interactive Python 3 console tab",
+            () => _openTerminalTab(TerminalProfileKind.Python, null, "Python")));
+        entries.Add(new("shell:cmd", "CMD", "New Command Prompt Terminal", "Open a Windows CMD tab",
+            () => _openTerminalTab(TerminalProfileKind.Cmd, null, "CMD")));
+
+        // 2. Docked Projects (dock.json)
+        foreach (var proj in WorkspaceDataLoader.LoadDockedProjects())
+        {
+            var p = proj;
+            entries.Add(new(
+                $"dock:{p.Name}",
+                "Dock",
+                p.Name,
+                string.IsNullOrWhiteSpace(p.Description) ? p.Path : $"{p.Description} • {p.Path}",
+                () => _openTerminalTab(TerminalProfileKind.PowerShell7, p.Path, $"Ω {p.Name}")));
+        }
+
+        // 3. Universal Tools (tools.json)
+        foreach (var tool in WorkspaceDataLoader.LoadTools())
+        {
+            var t = tool;
+            var cat = t.Type.Equals("python", StringComparison.OrdinalIgnoreCase) ? "Py" : "Tool";
+            entries.Add(new(
+                $"tool:{t.Slug}",
+                cat,
+                t.Name,
+                string.IsNullOrWhiteSpace(t.Description) ? t.Target : t.Description,
+                () => LaunchRegisteredTool(t)));
+        }
+
+        // 4. Built-In Modules (modules/*/module.json)
+        foreach (var mod in WorkspaceDataLoader.LoadModules())
+        {
+            var m = mod;
+            var cat = m.Runtime.Equals("python", StringComparison.OrdinalIgnoreCase) ? "Py" : "PS7";
+            foreach (var cmd in m.GetAllCommands())
+            {
+                var c = cmd;
+                entries.Add(new(
+                    $"mod:{m.Slug}:{c}",
+                    cat,
+                    c,
+                    $"{m.Name} — {m.Description}",
+                    () => _openTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, $"Ω {c}")));
+            }
+        }
+
+        // 5. Swappable Themes (themes/*.json)
+        foreach (var theme in _themes.AvailableThemes)
+        {
+            var th = theme;
+            entries.Add(new(
+                $"theme:{th.Id}",
+                "Theme",
+                $"Theme: {th.Name}",
+                th.Description,
+                () =>
+                {
+                    _themes.SelectTheme(th.Id);
+                    _db.SetSetting("theme", th.Id);
+                }));
+        }
+
+        // 6. Installed Windows Apps (shell:AppsFolder)
+        List<InstalledWindowsApp> appsSnapshot;
+        lock (_sync)
+            appsSnapshot = _appsLoaded ? [.. _windowsApps] : [];
+
+        foreach (var app in appsSnapshot)
+        {
+            var a = app;
+            entries.Add(new(
+                $"app:{a.AppUserModelId}",
+                "App",
+                a.Name,
+                "Windows Application",
+                () => AppsFolderService.LaunchApp(a)));
+        }
+
+        return entries;
+    }
+
+    private void LaunchRegisteredTool(RegisteredTool tool)
+    {
+        var target = MothershipPaths.ExpandTokens(tool.Target);
+        var args = MothershipPaths.ExpandTokens(tool.Args);
+        var cwd = MothershipPaths.ExpandTokens(tool.Cwd);
+        var dir = (!string.IsNullOrWhiteSpace(cwd) && Directory.Exists(cwd)) ? cwd : MothershipPaths.Root;
+
+        switch (tool.Type.ToLowerInvariant())
+        {
+            case "folder":
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{target}\"") { UseShellExecute = true });
+                break;
+            case "url":
+            case "exe":
+                Process.Start(new ProcessStartInfo(target, args) { UseShellExecute = true, WorkingDirectory = dir });
+                break;
+            default:
+                _openTerminalTab(TerminalProfileKind.PowerShell7, dir, $"Ω {tool.Name}");
+                break;
+        }
+    }
+}

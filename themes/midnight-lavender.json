@@ -1,0 +1,40 @@
+{
+  "id": "midnight-lavender",
+  "name": "Midnight Lavender",
+  "version": "1.0",
+  "description": "Velvet indigo night with soft violet-lavender, pale butter gold, and icy mint.",
+  "surfaces": {
+    "canvas": "#13111E",
+    "panel": "#1B182C",
+    "panelElevated": "#25213D",
+    "borderSubtle": "#413966",
+    "hover": "#312B4F"
+  },
+  "text": {
+    "primary": "#EEEAF8",
+    "secondary": "#A79DC4",
+    "muted": "#72688F"
+  },
+  "accents": {
+    "primary": "#CDB6FF",
+    "secondary": "#F4B8DA",
+    "warmAlert": "#F7E29A",
+    "destructive": "#F58694",
+    "success": "#9AE8D4"
+  },
+  "geometry": {
+    "cornerRadiusPanel": 14,
+    "cornerRadiusControl": 8,
+    "borderThickness": 1,
+    "glowOpacity": 0.18
+  },
+  "typography": {
+    "uiFont": "Segoe UI Variable",
+    "monoFont": "Cascadia Code"
+  },
+  "motion": {
+    "ambientParticlesEnabled": true,
+    "pauseAmbientWhenIdle": true,
+    "transitionMs": 180
+  }
+}

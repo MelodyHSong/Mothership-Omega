@@ -1,0 +1,40 @@
+{
+  "id": "warm-cosmic",
+  "name": "Warm Cosmic",
+  "version": "1.0",
+  "description": "Deep obsidian-plum home base with warm celestial gold, soft apricot, and pastel mint.",
+  "surfaces": {
+    "canvas": "#14121B",
+    "panel": "#1C1827",
+    "panelElevated": "#252035",
+    "borderSubtle": "#3E3656",
+    "hover": "#312A45"
+  },
+  "text": {
+    "primary": "#ECE6DF",
+    "secondary": "#B2A9C4",
+    "muted": "#7A718E"
+  },
+  "accents": {
+    "primary": "#F3D285",
+    "secondary": "#F5B895",
+    "warmAlert": "#F3D285",
+    "destructive": "#F28B82",
+    "success": "#98E2C6"
+  },
+  "geometry": {
+    "cornerRadiusPanel": 14,
+    "cornerRadiusControl": 8,
+    "borderThickness": 1,
+    "glowOpacity": 0.18
+  },
+  "typography": {
+    "uiFont": "Segoe UI Variable",
+    "monoFont": "Cascadia Code"
+  },
+  "motion": {
+    "ambientParticlesEnabled": true,
+    "pauseAmbientWhenIdle": true,
+    "transitionMs": 180
+  }
+}

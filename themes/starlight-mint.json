@@ -1,0 +1,40 @@
+{
+  "id": "starlight-mint",
+  "name": "Starlight Mint",
+  "version": "1.0",
+  "description": "Twilight teal-slate with seafoam mint, moonlit gold, soft sky, and lilac.",
+  "surfaces": {
+    "canvas": "#10181B",
+    "panel": "#162227",
+    "panelElevated": "#1E2E35",
+    "borderSubtle": "#304952",
+    "hover": "#263B44"
+  },
+  "text": {
+    "primary": "#E6F2EF",
+    "secondary": "#95B3B8",
+    "muted": "#627D82"
+  },
+  "accents": {
+    "primary": "#8AE6CE",
+    "secondary": "#BDC4FF",
+    "warmAlert": "#F2DE94",
+    "destructive": "#F49090",
+    "success": "#A2F0B6"
+  },
+  "geometry": {
+    "cornerRadiusPanel": 14,
+    "cornerRadiusControl": 8,
+    "borderThickness": 1,
+    "glowOpacity": 0.18
+  },
+  "typography": {
+    "uiFont": "Segoe UI Variable",
+    "monoFont": "Cascadia Code"
+  },
+  "motion": {
+    "ambientParticlesEnabled": true,
+    "pauseAmbientWhenIdle": true,
+    "transitionMs": 180
+  }
+}
