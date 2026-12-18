@@ -11,6 +11,7 @@ using Mothership.PowerShell;
 using Mothership.Search;
 using Mothership.Snooper;
 using Mothership.Telemetry;
+using Mothership.Visor;
 using Mothership.Widgets;
 using Mothership.Win32;
 
@@ -64,6 +65,8 @@ public partial class App : Application
                 cmd = "notes";
             else if (e.Args.Any(a => a.Equals("--snooper", StringComparison.OrdinalIgnoreCase)))
                 cmd = "snooper";
+            else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase)))
+                cmd = "visor";
             else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } argPath && File.Exists(argPath))
                 cmd = $"open-file:{Path.GetFullPath(argPath)}";
 
@@ -106,6 +109,10 @@ public partial class App : Application
             (dir, mapTree) =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenStellarSnooper(dir, mapTree));
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenStellarVisor());
             });
 
         _ = _catalog.PreloadWindowsAppsAsync();
@@ -124,6 +131,8 @@ public partial class App : Application
                     _mainWindow.OpenStellarNotes();
                 else if (cmd.Equals("snooper", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenStellarSnooper();
+                else if (cmd.Equals("visor", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarVisor();
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFileInEditor(cmd["open-file:".Length..]);
                 else
@@ -135,11 +144,13 @@ public partial class App : Application
         _mainWindow.Show();
         _widgets.ApplyOnStartupIfEnabled();
 
-        // If launched directly with --notes, --snooper, or a file argument
+        // If launched directly with --notes, --snooper, --visor, or a file argument
         if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarNotes();
         else if (e.Args.Any(a => a.Equals("--snooper", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarSnooper(MothershipPaths.Root, mapTree: false);
+        else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenStellarVisor();
         else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialFile && File.Exists(initialFile))
             _mainWindow.OpenFileInEditor(Path.GetFullPath(initialFile));
     }
@@ -315,6 +326,13 @@ public partial class App : Application
             var snpSearch = await SnooperEngine.SearchFilesAsync(MothershipPaths.ThemesDir, "biolum", "json", 10);
             var snpTree = await SnooperEngine.MapDirectoryAsync(MothershipPaths.ThemesDir, maxDepth: 2);
             lines.Add($"StellarSnooper: storageFiles={snpStorage.TotalFiles} ({SnooperEngine.FormatBytes(snpStorage.TotalBytes)}), searchHits={snpSearch.TotalMatches}, treeFiles={snpTree.FileCount}");
+
+            // Phase 3: Stellar Visor network telemetry & alien lore verification
+            var visor = new VisorTelemetryService();
+            var nic = visor.DetectActiveAdapter();
+            var pingMs = await visor.ProbeLatencyAsync();
+            visor.SampleBandwidthAndRecord();
+            lines.Add($"StellarVisor: nic='{nic.Name}' ip={nic.IPv4} ping={pingMs:0.0}ms kaomojis={visor.Lore.AlienKaomojis.Optimal.Count} quotes={visor.Lore.AlienMessages.Count}");
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }

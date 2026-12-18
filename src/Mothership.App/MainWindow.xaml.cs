@@ -13,6 +13,7 @@ using Mothership.Notes;
 using Mothership.PowerShell;
 using Mothership.Snooper;
 using Mothership.Telemetry;
+using Mothership.Visor;
 using Mothership.Widgets;
 using Mothership.Win32;
 
@@ -32,6 +33,8 @@ public partial class MainWindow : Window
     private NotesVaultService _notesVault;
     private StellarNotesView? _notesView;
     private StellarSnooperView? _snooperView;
+    private VisorTelemetryService? _visorService;
+    private StellarVisorView? _visorView;
     private ImpactMapView? _impactMapView;
     private SettingsView? _settingsView;
     private TerminalCrtOverlay? _crtOverlay;
@@ -134,6 +137,13 @@ public partial class MainWindow : Window
             if (mapTree) view.OpenAndMapFolder(folderPath);
             else view.OpenAndSnoopFolder(folderPath);
         }
+    }
+
+    public void OpenStellarVisor()
+    {
+        ShowAndFocus();
+        EnsureVisorView();
+        ApplyLayoutMode("visor");
     }
 
     public void OpenDirectoryInExplorer(string path)
@@ -262,6 +272,18 @@ public partial class MainWindow : Window
         return _snooperView;
     }
 
+    private StellarVisorView EnsureVisorView()
+    {
+        if (_visorView is null)
+        {
+            _visorService ??= new VisorTelemetryService();
+            _visorView = new StellarVisorView(_visorService);
+            _visorView.OpenLoreFileRequested += (_, path) => OpenFileInEditor(path);
+            VisorHost.Content = _visorView;
+        }
+        return _visorView;
+    }
+
     private ImpactMapView EnsureImpactMap()
     {
         if (_impactMapView is null)
@@ -310,6 +332,7 @@ public partial class MainWindow : Window
             "terminal" => "terminal",
             "notes" => "notes",
             "snooper" => "snooper",
+            "visor" => "visor",
             "impact" => "impact",
             "editor" => "editor",
             "settings" => "settings",
@@ -321,11 +344,12 @@ public partial class MainWindow : Window
         BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
         BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
-        BtnBays.Style = _layoutMode is "notes" or "snooper" or "impact" ? accent : cozy;
+        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "impact" ? accent : cozy;
         BtnBays.Content = _layoutMode switch
         {
             "notes" => "☆ Notes ▾",
             "snooper" => "🔍 Snooper ▾",
+            "visor" => "📡 Visor ▾",
             "impact" => "📊 Impact ▾",
             _ => "✦ Bays ▾",
         };
@@ -335,6 +359,7 @@ public partial class MainWindow : Window
         DeckExplorer.Visibility = (_layoutMode is "split" or "explorer") ? Visibility.Visible : Visibility.Collapsed;
         NotesHost.Visibility = _layoutMode == "notes" ? Visibility.Visible : Visibility.Collapsed;
         SnooperHost.Visibility = _layoutMode == "snooper" ? Visibility.Visible : Visibility.Collapsed;
+        VisorHost.Visibility = _layoutMode == "visor" ? Visibility.Visible : Visibility.Collapsed;
         ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
         DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = _layoutMode == "settings" ? Visibility.Visible : Visibility.Collapsed;
@@ -343,6 +368,8 @@ public partial class MainWindow : Window
             EnsureNotesView();
         else if (_layoutMode == "snooper")
             EnsureSnooperView();
+        else if (_layoutMode == "visor")
+            EnsureVisorView();
         else if (_layoutMode == "impact")
             _ = EnsureImpactMap().RefreshAsync();
         else if (_layoutMode == "settings")
@@ -371,7 +398,7 @@ public partial class MainWindow : Window
             TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Visible;
             TerminalPanel.Visibility = Visibility.Visible;
-            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" ? 1.50 : 1.18, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" ? 1.50 : 1.18, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(8);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
@@ -386,7 +413,7 @@ public partial class MainWindow : Window
     {
         DeckExplorer.SetDualPane(enabled);
         BtnToggleDual.Style = (Style)Resources[enabled ? "AccentButton" : "CozyButton"];
-        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "impact" or "editor" or "settings")
+        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "impact" or "editor" or "settings")
             ApplyLayoutMode("split");
         if (!_isInitializing)
             _db.SetSetting("dual_pane", enabled ? "true" : "false");
@@ -591,32 +618,9 @@ public partial class MainWindow : Window
     private void BtnBays_Click(object sender, RoutedEventArgs e) => BaysPopup.IsOpen = !BaysPopup.IsOpen;
     private void BtnBayNotes_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("notes"); }
     private void BtnBaySnooper_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("snooper"); }
+    private void BtnBayVisor_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("visor"); }
     private void BtnBayImpact_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("impact"); }
-    private void BtnBayVisor_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; LaunchSiblingStellarApp("StellarVisor", "release\\stellar_visor.exe", "run.bat"); }
     private void BtnModeEditor_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("editor");
-
-    private void LaunchSiblingStellarApp(string folderName, string exeRelPath, string batRelPath)
-    {
-        try
-        {
-            var appsDir = Directory.GetParent(MothershipPaths.Root)?.FullName;
-            if (string.IsNullOrWhiteSpace(appsDir)) return;
-            var appDir = Path.Combine(appsDir, folderName);
-            var exePath = Path.Combine(appDir, exeRelPath);
-            var batPath = Path.Combine(appDir, batRelPath);
-
-            if (File.Exists(exePath))
-                Process.Start(new ProcessStartInfo(exePath) { WorkingDirectory = appDir, UseShellExecute = true });
-            else if (File.Exists(batPath))
-                Process.Start(new ProcessStartInfo(batPath) { WorkingDirectory = appDir, UseShellExecute = true });
-            else
-                UpdateStatusBar($"Could not locate {folderName} in {appsDir}");
-        }
-        catch (Exception ex)
-        {
-            UpdateStatusBar($"Launch error ({folderName}): {ex.Message}");
-        }
-    }
     private void BtnModeSettings_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("settings");
     private void BtnEditSidebar_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("settings");
     private void BtnToggleDual_Click(object sender, RoutedEventArgs e) => ApplyDualPane(!DeckExplorer.IsDualPane);
@@ -701,6 +705,7 @@ public partial class MainWindow : Window
         _hotkey?.Dispose();
         try { _notesView?.Dispose(); } catch { }
         try { _snooperView?.Dispose(); } catch { }
+        try { _visorView?.Dispose(); } catch { }
         try { _crtOverlay?.Close(); } catch { }
 
         foreach (var item in TerminalTabs.Items.OfType<TabItem>().ToList())

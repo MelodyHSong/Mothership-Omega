@@ -24,6 +24,7 @@ public sealed class LauncherCatalog
     private readonly Action<string> _openFolderInExplorer;
     private readonly Action<string?>? _openStellarNotes;
     private readonly Action<string?, bool>? _openStellarSnooper;
+    private readonly Action? _openStellarVisor;
     private readonly Lock _sync = new();
 
     private List<InstalledWindowsApp> _windowsApps = [];
@@ -36,7 +37,8 @@ public sealed class LauncherCatalog
         Action<TerminalProfileKind, string?, string?> openTerminalTab,
         Action<string> openFolderInExplorer,
         Action<string?>? openStellarNotes = null,
-        Action<string?, bool>? openStellarSnooper = null)
+        Action<string?, bool>? openStellarSnooper = null,
+        Action? openStellarVisor = null)
     {
         _themes = themes;
         _db = db;
@@ -45,6 +47,7 @@ public sealed class LauncherCatalog
         _openFolderInExplorer = openFolderInExplorer;
         _openStellarNotes = openStellarNotes;
         _openStellarSnooper = openStellarSnooper;
+        _openStellarVisor = openStellarVisor;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -161,6 +164,12 @@ public sealed class LauncherCatalog
                 () => _openStellarSnooper(null, false)));
             entries.Add(new("bay:stellar-mapper", "Bay", "🗺 Map Directory Tree (Snooper)", "Generate a visual ASCII directory map (├──, └──)",
                 () => _openStellarSnooper(MothershipPaths.Root, true)));
+        }
+
+        if (_openStellarVisor is not null)
+        {
+            entries.Add(new("bay:stellar-visor", "Bay", "📡 Stellar Visor", "Live network bandwidth hologram, latency radar, & alien co-pilot",
+                () => _openStellarVisor()));
         }
 
         entries.Add(new("shell:ps7", "PS7", "New PowerShell 7 Terminal", "Open an embedded Ω PowerShell 7 tab",
