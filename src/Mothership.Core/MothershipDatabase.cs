@@ -4,6 +4,8 @@ namespace Mothership.Core;
 
 public sealed record LaunchHistoryEntry(string ItemKey, string Category, string Title, int LaunchCount, DateTime LastLaunchedUtc);
 
+public sealed record ItemTagRecord(string Path, string TagName, string TagColor);
+
 public sealed class MothershipDatabase : IDisposable
 {
     private readonly string _connectionString;
@@ -41,6 +43,21 @@ public sealed class MothershipDatabase : IDisposable
                     title TEXT NOT NULL,
                     launch_count INTEGER NOT NULL DEFAULT 1,
                     last_launched_utc TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS item_tags (
+                    path TEXT PRIMARY KEY,
+                    parent_dir TEXT NOT NULL,
+                    tag_name TEXT NOT NULL,
+                    tag_color TEXT NOT NULL,
+                    updated_utc TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_item_tags_parent ON item_tags(parent_dir);
+
+                CREATE TABLE IF NOT EXISTS folder_notes (
+                    folder_path TEXT PRIMARY KEY,
+                    note_text TEXT NOT NULL,
+                    updated_utc TEXT NOT NULL
                 );
                 """;
             cmd.ExecuteNonQuery();
@@ -127,6 +144,115 @@ public sealed class MothershipDatabase : IDisposable
         }
         return result;
     }
+
+    public Dictionary<string, ItemTagRecord> GetTagsInFolder(string folderPath)
+    {
+        var map = new Dictionary<string, ItemTagRecord>(StringComparer.OrdinalIgnoreCase);
+        var normParent = NormalizePath(folderPath);
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT path, tag_name, tag_color FROM item_tags WHERE parent_dir = $p;";
+            cmd.Parameters.AddWithValue("$p", normParent);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var p = r.GetString(0);
+                map[p] = new ItemTagRecord(p, r.GetString(1), r.GetString(2));
+            }
+        }
+        return map;
+    }
+
+    public void SetItemTag(string itemPath, string tagName, string tagColor)
+    {
+        var normPath = NormalizePath(itemPath);
+        var parent = NormalizePath(Path.GetDirectoryName(normPath) ?? "");
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO item_tags (path, parent_dir, tag_name, tag_color, updated_utc)
+                VALUES ($p, $d, $n, $c, $ts)
+                ON CONFLICT(path) DO UPDATE SET
+                    parent_dir = excluded.parent_dir,
+                    tag_name = excluded.tag_name,
+                    tag_color = excluded.tag_color,
+                    updated_utc = excluded.updated_utc;
+                """;
+            cmd.Parameters.AddWithValue("$p", normPath);
+            cmd.Parameters.AddWithValue("$d", parent);
+            cmd.Parameters.AddWithValue("$n", tagName);
+            cmd.Parameters.AddWithValue("$c", tagColor);
+            cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void ClearItemTag(string itemPath)
+    {
+        var normPath = NormalizePath(itemPath);
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM item_tags WHERE path = $p;";
+            cmd.Parameters.AddWithValue("$p", normPath);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public string GetFolderNote(string folderPath)
+    {
+        var norm = NormalizePath(folderPath);
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT note_text FROM folder_notes WHERE folder_path = $p;";
+            cmd.Parameters.AddWithValue("$p", norm);
+            return cmd.ExecuteScalar() is string s ? s : "";
+        }
+    }
+
+    public void SetFolderNote(string folderPath, string noteText)
+    {
+        var norm = NormalizePath(folderPath);
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            if (string.IsNullOrWhiteSpace(noteText))
+            {
+                cmd.CommandText = "DELETE FROM folder_notes WHERE folder_path = $p;";
+                cmd.Parameters.AddWithValue("$p", norm);
+            }
+            else
+            {
+                cmd.CommandText = """
+                    INSERT INTO folder_notes (folder_path, note_text, updated_utc)
+                    VALUES ($p, $t, $ts)
+                    ON CONFLICT(folder_path) DO UPDATE SET
+                        note_text = excluded.note_text,
+                        updated_utc = excluded.updated_utc;
+                    """;
+                cmd.Parameters.AddWithValue("$p", norm);
+                cmd.Parameters.AddWithValue("$t", noteText);
+                cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("O"));
+            }
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    private static string NormalizePath(string path) =>
+        string.IsNullOrWhiteSpace(path) ? "" : path.Trim().TrimEnd('\\', '/').ToLowerInvariant();
 
     public void Dispose()
     {

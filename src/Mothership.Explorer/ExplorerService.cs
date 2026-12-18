@@ -5,11 +5,13 @@ namespace Mothership.Explorer;
 
 public static class ExplorerService
 {
-    public static List<ExplorerEntry> ListDirectory(string path)
+    public static List<ExplorerEntry> ListDirectory(string path, MothershipDatabase? db = null)
     {
         var entries = new List<ExplorerEntry>();
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
             return entries;
+
+        var tags = db is not null ? db.GetTagsInFolder(path) : new Dictionary<string, ItemTagRecord>();
 
         var opts = new EnumerationOptions
         {
@@ -24,7 +26,7 @@ public static class ExplorerService
         {
             foreach (var sub in di.EnumerateDirectories("*", opts).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
             {
-                entries.Add(new ExplorerEntry
+                var entry = new ExplorerEntry
                 {
                     Name = sub.Name,
                     FullPath = sub.FullName,
@@ -36,13 +38,15 @@ public static class ExplorerService
                     ModifiedLocal = sub.LastWriteTime,
                     ModifiedDisplay = sub.LastWriteTime.ToString("yyyy-MM-dd HH:mm"),
                     Icon = ShellIconCache.GetIcon(sub.FullName, isDirectory: true),
-                });
+                };
+                ApplyTag(entry, tags);
+                entries.Add(entry);
             }
 
             foreach (var fi in di.EnumerateFiles("*", opts).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
             {
                 var ext = fi.Extension;
-                entries.Add(new ExplorerEntry
+                var entry = new ExplorerEntry
                 {
                     Name = fi.Name,
                     FullPath = fi.FullName,
@@ -54,7 +58,9 @@ public static class ExplorerService
                     ModifiedLocal = fi.LastWriteTime,
                     ModifiedDisplay = fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm"),
                     Icon = ShellIconCache.GetIcon(fi.FullName, isDirectory: false),
-                });
+                };
+                ApplyTag(entry, tags);
+                entries.Add(entry);
             }
         }
         catch
@@ -63,6 +69,17 @@ public static class ExplorerService
         }
 
         return entries;
+    }
+
+    private static void ApplyTag(ExplorerEntry entry, Dictionary<string, ItemTagRecord> tags)
+    {
+        var key = entry.FullPath.Trim().TrimEnd('\\', '/').ToLowerInvariant();
+        if (tags.TryGetValue(key, out var rec))
+        {
+            entry.TagName = rec.TagName;
+            entry.TagColor = rec.TagColor;
+            entry.TagBrush = CozyTagPresets.ToFrozenBrush(rec.TagColor);
+        }
     }
 
     public static List<BreadcrumbPart> BuildBreadcrumbs(string path)

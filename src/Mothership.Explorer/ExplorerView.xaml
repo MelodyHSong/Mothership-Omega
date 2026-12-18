@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="Transparent"
              Foreground="{DynamicResource BrushTextPrimary}"
-             PreviewKeyDown="UserControl_PreviewKeyDown">
+             PreviewKeyDown="UserControl_PreviewKeyDown"
+             PreviewMouseDown="UserControl_PreviewMouseDown">
     <UserControl.Resources>
         <Style x:Key="ExBtn" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
@@ -43,7 +44,8 @@
         </Style>
     </UserControl.Resources>
 
-    <Border Background="{DynamicResource BrushPanel}"
+    <Border x:Name="RootBorder"
+            Background="{DynamicResource BrushPanel}"
             BorderBrush="{DynamicResource BrushBorderSubtle}"
             BorderThickness="1"
             CornerRadius="{DynamicResource RadiusPanel}"
@@ -56,19 +58,35 @@
                 <RowDefinition Height="24" />
             </Grid.RowDefinitions>
 
-            <!-- Row 0: Explorer Tab Strip + Deck Sync Controls -->
+            <!-- Row 0: Explorer Tab Strip + View Mode (List / Miller Columns) + Deck Sync -->
             <DockPanel Grid.Row="0" Margin="0,0,0,6">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Ω Sync Terminal"
+                    <Button x:Name="BtnViewList"
+                            Content="List"
                             Style="{StaticResource SyncBtn}"
-                            Margin="6,0,4,0"
+                            Padding="8,3"
+                            Margin="6,0,2,0"
+                            Click="BtnViewList_Click"
+                            ToolTip="Detailed list view" />
+                    <Button x:Name="BtnViewMiller"
+                            Content="Columns"
+                            Style="{StaticResource ExBtn}"
+                            Padding="8,3"
+                            Margin="0,0,6,0"
+                            Click="BtnViewMiller_Click"
+                            ToolTip="Adaptive Miller Columns view" />
+                    <Button Content="Ω Sync"
+                            Style="{StaticResource SyncBtn}"
+                            Padding="8,3"
+                            Margin="0,0,4,0"
                             Click="BtnSyncTerminal_Click"
                             ToolTip="Jump active terminal tab to this folder (Ctrl+Shift+T)" />
                     <Button x:Name="BtnTogglePreview"
                             Content="Preview"
                             Style="{StaticResource ExBtn}"
+                            Padding="8,3"
                             Click="BtnTogglePreview_Click"
-                            ToolTip="Toggle Preview / Details Pane" />
+                            ToolTip="Toggle Preview &amp; Folder Notes Pane" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -82,11 +100,12 @@
                 </StackPanel>
             </DockPanel>
 
-            <!-- Row 1: Nav Buttons + Breadcrumb/Path Bar + Quick Filter -->
+            <!-- Row 1: Nav Buttons + Breadcrumb/Path Bar + Tag Filter + Quick Filter -->
             <Grid Grid.Row="1" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
@@ -133,13 +152,23 @@
                     </Grid>
                 </Border>
 
+                <!-- Tagged-Only Filter Button -->
+                <Button x:Name="BtnTagFilter"
+                        Grid.Column="2"
+                        Content="● Tags"
+                        Style="{StaticResource ExBtn}"
+                        Margin="6,0,0,0"
+                        Padding="8,3"
+                        Click="BtnTagFilter_Click"
+                        ToolTip="Toggle showing only color-tagged items" />
+
                 <!-- Quick Filter -->
-                <Border Grid.Column="2"
+                <Border Grid.Column="3"
                         Background="{DynamicResource BrushPanelElevated}"
                         BorderBrush="{DynamicResource BrushBorderSubtle}"
                         BorderThickness="1"
                         CornerRadius="6"
-                        Width="150"
+                        Width="135"
                         Margin="6,0,0,0"
                         Padding="8,2">
                     <TextBox x:Name="FilterBox"
@@ -155,18 +184,19 @@
                 </Border>
             </Grid>
 
-            <!-- Row 2: Favorites Sidebar + File List + Preview Pane -->
+            <!-- Row 2: Favorites Sidebar + File View (List OR Miller Columns) + Preview & Notes Pane -->
             <Grid Grid.Row="2">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="175" MinWidth="130" />
-                    <ColumnDefinition Width="6" />
-                    <ColumnDefinition Width="*" MinWidth="240" />
+                    <ColumnDefinition x:Name="SidebarCol" Width="168" MinWidth="0" />
+                    <ColumnDefinition x:Name="SidebarSplitterCol" Width="6" />
+                    <ColumnDefinition Width="*" MinWidth="200" />
                     <ColumnDefinition x:Name="PreviewSplitterCol" Width="6" />
-                    <ColumnDefinition x:Name="PreviewCol" Width="260" MinWidth="0" />
+                    <ColumnDefinition x:Name="PreviewCol" Width="255" MinWidth="0" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Grouped Favorites Sidebar -->
-                <Border Grid.Column="0"
+                <Border x:Name="SidebarPane"
+                        Grid.Column="0"
                         Background="{DynamicResource BrushCanvas}"
                         BorderBrush="{DynamicResource BrushBorderSubtle}"
                         BorderThickness="1"
@@ -177,91 +207,114 @@
                     </ScrollViewer>
                 </Border>
 
-                <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" />
+                <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" />
 
-                <!-- File & Folder List -->
+                <!-- Center Workspace: List View OR Adaptive Miller Columns -->
                 <Border Grid.Column="2"
                         Background="{DynamicResource BrushCanvas}"
                         BorderBrush="{DynamicResource BrushBorderSubtle}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="2">
-                    <ListView x:Name="FileListView"
-                              Background="Transparent"
-                              BorderThickness="0"
-                              Foreground="{DynamicResource BrushTextPrimary}"
-                              SelectionMode="Extended"
-                              SelectionChanged="FileListView_SelectionChanged"
-                              MouseDoubleClick="FileListView_MouseDoubleClick"
-                              ContextMenuOpening="FileListView_ContextMenuOpening">
-                        <ListView.Resources>
-                            <Style TargetType="GridViewColumnHeader">
-                                <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
-                                <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
-                                <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
-                                <Setter Property="BorderThickness" Value="0,0,0,1" />
-                                <Setter Property="Padding" Value="8,5" />
-                                <Setter Property="HorizontalContentAlignment" Value="Left" />
-                                <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
-                                <Setter Property="FontSize" Value="10.5" />
-                            </Style>
-                            <Style TargetType="ListViewItem">
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
-                                <Setter Property="Padding" Value="4,3" />
-                                <Setter Property="Margin" Value="0,1" />
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListViewItem">
-                                            <Border x:Name="Bd"
-                                                    Background="{TemplateBinding Background}"
-                                                    CornerRadius="5"
-                                                    Padding="{TemplateBinding Padding}">
-                                                <GridViewRowPresenter VerticalAlignment="Center" />
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushPanelElevated}" />
-                                                </Trigger>
-                                                <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListView.Resources>
-                        <ListView.View>
-                            <GridView>
-                                <GridViewColumn Header="Name" Width="240">
-                                    <GridViewColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,7,0" />
-                                                <TextBlock Text="{Binding Name}"
-                                                           FontFamily="{DynamicResource FontUi}"
-                                                           FontSize="12"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </GridViewColumn.CellTemplate>
-                                </GridViewColumn>
-                                <GridViewColumn Header="Type" Width="85" DisplayMemberBinding="{Binding TypeLabel}" />
-                                <GridViewColumn Header="Size" Width="72" DisplayMemberBinding="{Binding SizeDisplay}" />
-                                <GridViewColumn Header="Modified" Width="118" DisplayMemberBinding="{Binding ModifiedDisplay}" />
-                            </GridView>
-                        </ListView.View>
-                        <ListView.ContextMenu>
-                            <ContextMenu x:Name="ItemContextMenu" />
-                        </ListView.ContextMenu>
-                    </ListView>
+                    <Grid>
+                        <!-- Mode A: Detailed ListView -->
+                        <ListView x:Name="FileListView"
+                                  Background="Transparent"
+                                  BorderThickness="0"
+                                  Foreground="{DynamicResource BrushTextPrimary}"
+                                  SelectionMode="Extended"
+                                  SelectionChanged="FileListView_SelectionChanged"
+                                  MouseDoubleClick="FileListView_MouseDoubleClick"
+                                  ContextMenuOpening="FileListView_ContextMenuOpening">
+                            <ListView.Resources>
+                                <Style TargetType="GridViewColumnHeader">
+                                    <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
+                                    <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                    <Setter Property="Padding" Value="8,5" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Left" />
+                                    <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+                                    <Setter Property="FontSize" Value="10.5" />
+                                </Style>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+                                    <Setter Property="Padding" Value="4,3" />
+                                    <Setter Property="Margin" Value="0,1" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListViewItem">
+                                                <Border x:Name="Bd"
+                                                        Background="{TemplateBinding Background}"
+                                                        CornerRadius="5"
+                                                        Padding="{TemplateBinding Padding}">
+                                                    <GridViewRowPresenter VerticalAlignment="Center" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListView.Resources>
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="Name" Width="245">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,7,0" />
+                                                    <TextBlock Text="{Binding Name}"
+                                                               FontFamily="{DynamicResource FontUi}"
+                                                               FontSize="12"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <Border Visibility="{Binding TagVisibility}"
+                                                            Background="{Binding TagBrush}"
+                                                            CornerRadius="4"
+                                                            Padding="5,1"
+                                                            Margin="7,0,0,0"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding TagName}"
+                                                                   FontFamily="{DynamicResource FontMono}"
+                                                                   FontSize="9"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="#0E1418" />
+                                                    </Border>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="Type" Width="80" DisplayMemberBinding="{Binding TypeLabel}" />
+                                    <GridViewColumn Header="Size" Width="70" DisplayMemberBinding="{Binding SizeDisplay}" />
+                                    <GridViewColumn Header="Modified" Width="115" DisplayMemberBinding="{Binding ModifiedDisplay}" />
+                                </GridView>
+                            </ListView.View>
+                            <ListView.ContextMenu>
+                                <ContextMenu x:Name="ItemContextMenu" />
+                            </ListView.ContextMenu>
+                        </ListView>
+
+                        <!-- Mode B: Adaptive Miller Columns -->
+                        <ScrollViewer x:Name="MillerScroller"
+                                      Visibility="Collapsed"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="MillerColumnsPanel" Orientation="Horizontal" />
+                        </ScrollViewer>
+                    </Grid>
                 </Border>
 
                 <GridSplitter x:Name="PreviewSplitter" Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Background="Transparent" />
 
-                <!-- Preview & Details Pane -->
+                <!-- Right Pane: File Preview (Top) + SQLite Per-Folder Notes / To-Do (Bottom) -->
                 <Border x:Name="PreviewPane"
                         Grid.Column="4"
                         Background="{DynamicResource BrushCanvas}"
@@ -271,54 +324,98 @@
                         Padding="10">
                     <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="8" />
+                            <RowDefinition Height="135" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock x:Name="TxtPreviewTitle"
-                                   Grid.Row="0"
-                                   Text="Preview"
-                                   FontFamily="{DynamicResource FontUi}"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource BrushAccentPrimary}"
-                                   TextTrimming="CharacterEllipsis" />
+                        <!-- Top: File Preview & Metadata -->
+                        <Grid Grid.Row="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                        <TextBlock x:Name="TxtPreviewMeta"
-                                   Grid.Row="1"
-                                   Text="Select a file or folder to inspect."
-                                   FontFamily="{DynamicResource FontMono}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource BrushTextMuted}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,4,0,8" />
+                            <TextBlock x:Name="TxtPreviewTitle"
+                                       Grid.Row="0"
+                                       Text="Preview"
+                                       FontFamily="{DynamicResource FontUi}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource BrushAccentPrimary}"
+                                       TextTrimming="CharacterEllipsis" />
 
-                        <Grid Grid.Row="2">
-                            <Image x:Name="ImgPreview"
-                                   Visibility="Collapsed"
-                                   Stretch="Uniform"
-                                   VerticalAlignment="Top" />
-                            <TextBox x:Name="TxtPreviewBody"
-                                     Visibility="Collapsed"
-                                     IsReadOnly="True"
-                                     Background="{DynamicResource BrushPanel}"
-                                     Foreground="{DynamicResource BrushTextPrimary}"
-                                     BorderBrush="{DynamicResource BrushBorderSubtle}"
-                                     BorderThickness="1"
-                                     FontFamily="{DynamicResource FontMono}"
-                                     FontSize="10.5"
-                                     Padding="8"
-                                     VerticalScrollBarVisibility="Auto"
-                                     HorizontalScrollBarVisibility="Auto"
-                                     TextWrapping="NoWrap" />
+                            <TextBlock x:Name="TxtPreviewMeta"
+                                       Grid.Row="1"
+                                       Text="Select a file or folder to inspect."
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="9.5"
+                                       Foreground="{DynamicResource BrushTextMuted}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,3,0,6" />
+
+                            <Grid Grid.Row="2">
+                                <Image x:Name="ImgPreview"
+                                       Visibility="Collapsed"
+                                       Stretch="Uniform"
+                                       VerticalAlignment="Top" />
+                                <TextBox x:Name="TxtPreviewBody"
+                                         Visibility="Collapsed"
+                                         IsReadOnly="True"
+                                         Background="{DynamicResource BrushPanel}"
+                                         Foreground="{DynamicResource BrushTextPrimary}"
+                                         BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                         BorderThickness="1"
+                                         FontFamily="{DynamicResource FontMono}"
+                                         FontSize="10"
+                                         Padding="6"
+                                         VerticalScrollBarVisibility="Auto"
+                                         HorizontalScrollBarVisibility="Auto"
+                                         TextWrapping="NoWrap" />
+                            </Grid>
+
+                            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,6,0,0">
+                                <Button Content="Copy Path" Style="{StaticResource ExBtn}" Padding="7,3" Margin="0,0,5,0" Click="BtnCopySelectedPath_Click" />
+                                <Button Content="Properties" Style="{StaticResource ExBtn}" Padding="7,3" Click="BtnSelectedProperties_Click" />
+                            </StackPanel>
                         </Grid>
 
-                        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
-                            <Button Content="Copy Path" Style="{StaticResource ExBtn}" Margin="0,0,6,0" Click="BtnCopySelectedPath_Click" />
-                            <Button Content="Properties" Style="{StaticResource ExBtn}" Click="BtnSelectedProperties_Click" />
-                        </StackPanel>
+                        <Separator Grid.Row="1" Background="{DynamicResource BrushBorderSubtle}" VerticalAlignment="Center" />
+
+                        <!-- Bottom: Per-Folder Notes / To-Do Card (SQLite) -->
+                        <DockPanel Grid.Row="2">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                                <TextBlock Text="☆ FOLDER NOTES / TO-DO"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource BrushAccentSecondary}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock x:Name="TxtNoteSaved"
+                                           Text="saved"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="9"
+                                           Foreground="{DynamicResource BrushSuccess}"
+                                           HorizontalAlignment="Right"
+                                           Visibility="Collapsed" />
+                            </DockPanel>
+                            <TextBox x:Name="FolderNoteBox"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Background="{DynamicResource BrushPanel}"
+                                     Foreground="{DynamicResource BrushTextPrimary}"
+                                     CaretBrush="{DynamicResource BrushAccentPrimary}"
+                                     BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                     BorderThickness="1"
+                                     FontFamily="{DynamicResource FontUi}"
+                                     FontSize="11.5"
+                                     Padding="7"
+                                     ToolTip="Notes stored per folder in SQLite (no hidden files created)"
+                                     LostFocus="FolderNoteBox_LostFocus" />
+                        </DockPanel>
                     </Grid>
                 </Border>
             </Grid>
@@ -332,9 +429,9 @@
                            Foreground="{DynamicResource BrushTextMuted}"
                            DockPanel.Dock="Left" />
                 <TextBlock x:Name="TxtSyncHint"
-                           Text="Right-click files for PS7 / PS5.1 / Python / Native Shell actions"
+                           Text="Right-click for Color Tags, PS7/PS5.1/Python, Dual-Pane Copy/Move &amp; Native Shell"
                            FontFamily="{DynamicResource FontUi}"
-                           FontSize="10.5"
+                           FontSize="10"
                            Foreground="{DynamicResource BrushTextMuted}"
                            HorizontalAlignment="Right" />
             </DockPanel>

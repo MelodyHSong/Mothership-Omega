@@ -6,6 +6,7 @@ using Hardcodet.Wpf.TaskbarNotification;
 using Mothership.Core;
 using Mothership.Explorer;
 using Mothership.PowerShell;
+using Mothership.Search;
 using Mothership.Win32;
 
 namespace Mothership.App;
@@ -16,6 +17,7 @@ public partial class App : Application
     private MothershipDatabase? _db;
     private ThemeService? _themes;
     private PowerShellRouter? _psRouter;
+    private FileSearchService? _fileSearch;
     private LauncherCatalog? _catalog;
     private MainWindow? _mainWindow;
     private LauncherWindow? _launcherWindow;
@@ -62,17 +64,27 @@ public partial class App : Application
         ThemeResourceManager.Apply(_themes.ActiveTheme);
 
         _psRouter = new PowerShellRouter();
-        _catalog = new LauncherCatalog(_themes, _db, (kind, dir, title) =>
-        {
-            Dispatcher.Invoke(() =>
+        _fileSearch = new FileSearchService();
+        _catalog = new LauncherCatalog(
+            _themes,
+            _db,
+            _fileSearch,
+            (kind, dir, title) =>
             {
-                _mainWindow?.ShowAndFocus();
-                _mainWindow?.OpenTerminalTab(kind, dir, title);
+                Dispatcher.Invoke(() =>
+                {
+                    _mainWindow?.ShowAndFocus();
+                    _mainWindow?.OpenTerminalTab(kind, dir, title);
+                });
+            },
+            dir =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenDirectoryInExplorer(dir));
             });
-        });
 
-        // Preload shell:AppsFolder asynchronously without blocking startup
+        // Preload shell:AppsFolder and file index asynchronously without blocking startup
         _ = _catalog.PreloadWindowsAppsAsync();
+        _ = _fileSearch.WarmupIndexAsync();
 
         _launcherWindow = new LauncherWindow(_catalog);
         _mainWindow = new MainWindow(_themes, _db, _psRouter, () => _launcherWindow.Summon());
@@ -176,21 +188,30 @@ public partial class App : Application
             var pyRes = await router.RunPythonSidecarAsync(pyDoctor);
             lines.Add($"Python sidecar: ok={pyRes.Success} lines={pyRes.Output.Split('\n').Length}");
 
-            var catalog = new LauncherCatalog(themes, db, (_, _, _) => { });
+            var fileSearch = new FileSearchService();
+            await fileSearch.WarmupIndexAsync(maxEntries: 4000);
+            var fileHits = fileSearch.Search("bioluminescent", limit: 5);
+            lines.Add($"FileSearch ({fileSearch.ActiveBackend}): 'bioluminescent' -> {fileHits.Count} hit(s), top='{fileHits.FirstOrDefault()?.Name}'");
+
+            var catalog = new LauncherCatalog(themes, db, fileSearch, (_, _, _) => { }, _ => { });
             await catalog.PreloadWindowsAppsAsync();
             var matches = catalog.Search("biolum");
             lines.Add($"Fuzzy search 'biolum': {matches.Count} hit(s), top='{matches.FirstOrDefault()?.Title}'");
 
-            // Milestone 2 Explorer checks
-            var dirEntries = ExplorerService.ListDirectory(MothershipPaths.Root);
+            // Milestone 2 & 3 Explorer + SQLite Tags & Notes checks
+            var readmePath = Path.Combine(MothershipPaths.Root, "README.md");
+            db.SetItemTag(readmePath, "Seafoam", "#5ED6C6");
+            db.SetFolderNote(MothershipPaths.Root, "☆ Milestone 3 test note");
+            var dirEntries = ExplorerService.ListDirectory(MothershipPaths.Root, db);
             var favs = ExplorerService.LoadFavorites();
             var readme = dirEntries.FirstOrDefault(x => x.Name.Equals("README.md", StringComparison.OrdinalIgnoreCase));
             var readmePrev = readme is not null ? FilePreviewHelper.BuildPreview(readme) : null;
             var iconCount = dirEntries.Count(x => x.Icon is not null);
-            lines.Add($"Explorer entries: {dirEntries.Count} (with native icons: {iconCount}), favorites/drives: {favs.Count}");
+            lines.Add($"Explorer entries: {dirEntries.Count} (icons: {iconCount}, README tag: '{readme?.TagName}'), favorites/drives: {favs.Count}");
+            lines.Add($"Folder note roundtrip: '{db.GetFolderNote(MothershipPaths.Root)}'");
             lines.Add($"Preview README.md: kind={readmePrev?.Kind} len={readmePrev?.TextContent?.Length ?? 0}");
 
-            lines.Add("CSHARP_MILESTONE2_SMOKE_OK");
+            lines.Add("CSHARP_MILESTONE3_SMOKE_OK");
         }
         catch (Exception ex)
         {
@@ -199,6 +220,6 @@ public partial class App : Application
 
         var reportPath = Path.Combine(MothershipPaths.AppDataDir, "smoke-test-report.txt");
         File.WriteAllLines(reportPath, lines);
-        Shutdown(lines.LastOrDefault() == "CSHARP_MILESTONE2_SMOKE_OK" ? 0 : 1);
+        Shutdown(lines.LastOrDefault() == "CSHARP_MILESTONE3_SMOKE_OK" ? 0 : 1);
     }
 }

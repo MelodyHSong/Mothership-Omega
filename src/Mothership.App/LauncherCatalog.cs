@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using Mothership.Core;
 using Mothership.PowerShell;
+using Mothership.Search;
 using Mothership.Win32;
 
 namespace Mothership.App;
@@ -17,7 +18,9 @@ public sealed class LauncherCatalog
 {
     private readonly ThemeService _themes;
     private readonly MothershipDatabase _db;
+    private readonly FileSearchService _fileSearch;
     private readonly Action<TerminalProfileKind, string?, string?> _openTerminalTab;
+    private readonly Action<string> _openFolderInExplorer;
     private readonly Lock _sync = new();
 
     private List<InstalledWindowsApp> _windowsApps = [];
@@ -26,11 +29,15 @@ public sealed class LauncherCatalog
     public LauncherCatalog(
         ThemeService themes,
         MothershipDatabase db,
-        Action<TerminalProfileKind, string?, string?> openTerminalTab)
+        FileSearchService fileSearch,
+        Action<TerminalProfileKind, string?, string?> openTerminalTab,
+        Action<string> openFolderInExplorer)
     {
         _themes = themes;
         _db = db;
+        _fileSearch = fileSearch;
         _openTerminalTab = openTerminalTab;
+        _openFolderInExplorer = openFolderInExplorer;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -72,6 +79,31 @@ public sealed class LauncherCatalog
                 : 0.0;
 
             scored.Add((entry, match + boost + categoryBias));
+        }
+
+        // Instant File Search hits (Everything SDK or local C# index) when query >= 2 chars
+        if (!string.IsNullOrWhiteSpace(query) && query.Trim().Length >= 2)
+        {
+            foreach (var hit in _fileSearch.Search(query, limit: 10))
+            {
+                var h = hit;
+                var cat = h.IsDirectory ? "Dir" : "File";
+                var entry = new LauncherEntry(
+                    $"file:{h.FullPath}",
+                    cat,
+                    h.Name,
+                    $"{h.ParentDir}  [{h.Source}]",
+                    () =>
+                    {
+                        if (h.IsDirectory)
+                            _openFolderInExplorer(h.FullPath);
+                        else
+                            Process.Start(new ProcessStartInfo(h.FullPath) { UseShellExecute = true });
+                    });
+                var s = FuzzyMatcher.Score(query, h.Name);
+                boosts.TryGetValue(entry.Key, out var b);
+                scored.Add((entry, s * 0.92 + b));
+            }
         }
 
         return scored

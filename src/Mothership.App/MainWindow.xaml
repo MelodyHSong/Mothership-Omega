@@ -119,7 +119,8 @@
                         <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
                             <Button x:Name="BtnModeSplit" Content="Split" Padding="9,4" Margin="0,0,3,0" Style="{StaticResource AccentButton}" Click="BtnModeSplit_Click" ToolTip="Explorer + Embedded Terminal" />
                             <Button x:Name="BtnModeExplorer" Content="Explorer" Padding="9,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeExplorer_Click" ToolTip="Full-size Explorer" />
-                            <Button x:Name="BtnModeTerminal" Content="Terminal" Padding="9,4" Style="{StaticResource CozyButton}" Click="BtnModeTerminal_Click" ToolTip="Full-size Terminal" />
+                            <Button x:Name="BtnModeTerminal" Content="Terminal" Padding="9,4" Margin="0,0,6,0" Style="{StaticResource CozyButton}" Click="BtnModeTerminal_Click" ToolTip="Full-size Terminal" />
+                            <Button x:Name="BtnToggleDual" Content="◫ Dual" Padding="9,4" Style="{StaticResource CozyButton}" Click="BtnToggleDual_Click" ToolTip="Toggle Dual-Pane Explorer" />
                         </StackPanel>
                     </StackPanel>
 
@@ -288,8 +289,8 @@
                         <RowDefinition x:Name="TerminalRow" Height="1*" MinHeight="0" />
                     </Grid.RowDefinitions>
 
-                    <!-- Milestone 2: Integrated Second-Screen Explorer -->
-                    <explorer:ExplorerView x:Name="DeckExplorer" Grid.Row="0" />
+                    <!-- Milestone 2 & 3: Integrated Single/Dual-Pane + Miller Explorer -->
+                    <explorer:DualExplorerView x:Name="DeckExplorer" Grid.Row="0" />
 
                     <GridSplitter x:Name="DeckSplitter"
                                   Grid.Row="1"
@@ -357,7 +358,7 @@
                                Foreground="{DynamicResource BrushTextSecondary}"
                                DockPanel.Dock="Left" />
                     <TextBlock x:Name="TxtStatusRight"
-                               Text="feat/csharp-core • Milestone 2 (Explorer + Terminal Sync)"
+                               Text="feat/csharp-core • Milestone 3 (Dual-Pane + Miller + File Search)"
                                FontFamily="{DynamicResource FontMono}"
                                FontSize="10"
                                Foreground="{DynamicResource BrushTextMuted}"

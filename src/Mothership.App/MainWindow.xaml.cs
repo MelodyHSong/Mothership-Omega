@@ -38,6 +38,7 @@ public partial class MainWindow : Window
 
         _themes.ThemeChanged += OnThemeChanged;
 
+        DeckExplorer.AttachDatabase(_db);
         DeckExplorer.SyncActiveTerminalRequested += (_, dir) => SyncActiveTerminalToDirectory(dir);
         DeckExplorer.OpenTerminalActionRequested += (_, req) =>
         {
@@ -73,6 +74,9 @@ public partial class MainWindow : Window
 
         var savedLayout = _db.GetSetting("deck_layout", "split");
         ApplyLayoutMode(savedLayout);
+
+        var savedDual = _db.GetSetting("dual_pane", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+        ApplyDualPane(savedDual);
 
         // Open initial embedded PowerShell 7 tab with Møthership Ω prompt & modules
         OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, "Ω PS7");
@@ -321,9 +325,28 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyDualPane(bool enabled)
+    {
+        DeckExplorer.SetDualPane(enabled);
+        BtnToggleDual.Style = (Style)Resources[enabled ? "AccentButton" : "CozyButton"];
+        if (enabled && _layoutMode == "terminal")
+            ApplyLayoutMode("split");
+        if (!_isInitializing)
+            _db.SetSetting("dual_pane", enabled ? "true" : "false");
+    }
+
+    public void OpenDirectoryInExplorer(string path)
+    {
+        ShowAndFocus();
+        if (_layoutMode == "terminal")
+            ApplyLayoutMode("split");
+        DeckExplorer.NavigateTo(path);
+    }
+
     private void BtnModeSplit_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("split");
     private void BtnModeExplorer_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("explorer");
     private void BtnModeTerminal_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("terminal");
+    private void BtnToggleDual_Click(object sender, RoutedEventArgs e) => ApplyDualPane(!DeckExplorer.IsDualPane);
 
     private void BtnLauncher_Click(object sender, RoutedEventArgs e) => _summonLauncher();
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => Hide();
