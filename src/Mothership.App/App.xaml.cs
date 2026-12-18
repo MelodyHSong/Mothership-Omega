@@ -217,6 +217,19 @@ public partial class App : Application
             var pyRes = await router.RunPythonSidecarAsync(pyDoctor);
             lines.Add($"Python sidecar: ok={pyRes.Success} lines={pyRes.Output.Split('\n').Length}");
 
+            // Native Win32 ConPTY session smoke test (powers CozyGlassTerminalControl)
+            var ptyOut = new System.Text.StringBuilder();
+            var ptyDone = new TaskCompletionSource<int>();
+            using (var pty = new ConPtySession())
+            {
+                pty.OutputReceived += (_, chunk) => { lock (ptyOut) ptyOut.Append(chunk); };
+                pty.Exited += (_, code) => ptyDone.TrySetResult(code);
+                pty.Start("cmd.exe /c echo CONPTY_SMOKE_OK", MothershipPaths.Root, 100, 24);
+                await Task.WhenAny(ptyDone.Task, Task.Delay(3000));
+            }
+            bool ptySaw = ptyOut.ToString().Contains("CONPTY_SMOKE_OK", StringComparison.Ordinal);
+            lines.Add($"ConPTY native host: ok={ptySaw} len={ptyOut.Length}");
+
             var fileSearch = new FileSearchService();
             await fileSearch.WarmupIndexAsync(maxEntries: 4000);
             var fileHits = fileSearch.Search("bioluminescent", limit: 5);

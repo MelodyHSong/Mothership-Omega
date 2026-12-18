@@ -4,6 +4,7 @@ namespace Mothership.Win32;
 
 public enum BackdropKind
 {
+    ClearGlass = 0, // Crisp UNBLURRED per-pixel WPF transparency (matches Windows Terminal useAcrylic:false)
     Solid = 1,
     Mica = 2,
     Acrylic = 3,
@@ -11,59 +12,85 @@ public enum BackdropKind
 }
 
 /// <summary>
-/// Windows 11 DWM translucent frosted glass (Acrylic / Mica / Mica Alt),
-/// immersive dark mode frame, rounded corners, and suppression of the
-/// Windows 11 accent-colored title bar bleed-through (ColorPrevalence).
+/// Windows 11 backdrop controller for transparent WPF windows:
+/// - ClearGlass: disables blur so WPF's per-pixel alpha (85%) shows razor-sharp wallpaper behind every pane
+/// - Acrylic / Mica / MicaAlt: enables DWM frosted blur behind the transparent WPF surface via SetWindowCompositionAttribute
+/// - Solid: disables blur and renders fully opaque theme brushes
 /// </summary>
 public static class DwmBackdropService
 {
-    private const int DwmwaUseImmersiveDarkMode = 20;
-    private const int DwmwaWindowCornerPreference = 33;
-    private const int DwmwaBorderColor = 34;
-    private const int DwmwaCaptionColor = 35;
-    private const int DwmwaSystemBackdropType = 38;
-
-    private const int DwmcpRound = 2;
-    private const int DwmwaColorNone = unchecked((int)0xFFFFFFFE);
+    private const int WcaAccentPolicy = 19;
+    private const int AccentDisabled = 0;
+    private const int AccentEnableBlurBehind = 3;
+    private const int AccentEnableAcrylicBlurBehind = 4;
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Margins
+    private struct AccentPolicy
     {
-        public int Left, Right, Top, Bottom;
+        public int AccentState;
+        public int AccentFlags;
+        public uint GradientColor;
+        public int AnimationId;
     }
 
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int attrValue, int attrSize);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowCompositionAttributeData
+    {
+        public int Attribute;
+        public nint Data;
+        public int SizeOfData;
+    }
 
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmExtendFrameIntoClientArea(nint hwnd, ref Margins margins);
+    [DllImport("user32.dll")]
+    private static extern int SetWindowCompositionAttribute(nint hwnd, ref WindowCompositionAttributeData data);
 
     public static void ApplyBackdrop(nint hwnd, BackdropKind kind, int? borderColorRef = null)
     {
         if (hwnd == 0) return;
         try
         {
-            int dark = 1;
-            DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
+            var policy = kind switch
+            {
+                BackdropKind.Acrylic => new AccentPolicy
+                {
+                    AccentState = AccentEnableAcrylicBlurBehind,
+                    AccentFlags = 2,
+                    // Subtle dark frosted tint (AABBGGRR) beneath WPF's own translucent brushes
+                    GradientColor = 0x18100C18u,
+                },
+                BackdropKind.Mica or BackdropKind.MicaAlt => new AccentPolicy
+                {
+                    AccentState = AccentEnableBlurBehind,
+                    AccentFlags = 2,
+                    GradientColor = 0x00000000u,
+                },
+                _ => new AccentPolicy
+                {
+                    // ClearGlass & Solid: zero blur! ClearGlass relies on WPF AllowsTransparency="True"
+                    // for razor-sharp unblurred 85% transparency (exact Windows Terminal useAcrylic:false look).
+                    AccentState = AccentDisabled,
+                    AccentFlags = 0,
+                    GradientColor = 0,
+                },
+            };
 
-            int round = DwmcpRound;
-            DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref round, sizeof(int));
-
-            // Suppress Windows 11 accent-color titlebar bleed-through when
-            // "Show accent color on title bars and window borders" is enabled.
-            int capNone = DwmwaColorNone;
-            DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref capNone, sizeof(int));
-
-            int bdrColor = borderColorRef ?? DwmwaColorNone;
-            DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref bdrColor, sizeof(int));
-
-            int backdropVal = (int)kind;
-            DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref backdropVal, sizeof(int));
-
-            var margins = kind != BackdropKind.Solid
-                ? new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 }
-                : new Margins { Left = 0, Right = 0, Top = 0, Bottom = 0 };
-            DwmExtendFrameIntoClientArea(hwnd, ref margins);
+            int size = Marshal.SizeOf<AccentPolicy>();
+            nint ptr = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(policy, ptr, false);
+                var data = new WindowCompositionAttributeData
+                {
+                    Attribute = WcaAccentPolicy,
+                    Data = ptr,
+                    SizeOfData = size,
+                };
+                SetWindowCompositionAttribute(hwnd, ref data);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(ptr);
+            }
         }
         catch
         {

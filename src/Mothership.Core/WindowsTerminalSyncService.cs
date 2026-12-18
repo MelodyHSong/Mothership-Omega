@@ -58,8 +58,11 @@ public static class WindowsTerminalSyncService
                 return (false, "Møthership Ω Windows Terminal profile not found (run install.bat first).");
 
             target["experimental.retroTerminalEffect"] = appearance.TerminalRetroCrt;
-            target["useAcrylic"] = !appearance.Backdrop.Equals("Solid", StringComparison.OrdinalIgnoreCase);
-            target["opacity"] = (int)Math.Round(Math.Clamp(appearance.GlassOpacity * 100.0, 50, 100));
+            bool useAcrylic = appearance.Backdrop.Equals("Acrylic", StringComparison.OrdinalIgnoreCase);
+            target["useAcrylic"] = useAcrylic;
+            target["opacity"] = appearance.Backdrop.Equals("Solid", StringComparison.OrdinalIgnoreCase)
+                ? 100
+                : (int)Math.Round(Math.Clamp(appearance.GlassOpacity * 100.0, 50, 100));
 
             if (appearance.WatermarkEnabled)
             {

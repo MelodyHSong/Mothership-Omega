@@ -5,9 +5,10 @@ namespace Mothership.Core;
 
 public sealed class AppearanceSettings
 {
-    [JsonPropertyName("backdrop")] public string Backdrop { get; set; } = "Acrylic";
-    [JsonPropertyName("glassOpacity")] public double GlassOpacity { get; set; } = 0.78;
-    [JsonPropertyName("windowOpacity")] public double WindowOpacity { get; set; } = 0.96;
+    [JsonPropertyName("backdrop")] public string Backdrop { get; set; } = "ClearGlass";
+    [JsonPropertyName("glassOpacity")] public double GlassOpacity { get; set; } = 0.85;
+    [JsonPropertyName("windowOpacity")] public double WindowOpacity { get; set; } = 1.00;
+    [JsonPropertyName("terminalEngine")] public string TerminalEngine { get; set; } = "CozyGlass"; // CozyGlass | NativeConPty
 
     [JsonPropertyName("watermarkEnabled")] public bool WatermarkEnabled { get; set; } = true;
     [JsonPropertyName("watermarkImagePath")] public string WatermarkImagePath { get; set; } = "";
@@ -71,7 +72,19 @@ public static class DeckCustomizationStore
             try
             {
                 var parsed = JsonSerializer.Deserialize<AppearanceSettings>(raw, JsonOpts);
-                if (parsed is not null) return parsed;
+                if (parsed is not null)
+                {
+                    // One-time upgrade from pre-ClearGlass settings to crisp 85% ClearGlass + CozyGlass terminal
+                    if (!raw.Contains("\"terminalEngine\"", StringComparison.OrdinalIgnoreCase))
+                    {
+                        parsed.Backdrop = "ClearGlass";
+                        parsed.GlassOpacity = 0.85;
+                        parsed.WindowOpacity = 1.00;
+                        parsed.TerminalEngine = "CozyGlass";
+                        SaveAppearance(db, parsed);
+                    }
+                    return parsed;
+                }
             }
             catch { }
         }

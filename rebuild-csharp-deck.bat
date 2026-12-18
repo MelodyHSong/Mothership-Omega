@@ -11,4 +11,4 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 1
 )
 echo [+] Relaunching MothershipCommandDeck...
-start "" "src\Mothership.App\bin\Debug\net10.0-windows\MothershipCommandDeck.exe"
+start "" "src\Mothership.App\bin\Debug\net10.0-windows10.0.19041.0\MothershipCommandDeck.exe"

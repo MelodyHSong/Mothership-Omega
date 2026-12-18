@@ -219,9 +219,10 @@ public partial class SettingsView : UserControl
     {
         if (_loading) return;
 
-        _appearance.Backdrop = GetComboText(ComboBackdrop, "Acrylic");
+        _appearance.Backdrop = GetComboText(ComboBackdrop, "ClearGlass");
         _appearance.GlassOpacity = Math.Round(SliderGlassOpacity.Value, 2);
         _appearance.WindowOpacity = Math.Round(SliderWindowOpacity.Value, 2);
+        _appearance.TerminalEngine = "CozyGlass";
 
         _appearance.WatermarkEnabled = ChkWatermark.IsChecked == true;
         _appearance.WatermarkOnExplorer = ChkWmExplorer.IsChecked == true;

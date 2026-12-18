@@ -99,19 +99,18 @@ public partial class TerminalCrtOverlay : Window
 
         try
         {
-            // Leave room at the top for the TabControl tab strip header (~38px) so tabs stay crisp
-            const double topInset = 42;
-            const double sideInset = 10;
-            double h = target.ActualHeight - topInset - sideInset;
-            double w = target.ActualWidth - sideInset * 2;
+            // Keep strictly contained inside the actual target viewport and clear of the right scrollbar (18px)
+            const double rightScrollbarClearance = 18;
+            double w = target.ActualWidth - rightScrollbarClearance;
+            double h = target.ActualHeight;
             if (h < 30 || w < 30)
             {
                 if (IsVisible) Hide();
                 return;
             }
 
-            var topLeftPx = target.PointToScreen(new Point(sideInset, topInset));
-            var botRightPx = target.PointToScreen(new Point(sideInset + w, topInset + h));
+            var topLeftPx = target.PointToScreen(new Point(0, 0));
+            var botRightPx = target.PointToScreen(new Point(w, h));
             int px = (int)Math.Round(topLeftPx.X);
             int py = (int)Math.Round(topLeftPx.Y);
             int pw = Math.Max(10, (int)Math.Round(botRightPx.X - topLeftPx.X));

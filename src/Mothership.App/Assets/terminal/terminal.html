@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="./xterm.css" />
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent !important;
+    user-select: none;
+  }
+
+  #host {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 8px 6px 6px 10px;
+    background: transparent !important;
+    overflow: hidden;
+  }
+
+  #terminal {
+    width: 100%;
+    height: 100%;
+    background: transparent !important;
+  }
+
+  .xterm,
+  .xterm-viewport,
+  .xterm-screen,
+  .xterm-rows {
+    background-color: transparent !important;
+    background: transparent !important;
+  }
+
+  /* True per-character colored CRT phosphor bloom (GPU SVG merge over transparent bg) */
+  body.crt-on .xterm-screen {
+    filter: url(#crt-bloom);
+  }
+
+  /* Strictly contained CRT horizontal scanlines */
+  #scanlines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+    opacity: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.55) 2px,
+      rgba(0, 0, 0, 0.55) 3px
+    );
+  }
+
+  /* Subtle cozy CRT edge vignette (strictly inside viewport) */
+  #vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 19;
+    opacity: 0;
+    background: radial-gradient(
+      ellipse at center,
+      rgba(0, 0, 0, 0) 64%,
+      rgba(0, 0, 0, 0.34) 100%
+    );
+  }
+
+  /* Sleek cosmic scrollbar */
+  .xterm-viewport::-webkit-scrollbar {
+    width: 7px;
+  }
+  .xterm-viewport::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .xterm-viewport::-webkit-scrollbar-thumb {
+    background: rgba(180, 200, 220, 0.22);
+    border-radius: 4px;
+  }
+  .xterm-viewport::-webkit-scrollbar-thumb:hover {
+    background: rgba(180, 200, 220, 0.42);
+  }
+</style>
+</head>
+<body class="crt-on">
+  <!-- GPU Per-Character Colored Phosphor Bloom Filter -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+    <defs>
+      <filter id="crt-bloom" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="1.6" result="b1" />
+        <feGaussianBlur in="SourceGraphic" stdDeviation="4.4" result="b2" />
+        <feComponentTransfer in="b1" result="g1">
+          <feFuncA id="bloomA1" type="linear" slope="0.72" />
+        </feComponentTransfer>
+        <feComponentTransfer in="b2" result="g2">
+          <feFuncA id="bloomA2" type="linear" slope="0.40" />
+        </feComponentTransfer>
+        <feMerge>
+          <feMergeNode in="g2" />
+          <feMergeNode in="g1" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+  </svg>
+
+  <div id="host">
+    <div id="terminal"></div>
+    <div id="vignette"></div>
+    <div id="scanlines"></div>
+  </div>
+
+  <script src="./xterm.js"></script>
+  <script src="./addon-fit.js"></script>
+  <script>
+    (function () {
+      const scanlinesEl = document.getElementById('scanlines');
+      const vignetteEl = document.getElementById('vignette');
+      const bloomA1 = document.getElementById('bloomA1');
+      const bloomA2 = document.getElementById('bloomA2');
+
+      const term = new window.Terminal({
+        allowTransparency: true,
+        allowProposedApi: true,
+        cursorBlink: true,
+        cursorStyle: 'bar',
+        fontFamily: "'Cascadia Code', 'Cascadia Mono', Consolas, monospace",
+        fontSize: 13.5,
+        lineHeight: 1.18,
+        scrollback: 5000,
+        convertEol: false,
+        theme: {
+          background: '#00000000',
+          foreground: '#E8E4F0',
+          cursor: '#5ED6C6',
+          selectionBackground: 'rgba(167, 155, 255, 0.30)'
+        }
+      });
+
+      const fitAddon = new window.FitAddon.FitAddon();
+      term.loadAddon(fitAddon);
+      term.open(document.getElementById('terminal'));
+
+      function post(msg) {
+        try {
+          if (window.chrome && window.chrome.webview) {
+            window.chrome.webview.postMessage(msg);
+          }
+        } catch (e) {}
+      }
+
+      let lastCols = 0, lastRows = 0;
+      let fitTimer = null;
+      function doFit() {
+        try {
+          fitAddon.fit();
+          if (term.cols > 5 && term.rows > 2 && (term.cols !== lastCols || term.rows !== lastRows)) {
+            lastCols = term.cols;
+            lastRows = term.rows;
+            post({ type: 'resize', cols: term.cols, rows: term.rows });
+          }
+        } catch (e) {}
+      }
+
+      function scheduleFit() {
+        clearTimeout(fitTimer);
+        fitTimer = setTimeout(doFit, 24);
+      }
+
+      new ResizeObserver(scheduleFit).observe(document.getElementById('host'));
+      window.addEventListener('resize', scheduleFit);
+
+      term.onData(data => post({ type: 'input', data }));
+
+      // Ergonomic copy/paste
+      term.attachCustomKeyEventHandler(ev => {
+        if (ev.type !== 'keydown') return true;
+        // Ctrl+Shift+C or Ctrl+C with selection -> copy
+        if (ev.ctrlKey && (ev.key === 'C' || (ev.key === 'c' && term.hasSelection()))) {
+          const sel = term.getSelection();
+          if (sel) {
+            navigator.clipboard.writeText(sel).catch(() => {});
+            term.clearSelection();
+            return false;
+          }
+        }
+        // Ctrl+Shift+V or Ctrl+V -> paste
+        if (ev.ctrlKey && (ev.key === 'V' || ev.key === 'v')) {
+          navigator.clipboard.readText().then(txt => {
+            if (txt) post({ type: 'input', data: txt });
+          }).catch(() => {});
+          return false;
+        }
+        return true;
+      });
+
+      // Right-click paste (or copy if text selected)
+      document.getElementById('host').addEventListener('contextmenu', ev => {
+        ev.preventDefault();
+        const sel = term.getSelection();
+        if (sel) {
+          navigator.clipboard.writeText(sel).catch(() => {});
+          term.clearSelection();
+        } else {
+          navigator.clipboard.readText().then(txt => {
+            if (txt) post({ type: 'input', data: txt });
+          }).catch(() => {});
+        }
+      });
+
+      // Receive messages from WPF host
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.addEventListener('message', ev => {
+          const msg = ev.data;
+          if (!msg || !msg.type) return;
+
+          if (msg.type === 'output' && typeof msg.data === 'string') {
+            term.write(msg.data);
+          } else if (msg.type === 'theme') {
+            if (msg.theme) {
+              msg.theme.background = '#00000000';
+              term.options.theme = msg.theme;
+            }
+            if (msg.fontFamily) {
+              term.options.fontFamily = `'${msg.fontFamily}', 'Cascadia Code', Consolas, monospace`;
+            }
+            if (msg.fontSize) {
+              // Convert pt -> CSS px cleanly
+              term.options.fontSize = Math.round(msg.fontSize * 1.25 * 10) / 10;
+            }
+            const crtOn = !!msg.crtEnabled;
+            document.body.classList.toggle('crt-on', crtOn);
+
+            const scan = Math.max(0, Math.min(0.65, Number(msg.scanlines ?? 0.22)));
+            const glow = Math.max(0, Math.min(0.65, Number(msg.glow ?? 0.28)));
+            scanlinesEl.style.opacity = crtOn ? String(scan) : '0';
+            vignetteEl.style.opacity = crtOn ? String(Math.min(0.85, glow * 1.4)) : '0';
+
+            // Scale per-character phosphor bloom intensity dynamically
+            const a1 = crtOn ? (glow * 2.6).toFixed(2) : '0';
+            const a2 = crtOn ? (glow * 1.45).toFixed(2) : '0';
+            bloomA1.setAttribute('slope', a1);
+            bloomA2.setAttribute('slope', a2);
+
+            scheduleFit();
+          } else if (msg.type === 'focus') {
+            term.focus();
+          } else if (msg.type === 'clear') {
+            term.clear();
+          } else if (msg.type === 'fit') {
+            doFit();
+          }
+        });
+      }
+
+      setTimeout(() => {
+        doFit();
+        term.focus();
+        post({ type: 'ready', cols: term.cols || 120, rows: term.rows || 30 });
+      }, 30);
+    })();
+  </script>
+</body>
+</html>

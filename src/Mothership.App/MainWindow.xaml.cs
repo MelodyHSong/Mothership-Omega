@@ -153,6 +153,7 @@ public partial class MainWindow : Window
 
             var kind = _appearance.Backdrop switch
             {
+                "ClearGlass" => BackdropKind.ClearGlass,
                 "Mica" => BackdropKind.Mica,
                 "MicaAlt" => BackdropKind.MicaAlt,
                 "Solid" => BackdropKind.Solid,
@@ -168,8 +169,13 @@ public partial class MainWindow : Window
 
         foreach (var item in TerminalTabs.Items)
         {
-            if (item is TabItem tab && tab.Tag is EasyTerminalControl ctrl)
-                TerminalTabHost.ApplyTheme(ctrl, _themes.ActiveTheme, _appearance);
+            if (item is TabItem tab)
+            {
+                if (tab.Tag is CozyGlassTerminalControl cozy)
+                    cozy.ApplyAppearance(_themes.ActiveTheme, _appearance);
+                else if (tab.Tag is EasyTerminalControl ctrl)
+                    TerminalTabHost.ApplyTheme(ctrl, _themes.ActiveTheme, _appearance);
+            }
         }
 
         _crtOverlay?.ApplySettings(_appearance, _themes.ActiveTheme);
@@ -180,10 +186,18 @@ public partial class MainWindow : Window
     private void SyncCrtOverlay()
     {
         if (_crtOverlay is null) return;
-        bool wantOverlay = (_appearance.TerminalRetroCrt || (_appearance.WatermarkEnabled && _appearance.WatermarkOnTerminal)) &&
-                           TerminalPanel.Visibility == Visibility.Visible &&
-                           TerminalTabs.Items.Count > 0;
-        _crtOverlay.SyncBoundsToElement(TerminalPanel, wantOverlay);
+        // CozyGlassTerminalControl renders its own strictly-contained GPU CRT bloom, scanlines,
+        // and behind-text PNG watermark inside WPF — only show the floating overlay for NativeConPty tabs.
+        if (TerminalPanel.Visibility == Visibility.Visible &&
+            TerminalTabs.SelectedItem is TabItem { Tag: EasyTerminalControl nativeCtrl })
+        {
+            bool wantOverlay = _appearance.TerminalRetroCrt || (_appearance.WatermarkEnabled && _appearance.WatermarkOnTerminal);
+            _crtOverlay.SyncBoundsToElement(nativeCtrl, wantOverlay);
+        }
+        else
+        {
+            _crtOverlay.SyncBoundsToElement(TerminalPanel, shouldShow: false);
+        }
     }
 
     private void ApplySidebarConfig()
@@ -327,6 +341,14 @@ public partial class MainWindow : Window
         if (_layoutMode is "explorer" or "settings")
             ApplyLayoutMode("split");
 
+        if (TerminalTabs.SelectedItem is TabItem { Tag: CozyGlassTerminalControl cozy })
+        {
+            var escaped = dir.Replace("'", "''");
+            cozy.SendInput($"Set-Location -LiteralPath '{escaped}'\r");
+            UpdateStatusBar($"Synced active terminal -> {dir}");
+            return;
+        }
+
         if (TerminalTabs.SelectedItem is TabItem { Tag: EasyTerminalControl ctrl } && ctrl.ConPTYTerm is not null)
         {
             try
@@ -405,7 +427,9 @@ public partial class MainWindow : Window
             _ => "CMD",
         };
 
-        var termControl = TerminalTabHost.CreateTerminalControl(kind, workingDirectory, _themes.ActiveTheme, initialCommand, _appearance);
+        // Always use CozyGlassTerminalControl (DirectComposition WebView2 + native ConPTY)
+        // which renders with true per-pixel transparency inside AllowsTransparency="True" windows.
+        object termControl = new CozyGlassTerminalControl(kind, workingDirectory, _themes.ActiveTheme, _appearance, initialCommand);
 
         var headerPanel = new StackPanel { Orientation = Orientation.Horizontal };
         headerPanel.Children.Add(new TextBlock
@@ -445,13 +469,24 @@ public partial class MainWindow : Window
 
     private void CloseTerminalTab(TabItem tab)
     {
-        if (tab.Tag is EasyTerminalControl ctrl)
+        if (tab.Tag is CozyGlassTerminalControl cozy)
+        {
+            try { cozy.Dispose(); } catch { }
+        }
+        else if (tab.Tag is EasyTerminalControl ctrl)
         {
             try { ctrl.ConPTYTerm?.StopExternalTermOnly(); } catch { }
             try { ctrl.DisconnectConPTYTerm(); } catch { }
         }
         TerminalTabs.Items.Remove(tab);
         UpdateStatusBar();
+        Dispatcher.BeginInvoke(SyncCrtOverlay);
+    }
+
+    private void TerminalTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (TerminalTabs.SelectedItem is TabItem { Tag: CozyGlassTerminalControl cozy })
+            Dispatcher.BeginInvoke(cozy.FocusTerminal);
         Dispatcher.BeginInvoke(SyncCrtOverlay);
     }
 
