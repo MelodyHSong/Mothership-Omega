@@ -116,7 +116,6 @@ public partial class MainWindow : Window
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         LoadMonitorsAndDock();
-        LoadThemeSelector();
         LoadDockedProjects();
         ApplySidebarConfig();
         RegisterGlobalHotkey();
@@ -187,7 +186,6 @@ public partial class MainWindow : Window
         SecDockedWorkspaces.Visibility = _sidebar.ShowDockedWorkspaces ? Visibility.Visible : Visibility.Collapsed;
         SecCustomShortcuts.Visibility = _sidebar.ShowCustomShortcuts ? Visibility.Visible : Visibility.Collapsed;
         SecWidgetControls.Visibility = _sidebar.ShowWidgetControls ? Visibility.Visible : Visibility.Collapsed;
-        SecPsRouter.Visibility = _sidebar.ShowPsRouter ? Visibility.Visible : Visibility.Collapsed;
 
         CustomShortcutsList.ItemsSource = null;
         CustomShortcutsList.ItemsSource = _sidebar.CustomShortcuts;
@@ -210,7 +208,7 @@ public partial class MainWindow : Window
     {
         if (_settingsView is null)
         {
-            _settingsView = new SettingsView(_themes, _db, _widgets, _appearance, _sidebar);
+            _settingsView = new SettingsView(_themes, _db, _psRouter, _widgets, _appearance, _sidebar);
             _settingsView.AppearanceChanged += (_, app) => ApplyAppearanceLive(app);
             _settingsView.SidebarChanged += (_, sb) =>
             {
@@ -379,14 +377,6 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(SyncCrtOverlay);
     }
 
-    private void LoadThemeSelector()
-    {
-        var themes = _themes.AvailableThemes;
-        ComboTheme.ItemsSource = themes.Select(t => t.Name).ToList();
-        var activeIdx = themes.ToList().FindIndex(t => t.Id.Equals(_themes.ActiveTheme.Id, StringComparison.OrdinalIgnoreCase));
-        ComboTheme.SelectedIndex = activeIdx >= 0 ? activeIdx : 0;
-    }
-
     private void LoadDockedProjects()
     {
         DockItemsList.ItemsSource = null;
@@ -459,9 +449,6 @@ public partial class MainWindow : Window
         Dispatcher.Invoke(() =>
         {
             ApplyAppearanceLive(_appearance);
-            _isInitializing = true;
-            LoadThemeSelector();
-            _isInitializing = false;
             UpdateStatusBar();
         });
     }
@@ -490,18 +477,6 @@ public partial class MainWindow : Window
     {
         if (_isInitializing || ComboMonitor.SelectedIndex < 0) return;
         SnapToMonitor(ComboMonitor.SelectedIndex);
-    }
-
-    private void ComboTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_isInitializing || ComboTheme.SelectedIndex < 0) return;
-        var themes = _themes.AvailableThemes;
-        if (ComboTheme.SelectedIndex < themes.Count)
-        {
-            var chosen = themes[ComboTheme.SelectedIndex];
-            _themes.SelectTheme(chosen.Id);
-            _db.SetSetting("theme", chosen.Id);
-        }
     }
 
     private void BtnModeSplit_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("split");
@@ -578,17 +553,6 @@ public partial class MainWindow : Window
             OpenDirectoryInExplorer(proj.Path);
             SyncActiveTerminalToDirectory(proj.Path);
         }
-    }
-
-    private async void BtnProbePs_Click(object sender, RoutedEventArgs e)
-    {
-        TxtProbeOutput.Text = "Probing PS 7.6 (in-proc) + PS 5.1 (worker)...";
-        var r7 = await _psRouter.ExecuteAsync("$PSVersionTable.PSVersion.ToString()", PowerShellRuntime.PowerShell7);
-        var r5 = await _psRouter.ExecuteAsync("$PSVersionTable.PSVersion.ToString()", PowerShellRuntime.WindowsPowerShell51);
-
-        var s7 = r7.Success ? $"PS7: {r7.Output} ({r7.Duration.TotalMilliseconds:0}ms)" : $"PS7 err: {r7.Errors}";
-        var s5 = r5.Success ? $"PS5.1: {r5.Output} ({r5.Duration.TotalMilliseconds:0}ms)" : $"PS5.1 err: {r5.Errors}";
-        TxtProbeOutput.Text = $"{s7}\n{s5}";
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)

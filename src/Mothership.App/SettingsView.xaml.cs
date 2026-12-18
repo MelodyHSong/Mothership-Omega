@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using Mothership.Core;
+using Mothership.PowerShell;
 using Mothership.Widgets;
 using Mothership.Win32;
 
@@ -14,6 +15,7 @@ public partial class SettingsView : UserControl
 {
     private readonly ThemeService _themes;
     private readonly MothershipDatabase _db;
+    private readonly PowerShellRouter _psRouter;
     private readonly WidgetHostService _widgets;
     private readonly AppearanceSettings _appearance;
     private readonly SidebarConfig _sidebar;
@@ -28,6 +30,7 @@ public partial class SettingsView : UserControl
     public SettingsView(
         ThemeService themes,
         MothershipDatabase db,
+        PowerShellRouter psRouter,
         WidgetHostService widgets,
         AppearanceSettings appearance,
         SidebarConfig sidebar)
@@ -35,6 +38,7 @@ public partial class SettingsView : UserControl
         InitializeComponent();
         _themes = themes;
         _db = db;
+        _psRouter = psRouter;
         _widgets = widgets;
         _appearance = appearance;
         _sidebar = sidebar;
@@ -79,7 +83,6 @@ public partial class SettingsView : UserControl
         ChkSbDock.IsChecked = _sidebar.ShowDockedWorkspaces;
         ChkSbShortcuts.IsChecked = _sidebar.ShowCustomShortcuts;
         ChkSbWidget.IsChecked = _sidebar.ShowWidgetControls;
-        ChkSbPsRouter.IsChecked = _sidebar.ShowPsRouter;
         RenderDockEditor();
         RenderShortcutEditor();
 
@@ -289,7 +292,6 @@ public partial class SettingsView : UserControl
         _sidebar.ShowDockedWorkspaces = ChkSbDock.IsChecked == true;
         _sidebar.ShowCustomShortcuts = ChkSbShortcuts.IsChecked == true;
         _sidebar.ShowWidgetControls = ChkSbWidget.IsChecked == true;
-        _sidebar.ShowPsRouter = ChkSbPsRouter.IsChecked == true;
         DeckCustomizationStore.SaveSidebar(_db, _sidebar);
         SidebarChanged?.Invoke(this, _sidebar);
         FlashStatus("☆ Sidebar sections updated");
@@ -520,6 +522,26 @@ public partial class SettingsView : UserControl
         bool enable = ChkDeckStartup.IsChecked == true;
         bool ok = StartupRegistryService.SetDeckStartup(enable, exe);
         FlashStatus(ok ? (enable ? "✓ Command Deck added to Windows Startup" : "✓ Removed from Windows Startup") : "! Startup update failed");
+    }
+
+    private async void BtnSettingsProbePs_Click(object sender, RoutedEventArgs e)
+    {
+        BtnSettingsProbePs.IsEnabled = false;
+        TxtSettingsProbeOutput.Text = "Probing PowerShell 7.6 (in-proc) + Windows PowerShell 5.1 (out-of-proc worker)...";
+        try
+        {
+            var r7 = await _psRouter.ExecuteAsync("$PSVersionTable.PSVersion.ToString()", PowerShellRuntime.PowerShell7);
+            var r5 = await _psRouter.ExecuteAsync("$PSVersionTable.PSVersion.ToString()", PowerShellRuntime.WindowsPowerShell51);
+
+            var s7 = r7.Success ? $"✓ PS 7 (in-proc):   {r7.Output}  ({r7.Duration.TotalMilliseconds:0}ms)" : $"✕ PS 7 err: {r7.Errors}";
+            var s5 = r5.Success ? $"✓ PS 5.1 (worker):  {r5.Output}  ({r5.Duration.TotalMilliseconds:0}ms)" : $"✕ PS 5.1 err: {r5.Errors}";
+            TxtSettingsProbeOutput.Text = $"{s7}\n{s5}";
+            FlashStatus(r7.Success && r5.Success ? "✓ Dual PowerShell Router healthy" : "! Dual PS probe reported an error");
+        }
+        finally
+        {
+            BtnSettingsProbePs.IsEnabled = true;
+        }
     }
 
     private void FlashStatus(string msg) => TxtSaveFeedback.Text = msg;

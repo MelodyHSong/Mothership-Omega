@@ -167,13 +167,14 @@ public partial class ExplorerView : UserControl
             foreach (var fav in group)
             {
                 var f = fav;
-                var sp = new StackPanel();
+                var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left };
                 sp.Children.Add(new TextBlock
                 {
                     Text = f.Label,
                     FontSize = 11.5,
                     Foreground = (Brush)Application.Current.Resources["BrushTextPrimary"],
                     TextTrimming = TextTrimming.CharacterEllipsis,
+                    HorizontalAlignment = HorizontalAlignment.Left,
                 });
                 if (!string.IsNullOrEmpty(f.SubLabel))
                 {
@@ -183,6 +184,7 @@ public partial class ExplorerView : UserControl
                         FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
                         FontSize = 9.5,
                         Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                        HorizontalAlignment = HorizontalAlignment.Left,
                     });
                 }
 
@@ -192,6 +194,7 @@ public partial class ExplorerView : UserControl
                     Style = (Style)Resources["ExBtn"],
                     Background = Brushes.Transparent,
                     BorderThickness = new Thickness(0),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Left,
                     Padding = new Thickness(6, 4, 6, 4),
                     Margin = new Thickness(0, 1, 0, 1),

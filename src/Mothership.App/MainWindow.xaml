@@ -32,6 +32,8 @@
             <Setter Property="Padding" Value="9,5" />
             <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
             <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -42,7 +44,8 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{DynamicResource RadiusControl}"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -68,7 +71,8 @@
                                 BorderThickness="1"
                                 CornerRadius="{DynamicResource RadiusControl}"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -147,20 +151,14 @@
                         </StackPanel>
                     </Button>
 
-                    <!-- Right Controls: Dock Monitor, Theme, Window Actions -->
+                    <!-- Right Controls: Dock Monitor & Window Actions -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <ComboBox x:Name="ComboMonitor"
-                                  Width="172"
-                                  Height="28"
-                                  Margin="0,0,6,0"
-                                  VerticalContentAlignment="Center"
-                                  SelectionChanged="ComboMonitor_SelectionChanged" />
-                        <ComboBox x:Name="ComboTheme"
-                                  Width="140"
+                                  Width="195"
                                   Height="28"
                                   Margin="0,0,8,0"
                                   VerticalContentAlignment="Center"
-                                  SelectionChanged="ComboTheme_SelectionChanged" />
+                                  SelectionChanged="ComboMonitor_SelectionChanged" />
 
                         <Button Content="—" Width="28" Height="28" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Padding="0" Click="BtnMinimize_Click" ToolTip="Hide to Tray" />
                         <Button Content="□" Width="28" Height="28" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Padding="0" Click="BtnDock_Click" ToolTip="Snap to Selected Monitor" />
@@ -335,35 +333,6 @@
                                                 Click="BtnEditWidgetJson_Click" />
                                     </StackPanel>
                                 </Border>
-
-                                <!-- Section 5: Dual PS Router Probe -->
-                                <Border x:Name="SecPsRouter"
-                                        Background="{DynamicResource BrushPanelElevated}"
-                                        BorderBrush="{DynamicResource BrushBorderSubtle}"
-                                        BorderThickness="1"
-                                        CornerRadius="{DynamicResource RadiusControl}"
-                                        Padding="9">
-                                    <StackPanel>
-                                        <TextBlock Text="DUAL PS ROUTER"
-                                                   FontFamily="{DynamicResource FontMono}"
-                                                   FontSize="9.5"
-                                                   FontWeight="Bold"
-                                                   Foreground="{DynamicResource BrushAccentSecondary}"
-                                                   Margin="0,0,0,5" />
-                                        <Button Content="⚡ Verify PS 7.6 + PS 5.1"
-                                                Padding="6,3"
-                                                FontSize="10.5"
-                                                Style="{StaticResource CozyButton}"
-                                                Click="BtnProbePs_Click" />
-                                        <TextBlock x:Name="TxtProbeOutput"
-                                                   Text="PS 7.6 in-proc + PS 5.1 worker ready."
-                                                   FontFamily="{DynamicResource FontMono}"
-                                                   FontSize="9"
-                                                   Foreground="{DynamicResource BrushTextSecondary}"
-                                                   TextWrapping="Wrap"
-                                                   Margin="0,5,0,0" />
-                                    </StackPanel>
-                                </Border>
                             </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
@@ -404,21 +373,39 @@
                         <TabControl x:Name="TerminalTabs"
                                     Background="Transparent"
                                     BorderThickness="0">
+                            <TabControl.Template>
+                                <ControlTemplate TargetType="TabControl">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+                                        <WrapPanel Grid.Row="0"
+                                                   IsItemsHost="True"
+                                                   Margin="0,0,0,6" />
+                                        <ContentPresenter x:Name="PART_SelectedContentHost"
+                                                          Grid.Row="1"
+                                                          ContentSource="SelectedContent" />
+                                    </Grid>
+                                </ControlTemplate>
+                            </TabControl.Template>
                             <TabControl.Resources>
                                 <Style TargetType="TabItem">
                                     <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
                                     <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
-                                    <Setter Property="Margin" Value="0,0,4,6" />
+                                    <Setter Property="Margin" Value="0" />
                                     <Setter Property="Padding" Value="10,5" />
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="TabItem">
                                                 <Border x:Name="Bd"
+                                                        Margin="0,0,6,2"
                                                         Background="{TemplateBinding Background}"
                                                         BorderBrush="{DynamicResource BrushBorderSubtle}"
                                                         BorderThickness="1"
                                                         CornerRadius="{DynamicResource RadiusControl}"
-                                                        Padding="{TemplateBinding Padding}">
+                                                        Padding="{TemplateBinding Padding}"
+                                                        SnapsToDevicePixels="True">
                                                     <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
                                                 </Border>
                                                 <ControlTemplate.Triggers>
@@ -426,6 +413,9 @@
                                                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
                                                         <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
                                                         <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>

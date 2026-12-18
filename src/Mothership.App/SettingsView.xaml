@@ -242,7 +242,6 @@
                         <CheckBox x:Name="ChkSbDock" Content="Docked Workspaces" Click="SidebarSection_Changed" />
                         <CheckBox x:Name="ChkSbShortcuts" Content="Custom Shortcuts" Click="SidebarSection_Changed" />
                         <CheckBox x:Name="ChkSbWidget" Content="Desktop Widget HUD" Click="SidebarSection_Changed" />
-                        <CheckBox x:Name="ChkSbPsRouter" Content="Dual PS Router" Click="SidebarSection_Changed" />
                     </WrapPanel>
 
                     <Grid>
@@ -352,6 +351,35 @@
                               Content="⚡ Run Møthership Ω Command Deck automatically at Windows Login (HKCU Run)"
                               FontWeight="SemiBold"
                               Click="ChkDeckStartup_Click" />
+                </StackPanel>
+            </Border>
+
+            <!-- 6. DUAL POWERSHELL ROUTER DIAGNOSTICS -->
+            <Border Style="{StaticResource SetCard}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="⚡ Dual PowerShell Router Diagnostics"
+                                   FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource BrushAccentSecondary}"
+                                   VerticalAlignment="Center" />
+                        <Button x:Name="BtnSettingsProbePs"
+                                Content="⚡ Verify PS 7.6 + PS 5.1"
+                                Style="{StaticResource SetAccentBtn}"
+                                HorizontalAlignment="Right"
+                                Click="BtnSettingsProbePs_Click" />
+                    </DockPanel>
+                    <Border Background="{DynamicResource BrushCanvas}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10,8">
+                        <TextBlock x:Name="TxtSettingsProbeOutput"
+                                   Text="In-process PowerShell 7.6 SDK + out-of-process Windows PowerShell 5.1 worker ready. Click Verify to run a live latency &amp; version probe."
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource BrushTextSecondary}"
+                                   TextWrapping="Wrap" />
+                    </Border>
                 </StackPanel>
             </Border>
         </StackPanel>
