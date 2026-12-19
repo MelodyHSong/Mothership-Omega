@@ -10,5 +10,6 @@
     <ProjectReference Include="..\Mothership.Core\Mothership.Core.csproj" />
     <ProjectReference Include="..\Mothership.Win32\Mothership.Win32.csproj" />
     <ProjectReference Include="..\Mothership.Telemetry\Mothership.Telemetry.csproj" />
+    <ProjectReference Include="..\Mothership.Visor\Mothership.Visor.csproj" />
   </ItemGroup>
 </Project>

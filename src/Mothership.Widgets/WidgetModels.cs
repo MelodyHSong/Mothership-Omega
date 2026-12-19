@@ -22,6 +22,7 @@ public sealed class WidgetConfig
     [JsonPropertyName("showCpu")] public bool ShowCpu { get; set; } = true;
     [JsonPropertyName("showRam")] public bool ShowRam { get; set; } = true;
     [JsonPropertyName("showDisk")] public bool ShowDisk { get; set; } = true;
+    [JsonPropertyName("showNetwork")] public bool ShowNetwork { get; set; } = true;
     [JsonPropertyName("showUptime")] public bool ShowUptime { get; set; } = true;
     [JsonPropertyName("diskDrive")] public string DiskDrive { get; set; } = "C:\\";
 }

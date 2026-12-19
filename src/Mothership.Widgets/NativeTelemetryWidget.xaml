@@ -110,6 +110,19 @@
                              BorderThickness="0" />
             </StackPanel>
 
+            <!-- Stellar Visor Live Network & Alien Mood Row -->
+            <StackPanel x:Name="RowNetwork" Margin="0,2,0,7">
+                <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,0,0,7" Opacity="0.65" />
+                <DockPanel Margin="0,0,0,2">
+                    <TextBlock Text="NET" FontFamily="{DynamicResource FontMono}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource BrushTextMuted}" />
+                    <TextBlock x:Name="TxtNetVal" Text="↓ 0 B/s  ↑ 0 B/s" FontFamily="{DynamicResource FontMono}" FontSize="10" Foreground="{DynamicResource BrushAccentPrimary}" HorizontalAlignment="Right" />
+                </DockPanel>
+                <DockPanel>
+                    <TextBlock x:Name="TxtNetAlien" Text="(👽 Sub-Space Linked)" FontFamily="{DynamicResource FontMono}" FontSize="9.5" Foreground="{DynamicResource BrushWarmAlert}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="TxtNetPing" DockPanel.Dock="Right" Text="-- ms" FontFamily="{DynamicResource FontMono}" FontSize="9.5" Foreground="{DynamicResource BrushSuccess}" Margin="8,0,0,0" HorizontalAlignment="Right" />
+                </DockPanel>
+            </StackPanel>
+
             <!-- Uptime Footer -->
             <TextBlock x:Name="TxtUptime"
                        Text="UP --"

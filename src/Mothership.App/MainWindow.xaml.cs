@@ -213,6 +213,7 @@ public partial class MainWindow : Window
         }
 
         Opacity = Math.Clamp(_appearance.WindowOpacity, 0.70, 1.0);
+        StarfieldLayer.Configure(_appearance.AmbientStarfield, _themes.ActiveTheme);
         DeckExplorer.ApplyWatermark(_appearance);
 
         foreach (var item in TerminalTabs.Items)

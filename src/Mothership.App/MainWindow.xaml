@@ -1,6 +1,7 @@
 <Window x:Class="Mothership.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Mothership.App"
         xmlns:explorer="clr-namespace:Mothership.Explorer;assembly=Mothership.Explorer"
         xmlns:editor="clr-namespace:Mothership.Editor;assembly=Mothership.Editor"
         Title="Ω >_ Møthership Ω — Command Deck"
@@ -98,6 +99,9 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="28" />
             </Grid.RowDefinitions>
+
+            <!-- Ambient Bioluminescent Starfield Drift (behind ClearGlass panels, auto-pauses during gaming) -->
+            <local:AmbientStarfieldCanvas x:Name="StarfieldLayer" Grid.RowSpan="3" Panel.ZIndex="0" />
 
             <!-- Top Command Bar -->
             <Border Grid.Row="0"

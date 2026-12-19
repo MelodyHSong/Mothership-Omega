@@ -57,6 +57,7 @@ public partial class SettingsView : UserControl
         SliderWindowOpacity.Value = _appearance.WindowOpacity;
         TxtGlassPct.Text = $"{_appearance.GlassOpacity * 100:0}%";
         TxtWinPct.Text = $"{_appearance.WindowOpacity * 100:0}%";
+        ChkAmbientStarfield.IsChecked = _appearance.AmbientStarfield;
         RenderThemeCards();
 
         // 2. Watermark
@@ -109,6 +110,7 @@ public partial class SettingsView : UserControl
         ChkWCpu.IsChecked = w.ShowCpu;
         ChkWRam.IsChecked = w.ShowRam;
         ChkWDisk.IsChecked = w.ShowDisk;
+        ChkWNet.IsChecked = w.ShowNetwork;
         ChkWUp.IsChecked = w.ShowUptime;
 
         ChkDeckStartup.IsChecked = StartupRegistryService.IsDeckStartupEnabled();
@@ -222,6 +224,7 @@ public partial class SettingsView : UserControl
         _appearance.Backdrop = GetComboText(ComboBackdrop, "ClearGlass");
         _appearance.GlassOpacity = Math.Round(SliderGlassOpacity.Value, 2);
         _appearance.WindowOpacity = Math.Round(SliderWindowOpacity.Value, 2);
+        _appearance.AmbientStarfield = ChkAmbientStarfield.IsChecked == true;
         _appearance.TerminalEngine = "CozyGlass";
 
         _appearance.WatermarkEnabled = ChkWatermark.IsChecked == true;
@@ -509,6 +512,7 @@ public partial class SettingsView : UserControl
         w.ShowCpu = ChkWCpu.IsChecked == true;
         w.ShowRam = ChkWRam.IsChecked == true;
         w.ShowDisk = ChkWDisk.IsChecked == true;
+        w.ShowNetwork = ChkWNet.IsChecked == true;
         w.ShowUptime = ChkWUp.IsChecked == true;
         _widgets.SaveHudConfig(w, applyLive: true);
         FlashStatus("☆ Widget updated live");

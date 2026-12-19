@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Mothership.Telemetry;
+using Mothership.Visor;
 using Mothership.Win32;
 
 namespace Mothership.Widgets;
@@ -12,10 +13,13 @@ namespace Mothership.Widgets;
 public partial class NativeTelemetryWidget : Window
 {
     private readonly SystemTelemetryService _telemetry;
+    private readonly VisorTelemetryService _visor = new();
     private readonly Action<WidgetConfig> _onConfigUpdatedByDrag;
     private readonly DispatcherTimer _timer;
 
     private WidgetConfig _config;
+    private int _netTick;
+    private bool _pingBusy;
     private bool _isDragging;
     private int _dragOffsetX;
     private int _dragOffsetY;
@@ -43,6 +47,7 @@ public partial class NativeTelemetryWidget : Window
         RowCpu.Visibility = config.ShowCpu ? Visibility.Visible : Visibility.Collapsed;
         RowRam.Visibility = config.ShowRam ? Visibility.Visible : Visibility.Collapsed;
         RowDisk.Visibility = config.ShowDisk ? Visibility.Visible : Visibility.Collapsed;
+        RowNetwork.Visibility = config.ShowNetwork ? Visibility.Visible : Visibility.Collapsed;
         TxtUptime.Visibility = config.ShowUptime ? Visibility.Visible : Visibility.Collapsed;
         TxtDiskLbl.Text = $"DSK {config.DiskDrive.TrimEnd('\\')}";
 
@@ -157,6 +162,33 @@ public partial class NativeTelemetryWidget : Window
         TxtDiskVal.Text = $"{snap.DiskFreeGb:0} GB free ({snap.DiskPercent:0}%)";
 
         TxtUptime.Text = $"UP {snap.UptimeDisplay}";
+
+        if (_config.ShowNetwork)
+        {
+            var netSample = _visor.SampleBandwidthAndRecord();
+            TxtNetVal.Text = $"↓ {VisorTelemetryService.FormatSpeed(netSample.DownloadBytesPerSec)}  ↑ {VisorTelemetryService.FormatSpeed(netSample.UploadBytesPerSec)}";
+            TxtNetAlien.Text = _visor.PickKaomoji(_visor.CurrentHealth, _netTick / 6);
+            TxtNetPing.Text = _visor.CurrentLatencyMs >= 0 ? $"{_visor.CurrentLatencyMs:0}ms" : "OFFLINE";
+            var pingBrushKey = _visor.CurrentHealth switch
+            {
+                LinkHealth.Dropped => "BrushDestructive",
+                LinkHealth.Marginal => "BrushWarmAlert",
+                _ => "BrushSuccess",
+            };
+            if (Application.Current?.Resources[pingBrushKey] is Brush pb)
+                TxtNetPing.Foreground = pb;
+
+            _netTick++;
+            if (_netTick % 4 == 1 && !_pingBusy)
+            {
+                _pingBusy = true;
+                _ = Task.Run(async () =>
+                {
+                    try { await _visor.ProbeLatencyAsync(); }
+                    finally { _pingBusy = false; }
+                });
+            }
+        }
     }
 
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
