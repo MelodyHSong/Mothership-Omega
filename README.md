@@ -1,10 +1,10 @@
-# `Ω >_` Møthership Ω — v1.0 ☆
+# `Ω >_` Møthership Ω — v1.1 ☆
 
-> A native `.NET 10 LTS` **ClearGlass** cozy-alien Command Deck, multi-pane file explorer, GPU CRT-bloom ConPTY terminal, runnable Forge IDE, Stellar Suite bays, desktop widgets, and PowerShell 7 / 5.1 development workbench.
+> A native `.NET 10 LTS` **ClearGlass** cozy-alien Command Deck, multi-pane file explorer, GPU CRT-bloom ConPTY terminal, runnable Forge IDE, Stellar Suite bays, native Audio Deck, Cosmic Start Pill, desktop widgets, and Windows Setup Installer.
 
 ---
 
-## ☆ Highlights (v1.0)
+## ☆ Highlights (v1.1)
 
 ### ✦ ClearGlass Cozy Alien Aesthetic
 - **85% Unblurred ClearGlass** (`AllowsTransparency="True"`) with optional Acrylic / Mica / Solid backdrops, customizable behind-text PNG watermark, and **5 live hot-reloading cosmic themes** (`bioluminescent-dusk`, `warm-cosmic`, `nebula-peach`, `starlight-mint`, `midnight-lavender`).
@@ -24,7 +24,12 @@
 - **☆ Stellar Notes:** Shares `..\StellarNotes\notes` & `.stellar_metadata.json`, with pinned notes, live search, and native Talking Notes audio (`System.Speech`).
 - **🔍 Stellar Snooper:** Fast storage analyzer, relevance file searcher, and visual ASCII directory tree mapper (`├──`, `└──`).
 - **📡 Stellar Visor:** Live network bandwidth & latency hologram charts + alien co-pilot lore (`..\StellarVisor\data.json`).
+- **♫ Audio Deck:** Native Windows Core Audio (WASAPI) controller — master & mic volume, 1-click output/input device switching, per-app volume mixer (Spotify, Steam, Chrome, Discord, games), Cozy Audio Profiles, global **`Ctrl+Shift+M`** mic mute, and a compact bottom-bar `🔊` Audio Pill (scroll-wheel volume + Quick-Mixer flyout).
 - **📊 Impact Map:** Live CPU & RAM process-tree treemap.
+
+### ❖ Cosmic Start Pill ("Start Menu" Program Launcher)
+- Dedicated **`❖ Apps`** pill in the Command Deck top bar **and** an optional draggable **Floating Desktop Launch Pill** (`❖ Apps • 🔊 53%`) so you can launch programs and adjust volume even while the Deck is minimized.
+- ClearGlass Start Menu flyout with **☆ Pinned Programs** tile grid (real native Windows icons via `IShellItemImageFactory`), **🕒 Recently Launched** apps, instant search over all installed Win32 & Store apps, and Quick System Footer (`Settings`, `Home`, `Clipboard`, `Audio`, `Lock PC`).
 
 ### ⚡ Everyday Productivity & Widgets
 - **`Alt+Space` Global Fuzzy Launcher:** Searches installed Windows apps, docked workspaces, tools, themes, Stellar Notes, pinned clipboard snippets, and local files.
@@ -37,14 +42,17 @@
 
 ## Quick Start
 
-### Build & Run
+### Build, Run & Package
 ```bat
-build.bat          :: Builds optimized Release v1.0 binary (.NET 10 LTS)
+build.bat          :: Builds optimized Release binary (.NET 10 LTS)
 run.bat            :: Launches MothershipCommandDeck.exe (auto-builds if missing)
+package.bat        :: Builds self-contained Setup Wizard (dist\MothershipOmega-Setup-v1.1.0.exe) + Portable ZIP
 ```
 
 ### CLI Flags (Single-Instance Aware)
 ```bat
+run.bat --start        :: Open Cosmic Start Menu (All Programs & Pinned Apps)
+run.bat --audio        :: Jump directly to Audio Deck Bay
 run.bat --notes        :: Jump directly to Stellar Notes Bay
 run.bat --snooper      :: Jump directly to Stellar Snooper Bay
 run.bat --visor        :: Jump directly to Stellar Visor Bay
@@ -74,6 +82,7 @@ MØTHERSHIP Ω/
 │   ├── Mothership.Notes        # Stellar Notes Bay + Talking Notes TTS
 │   ├── Mothership.Snooper      # Stellar Snooper Bay (Storage, Search, ASCII Tree)
 │   ├── Mothership.Visor        # Stellar Visor Bay (Network Hologram & Alien Co-Pilot)
+│   ├── Mothership.Audio        # Native WASAPI Audio Deck (Master, Mic, Switcher, Per-App Mixer)
 │   ├── Mothership.Telemetry    # CPU/RAM/Disk & Process Impact Map
 │   ├── Mothership.Widgets      # Orbital Telemetry HUD & Focus Terrarium Desktop Widgets
 │   ├── Mothership.PowerShell   # Dual PS 7 in-proc + PS 5.1 worker & ConPTY session
@@ -84,8 +93,10 @@ MØTHERSHIP Ω/
 ├── widgets/                    # Desktop widget JSON configs
 ├── assets/                     # Ω >_ icons & artwork
 ├── bootstrap.ps1               # PowerShell profile entry point
-├── build.bat / run.bat         # Release v1.0 build & launch scripts
-├── install.bat / uninstall.bat # Windows integration installer/uninstaller
+├── build.bat / run.bat         # Release build & launch scripts
+├── package.bat                 # Concrete self-contained Setup Wizard .exe + Portable .zip packager
+├── installer/                  # Inno Setup 6 wizard script & pure-CMD mship CLI shim
+├── install.bat / uninstall.bat # Dev-mode Windows integration installer/uninstaller
 └── setup_integration.py        # Windows Terminal, Explorer menu, shortcuts & PATH shim manager
 ```
 

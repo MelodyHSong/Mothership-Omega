@@ -5,6 +5,7 @@
 # .NET / C# Build & IDE Artifacts
 bin/
 obj/
+dist/
 .vs/
 *.user
 *.suo

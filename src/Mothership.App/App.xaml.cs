@@ -81,8 +81,13 @@ public partial class App : Application
                 cmd = "clipboard";
             else if (e.Args.Any(a => a.Equals("--start", StringComparison.OrdinalIgnoreCase)))
                 cmd = "start";
-            else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } argPath && File.Exists(argPath))
-                cmd = $"open-file:{Path.GetFullPath(argPath)}";
+            else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } argPath)
+            {
+                if (File.Exists(argPath))
+                    cmd = $"open-file:{Path.GetFullPath(argPath)}";
+                else if (Directory.Exists(argPath))
+                    cmd = $"open-dir:{Path.GetFullPath(argPath)}";
+            }
 
             await SingleInstanceService.SendCommandToPrimaryAsync(cmd);
             Shutdown(0);
@@ -200,6 +205,8 @@ public partial class App : Application
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFileInEditor(cmd["open-file:".Length..]);
+                else if (cmd.StartsWith("open-dir:", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenDirectoryInExplorer(cmd["open-dir:".Length..]);
                 else
                     _mainWindow.ShowAndFocus();
             });
@@ -232,8 +239,13 @@ public partial class App : Application
             _clipboardWindow.Summon();
         else if (e.Args.Any(a => a.Equals("--start", StringComparison.OrdinalIgnoreCase)))
             _startMenuWindow.Summon();
-        else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialFile && File.Exists(initialFile))
-            _mainWindow.OpenFileInEditor(Path.GetFullPath(initialFile));
+        else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialPath)
+        {
+            if (File.Exists(initialPath))
+                _mainWindow.OpenFileInEditor(Path.GetFullPath(initialPath));
+            else if (Directory.Exists(initialPath))
+                _mainWindow.OpenDirectoryInExplorer(Path.GetFullPath(initialPath));
+        }
     }
 
     private void SetupTrayIcon()

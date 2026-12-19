@@ -9,6 +9,14 @@
     <ApplicationIcon>..\..\assets\app_icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>MothershipCommandDeck</AssemblyName>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <Product>Møthership Ω</Product>
+    <Company>Cassiopeia Studios</Company>
+    <Authors>Melody H. Song</Authors>
+    <Copyright>Copyright (c) 2026 Melody H. Song / Cassiopeia Studios</Copyright>
+    <Description>Møthership Ω — Cozy Alien ClearGlass Command Deck, Forge IDE, Audio Deck, Cosmic Start Pill &amp; PowerShell Workbench</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Mothership.Core\Mothership.Core.csproj" />

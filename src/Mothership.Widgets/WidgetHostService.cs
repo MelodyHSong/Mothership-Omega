@@ -43,7 +43,7 @@ public sealed class WidgetHostService : IDisposable
     public WidgetHostService(SystemTelemetryService telemetry)
     {
         _telemetry = telemetry;
-        _widgetsDir = Path.Combine(MothershipPaths.Root, "widgets");
+        _widgetsDir = MothershipPaths.WidgetsDir;
         Directory.CreateDirectory(_widgetsDir);
         _hudConfigPath = Path.Combine(_widgetsDir, "telemetry-hud.json");
         _focusConfigPath = Path.Combine(_widgetsDir, "focus-terrarium.json");
