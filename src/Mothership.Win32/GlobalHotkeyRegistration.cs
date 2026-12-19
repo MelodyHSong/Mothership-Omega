@@ -7,10 +7,14 @@ namespace Mothership.Win32;
 public sealed class GlobalHotkeyRegistration : IDisposable
 {
     public const int WmHotKey = 0x0312;
+    public const int LauncherHotkeyId = 0x4D53;
+    public const int ClipboardHotkeyId = 0x4D54;
+
     private readonly HWND _hwnd;
     private readonly int _id;
     private bool _registered;
 
+    public int Id => _id;
     public string DisplayBinding { get; }
     public bool IsRegistered => _registered;
 
@@ -22,7 +26,7 @@ public sealed class GlobalHotkeyRegistration : IDisposable
         _registered = registered;
     }
 
-    public static GlobalHotkeyRegistration RegisterLauncherHotkey(nint hwnd, int id = 0x4D53)
+    public static GlobalHotkeyRegistration RegisterLauncherHotkey(nint hwnd, int id = LauncherHotkeyId)
     {
         var handle = new HWND(hwnd);
         const uint vkSpace = 0x20;
@@ -38,6 +42,22 @@ public sealed class GlobalHotkeyRegistration : IDisposable
         // Fallback 2: Ctrl+Shift+Space
         if (PInvoke.RegisterHotKey(handle, id, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_SHIFT | HOT_KEY_MODIFIERS.MOD_NOREPEAT, vkSpace))
             return new GlobalHotkeyRegistration(handle, id, "Ctrl+Shift+Space", true);
+
+        return new GlobalHotkeyRegistration(handle, id, "Unavailable", false);
+    }
+
+    public static GlobalHotkeyRegistration RegisterClipboardHotkey(nint hwnd, int id = ClipboardHotkeyId)
+    {
+        var handle = new HWND(hwnd);
+        const uint vkV = 0x56;
+
+        // Primary choice: Ctrl+Shift+V (with MOD_NOREPEAT)
+        if (PInvoke.RegisterHotKey(handle, id, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_SHIFT | HOT_KEY_MODIFIERS.MOD_NOREPEAT, vkV))
+            return new GlobalHotkeyRegistration(handle, id, "Ctrl+Shift+V", true);
+
+        // Fallback 1: Ctrl+Alt+V
+        if (PInvoke.RegisterHotKey(handle, id, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_ALT | HOT_KEY_MODIFIERS.MOD_NOREPEAT, vkV))
+            return new GlobalHotkeyRegistration(handle, id, "Ctrl+Alt+V", true);
 
         return new GlobalHotkeyRegistration(handle, id, "Unavailable", false);
     }

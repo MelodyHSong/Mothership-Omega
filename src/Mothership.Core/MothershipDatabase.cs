@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Data.Sqlite;
 
 namespace Mothership.Core;
@@ -5,6 +7,15 @@ namespace Mothership.Core;
 public sealed record LaunchHistoryEntry(string ItemKey, string Category, string Title, int LaunchCount, DateTime LastLaunchedUtc);
 
 public sealed record ItemTagRecord(string Path, string TagName, string TagColor);
+
+public sealed record ClipboardEntry(
+    long Id,
+    string Text,
+    bool IsPinned,
+    string Label,
+    string SourceApp,
+    DateTime CreatedUtc,
+    int UseCount);
 
 public sealed class MothershipDatabase : IDisposable
 {
@@ -59,6 +70,18 @@ public sealed class MothershipDatabase : IDisposable
                     note_text TEXT NOT NULL,
                     updated_utc TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS clipboard_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    content_hash TEXT NOT NULL UNIQUE,
+                    text_content TEXT NOT NULL,
+                    is_pinned INTEGER NOT NULL DEFAULT 0,
+                    label TEXT NOT NULL DEFAULT '',
+                    source_app TEXT NOT NULL DEFAULT '',
+                    use_count INTEGER NOT NULL DEFAULT 0,
+                    created_utc TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_clipboard_pinned_date ON clipboard_history(is_pinned DESC, created_utc DESC);
                 """;
             cmd.ExecuteNonQuery();
         }
@@ -249,6 +272,194 @@ public sealed class MothershipDatabase : IDisposable
             }
             cmd.ExecuteNonQuery();
         }
+    }
+
+    public long UpsertClipboardEntry(
+        string text,
+        string sourceApp = "",
+        bool pin = false,
+        string label = "",
+        int maxUnpinned = 150)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return 0;
+
+        var hash = ComputeSha256Hex(text);
+        var nowIso = DateTime.UtcNow.ToString("O");
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = """
+                    INSERT INTO clipboard_history (content_hash, text_content, is_pinned, label, source_app, use_count, created_utc)
+                    VALUES ($h, $t, $p, $l, $s, 0, $ts)
+                    ON CONFLICT(content_hash) DO UPDATE SET
+                        created_utc = excluded.created_utc,
+                        is_pinned = MAX(is_pinned, excluded.is_pinned),
+                        label = CASE WHEN excluded.label != '' THEN excluded.label ELSE label END,
+                        source_app = CASE WHEN excluded.source_app != '' THEN excluded.source_app ELSE source_app END;
+                    """;
+                cmd.Parameters.AddWithValue("$h", hash);
+                cmd.Parameters.AddWithValue("$t", text);
+                cmd.Parameters.AddWithValue("$p", pin ? 1 : 0);
+                cmd.Parameters.AddWithValue("$l", label.Trim());
+                cmd.Parameters.AddWithValue("$s", sourceApp.Trim());
+                cmd.Parameters.AddWithValue("$ts", nowIso);
+                cmd.ExecuteNonQuery();
+            }
+
+            long id = 0;
+            using (var idCmd = conn.CreateCommand())
+            {
+                idCmd.CommandText = "SELECT id FROM clipboard_history WHERE content_hash = $h;";
+                idCmd.Parameters.AddWithValue("$h", hash);
+                var scalar = idCmd.ExecuteScalar();
+                if (scalar is long l) id = l;
+            }
+
+            // Trim oldest unpinned entries beyond cap while never deleting pinned Cosmic Snippets
+            if (maxUnpinned > 0)
+            {
+                using var trimCmd = conn.CreateCommand();
+                trimCmd.CommandText = """
+                    DELETE FROM clipboard_history
+                    WHERE is_pinned = 0 AND id NOT IN (
+                        SELECT id FROM clipboard_history
+                        WHERE is_pinned = 0
+                        ORDER BY created_utc DESC
+                        LIMIT $cap
+                    );
+                    """;
+                trimCmd.Parameters.AddWithValue("$cap", maxUnpinned);
+                trimCmd.ExecuteNonQuery();
+            }
+
+            return id;
+        }
+    }
+
+    public List<ClipboardEntry> GetClipboardHistory(string? query = null, bool pinnedOnly = false, int limit = 150)
+    {
+        var items = new List<ClipboardEntry>();
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+
+            var conditions = new List<string>();
+            if (pinnedOnly)
+                conditions.Add("is_pinned = 1");
+
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                conditions.Add("(LOWER(text_content) LIKE $q OR LOWER(label) LIKE $q OR LOWER(source_app) LIKE $q)");
+                cmd.Parameters.AddWithValue("$q", $"%{query.Trim().ToLowerInvariant()}%");
+            }
+
+            var where = conditions.Count > 0 ? "WHERE " + string.Join(" AND ", conditions) : "";
+            cmd.CommandText = $"""
+                SELECT id, text_content, is_pinned, label, source_app, created_utc, use_count
+                FROM clipboard_history
+                {where}
+                ORDER BY is_pinned DESC, created_utc DESC
+                LIMIT $lim;
+                """;
+            cmd.Parameters.AddWithValue("$lim", Math.Clamp(limit, 1, 500));
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var dt = DateTime.TryParse(r.GetString(5), out var parsed)
+                    ? parsed.ToUniversalTime()
+                    : DateTime.UtcNow;
+                items.Add(new ClipboardEntry(
+                    r.GetInt64(0),
+                    r.GetString(1),
+                    r.GetInt32(2) != 0,
+                    r.GetString(3),
+                    r.GetString(4),
+                    dt,
+                    r.GetInt32(6)));
+            }
+        }
+        return items;
+    }
+
+    public void SetClipboardPinned(long id, bool pinned)
+    {
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE clipboard_history SET is_pinned = $p WHERE id = $id;";
+            cmd.Parameters.AddWithValue("$p", pinned ? 1 : 0);
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void SetClipboardLabel(long id, string label)
+    {
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE clipboard_history SET label = $l WHERE id = $id;";
+            cmd.Parameters.AddWithValue("$l", label.Trim());
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void RecordClipboardUse(long id)
+    {
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE clipboard_history SET use_count = use_count + 1, created_utc = $ts WHERE id = $id;";
+            cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void DeleteClipboardEntry(long id)
+    {
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM clipboard_history WHERE id = $id;";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public int ClearUnpinnedClipboardHistory()
+    {
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM clipboard_history WHERE is_pinned = 0;";
+            return cmd.ExecuteNonQuery();
+        }
+    }
+
+    private static string ComputeSha256Hex(string input)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
+        return Convert.ToHexString(bytes);
     }
 
     private static string NormalizePath(string path) =>

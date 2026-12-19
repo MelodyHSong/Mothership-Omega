@@ -26,8 +26,10 @@ public partial class MainWindow : Window
     private readonly PowerShellRouter _psRouter;
     private readonly SystemTelemetryService _telemetry;
     private readonly WidgetHostService _widgets;
+    private readonly ClipboardHistoryService _clipboard;
     private readonly MediaNowPlayingService _media = new();
     private readonly Action _summonLauncher;
+    private readonly Action _summonClipboard;
 
     private AppearanceSettings _appearance;
     private SidebarConfig _sidebar;
@@ -43,6 +45,7 @@ public partial class MainWindow : Window
     private List<MonitorDescriptor> _monitors = [];
     private int _selectedMonitorIndex;
     private GlobalHotkeyRegistration? _hotkey;
+    private GlobalHotkeyRegistration? _clipboardHotkey;
     private bool _isInitializing = true;
     private bool _allowClose;
     private string _layoutMode = "split";
@@ -53,8 +56,10 @@ public partial class MainWindow : Window
         PowerShellRouter psRouter,
         SystemTelemetryService telemetry,
         WidgetHostService widgets,
+        ClipboardHistoryService clipboard,
         AppearanceSettings appearance,
-        Action summonLauncher)
+        Action summonLauncher,
+        Action summonClipboard)
     {
         InitializeComponent();
         _themes = themes;
@@ -62,10 +67,12 @@ public partial class MainWindow : Window
         _psRouter = psRouter;
         _telemetry = telemetry;
         _widgets = widgets;
+        _clipboard = clipboard;
         _appearance = appearance;
         _sidebar = DeckCustomizationStore.LoadSidebar(_db);
         _notesVault = new NotesVaultService(_db);
         _summonLauncher = summonLauncher;
+        _summonClipboard = summonClipboard;
 
         _themes.ThemeChanged += OnThemeChanged;
         _widgets.HudConfigChanged += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
@@ -164,6 +171,44 @@ public partial class MainWindow : Window
         if (_layoutMode is "terminal" or "impact" or "editor" or "settings")
             ApplyLayoutMode("split");
         DeckExplorer.NavigateTo(path);
+    }
+
+    public void PasteTextToActiveTerminal(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        ShowAndFocus();
+        if (_layoutMode is "explorer" or "settings")
+            ApplyLayoutMode("split");
+
+        if (TerminalTabs.Items.Count == 0)
+            OpenTerminalTab(TerminalProfileKind.PowerShell7, DeckExplorer.CurrentDirectory, "Ω PS7");
+
+        if (TerminalTabs.SelectedItem is TabItem { Tag: CozyGlassTerminalControl cozy })
+        {
+            cozy.SendInput(text);
+            cozy.FocusTerminal();
+            UpdateStatusBar($"Pasted {text.Length:N0} chars into active terminal");
+            return;
+        }
+
+        if (TerminalTabs.SelectedItem is TabItem { Tag: EasyTerminalControl ctrl } && ctrl.ConPTYTerm is not null)
+        {
+            try
+            {
+                ctrl.ConPTYTerm.WriteToTerm(text.AsSpan());
+                UpdateStatusBar($"Pasted {text.Length:N0} chars into active terminal");
+            }
+            catch { }
+        }
+    }
+
+    public void InsertTextInForge(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        ShowAndFocus();
+        ApplyLayoutMode("editor");
+        DeckEditor.InsertTextAtCaret(text);
+        UpdateStatusBar($"Inserted {text.Length:N0} chars in Forge");
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -503,14 +548,26 @@ public partial class MainWindow : Window
 
         _hotkey = GlobalHotkeyRegistration.RegisterLauncherHotkey(hwnd);
         TxtHotkeyBadge.Text = $"  {_hotkey.DisplayBinding}";
+
+        _clipboardHotkey = GlobalHotkeyRegistration.RegisterClipboardHotkey(hwnd);
+        BtnClipboardVault.ToolTip = $"Open Cosmic Clipboard & Snippet Vault ({_clipboardHotkey.DisplayBinding})";
+        _clipboard.AttachToWindow(hwnd);
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == GlobalHotkeyRegistration.WmHotKey)
         {
-            _summonLauncher();
+            int id = wParam.ToInt32();
+            if (id == GlobalHotkeyRegistration.ClipboardHotkeyId)
+                _summonClipboard();
+            else
+                _summonLauncher();
             handled = true;
+        }
+        else if (msg == ClipboardListenerWin32.WmClipboardUpdate)
+        {
+            _clipboard.OnClipboardUpdated();
         }
         return IntPtr.Zero;
     }
@@ -719,6 +776,7 @@ public partial class MainWindow : Window
     private void BtnMediaNext_Click(object sender, RoutedEventArgs e) => _ = _media.NextTrackAsync();
 
     private void BtnLauncher_Click(object sender, RoutedEventArgs e) => _summonLauncher();
+    private void BtnClipboardVault_Click(object sender, RoutedEventArgs e) => _summonClipboard();
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => Hide();
     private void BtnHide_Click(object sender, RoutedEventArgs e) => Hide();
     private void BtnDock_Click(object sender, RoutedEventArgs e) => SnapToMonitor(Math.Max(0, _selectedMonitorIndex));
@@ -748,6 +806,7 @@ public partial class MainWindow : Window
 
         _themes.ThemeChanged -= OnThemeChanged;
         _hotkey?.Dispose();
+        _clipboardHotkey?.Dispose();
         try { _media.Dispose(); } catch { }
         try { _notesView?.Dispose(); } catch { }
         try { _snooperView?.Dispose(); } catch { }

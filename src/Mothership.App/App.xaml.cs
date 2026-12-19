@@ -26,9 +26,11 @@ public partial class App : Application
     private FileSearchService? _fileSearch;
     private SystemTelemetryService? _telemetry;
     private WidgetHostService? _widgets;
+    private ClipboardHistoryService? _clipboard;
     private LauncherCatalog? _catalog;
     private MainWindow? _mainWindow;
     private LauncherWindow? _launcherWindow;
+    private ClipboardVaultWindow? _clipboardWindow;
     private TaskbarIcon? _trayIcon;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -69,6 +71,8 @@ public partial class App : Application
                 cmd = "visor";
             else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
                 cmd = "forge";
+            else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
+                cmd = "clipboard";
             else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } argPath && File.Exists(argPath))
                 cmd = $"open-file:{Path.GetFullPath(argPath)}";
 
@@ -87,6 +91,7 @@ public partial class App : Application
         _fileSearch = new FileSearchService();
         _telemetry = new SystemTelemetryService();
         _widgets = new WidgetHostService(_telemetry);
+        _clipboard = new ClipboardHistoryService(_db);
 
         _catalog = new LauncherCatalog(
             _themes,
@@ -115,13 +120,31 @@ public partial class App : Application
             () =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenStellarVisor());
-            });
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _clipboardWindow?.Summon());
+            },
+            _clipboard);
 
         _ = _catalog.PreloadWindowsAppsAsync();
         _ = _fileSearch.WarmupIndexAsync();
 
         _launcherWindow = new LauncherWindow(_catalog);
-        _mainWindow = new MainWindow(_themes, _db, _psRouter, _telemetry, _widgets, appearance, () => _launcherWindow.Summon());
+        _clipboardWindow = new ClipboardVaultWindow(
+            _clipboard,
+            text => Dispatcher.Invoke(() => _mainWindow?.PasteTextToActiveTerminal(text)),
+            text => Dispatcher.Invoke(() => _mainWindow?.InsertTextInForge(text)));
+        _mainWindow = new MainWindow(
+            _themes,
+            _db,
+            _psRouter,
+            _telemetry,
+            _widgets,
+            _clipboard,
+            appearance,
+            () => _launcherWindow.Summon(),
+            () => _clipboardWindow.Summon());
 
         _ipc.CommandReceived += (_, cmd) =>
         {
@@ -129,6 +152,8 @@ public partial class App : Application
             {
                 if (cmd.Equals("launcher", StringComparison.OrdinalIgnoreCase))
                     _launcherWindow.Summon();
+                else if (cmd.Equals("clipboard", StringComparison.OrdinalIgnoreCase))
+                    _clipboardWindow.Summon();
                 else if (cmd.Equals("notes", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenStellarNotes();
                 else if (cmd.Equals("snooper", StringComparison.OrdinalIgnoreCase))
@@ -163,6 +188,8 @@ public partial class App : Application
             if (File.Exists(readme)) _mainWindow.OpenFileInEditor(readme);
             if (File.Exists(boot)) _mainWindow.OpenFileInEditor(boot);
         }
+        else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
+            _clipboardWindow.Summon();
         else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialFile && File.Exists(initialFile))
             _mainWindow.OpenFileInEditor(Path.GetFullPath(initialFile));
     }
@@ -182,9 +209,13 @@ public partial class App : Application
         miShow.Click += (_, _) => _mainWindow?.ShowAndFocus();
         menu.Items.Add(miShow);
 
-        var miSearch = new MenuItem { Header = "☆ Summon Fuzzy Launcher" };
+        var miSearch = new MenuItem { Header = "☆ Summon Fuzzy Launcher (Alt+Space)" };
         miSearch.Click += (_, _) => _launcherWindow?.Summon();
         menu.Items.Add(miSearch);
+
+        var miClip = new MenuItem { Header = "📋 Cosmic Clipboard Vault (Ctrl+Shift+V)" };
+        miClip.Click += (_, _) => _clipboardWindow?.Summon();
+        menu.Items.Add(miClip);
 
         menu.Items.Add(new Separator());
 
@@ -224,6 +255,8 @@ public partial class App : Application
     {
         _trayIcon?.Dispose();
         _widgets?.Dispose();
+        _clipboard?.Dispose();
+        _clipboardWindow?.Close();
         _launcherWindow?.Close();
         _mainWindow?.ForceClose();
         _psRouter?.Dispose();
@@ -379,6 +412,15 @@ public partial class App : Application
             {
                 if (Directory.Exists(tmpDnd)) Directory.Delete(tmpDnd, recursive: true);
             }
+
+            // Phase C: SQLite Clipboard History & Pinned Cosmic Snippet Vault roundtrip
+            var clipId1 = db.UpsertClipboardEntry("git status --short", "WindowsTerminal", pin: true, label: "Git Short");
+            var clipId2 = db.UpsertClipboardEntry("dotnet build Mothership.sln", "Code", pin: false);
+            var dupId2 = db.UpsertClipboardEntry("dotnet build Mothership.sln", "Code", pin: false);
+            var clipMatches = db.GetClipboardHistory("git");
+            var clearedCount = db.ClearUnpinnedClipboardHistory();
+            var remainingAfterClear = db.GetClipboardHistory();
+            lines.Add($"ClipboardVault: dedupe={clipId2 == dupId2} searchHits={clipMatches.Count} cleared={clearedCount} pinnedSurvived={remainingAfterClear.Count == 1 && remainingAfterClear[0].Id == clipId1}");
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }

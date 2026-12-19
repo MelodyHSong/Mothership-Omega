@@ -25,6 +25,8 @@ public sealed class LauncherCatalog
     private readonly Action<string?>? _openStellarNotes;
     private readonly Action<string?, bool>? _openStellarSnooper;
     private readonly Action? _openStellarVisor;
+    private readonly Action? _openClipboardVault;
+    private readonly ClipboardHistoryService? _clipboard;
     private readonly Lock _sync = new();
 
     private List<InstalledWindowsApp> _windowsApps = [];
@@ -38,7 +40,9 @@ public sealed class LauncherCatalog
         Action<string> openFolderInExplorer,
         Action<string?>? openStellarNotes = null,
         Action<string?, bool>? openStellarSnooper = null,
-        Action? openStellarVisor = null)
+        Action? openStellarVisor = null,
+        Action? openClipboardVault = null,
+        ClipboardHistoryService? clipboard = null)
     {
         _themes = themes;
         _db = db;
@@ -48,6 +52,8 @@ public sealed class LauncherCatalog
         _openStellarNotes = openStellarNotes;
         _openStellarSnooper = openStellarSnooper;
         _openStellarVisor = openStellarVisor;
+        _openClipboardVault = openClipboardVault;
+        _clipboard = clipboard;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -170,6 +176,33 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:stellar-visor", "Bay", "📡 Stellar Visor", "Live network bandwidth hologram, latency radar, & alien co-pilot",
                 () => _openStellarVisor()));
+        }
+
+        if (_openClipboardVault is not null)
+        {
+            entries.Add(new("bay:clipboard-vault", "Clip", "📋 Cosmic Clipboard Vault", "Search clipboard history & pinned Cosmic Snippets (Ctrl+Shift+V)",
+                () => _openClipboardVault()));
+        }
+
+        if (_clipboard is not null)
+        {
+            try
+            {
+                foreach (var clip in _clipboard.Query(pinnedOnly: true, limit: 40))
+                {
+                    var c = clip;
+                    var compact = c.Text.Replace("\r\n", " ").Replace("\n", " ").Trim();
+                    if (compact.Length > 90) compact = compact[..90] + "…";
+                    var title = string.IsNullOrWhiteSpace(c.Label) ? $"☆ {compact}" : $"☆ {c.Label}";
+                    entries.Add(new(
+                        $"clip:{c.Id}",
+                        "Clip",
+                        title,
+                        $"Copy pinned snippet • {compact}",
+                        () => _clipboard.CopyEntryToClipboard(c)));
+                }
+            }
+            catch { }
         }
 
         entries.Add(new("shell:ps7", "PS7", "New PowerShell 7 Terminal", "Open an embedded Ω PowerShell 7 tab",

@@ -78,6 +78,24 @@ public partial class DeckEditorView : UserControl
         _ = RefreshWorkspaceAndGitAsync();
     }
 
+    public void InsertTextAtCaret(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        HideDiffView();
+        if (ActiveTab is null)
+            OpenNewUntitledTab();
+
+        var doc = CodeEditor.Document;
+        if (doc is null) return;
+
+        int offset = Math.Clamp(CodeEditor.SelectionStart, 0, doc.TextLength);
+        int len = Math.Clamp(CodeEditor.SelectionLength, 0, doc.TextLength - offset);
+        doc.Replace(offset, len, text);
+        CodeEditor.CaretOffset = offset + text.Length;
+        CodeEditor.Focus();
+        UpdateFooterBadges($"Inserted {text.Length:N0} chars from Clipboard Vault");
+    }
+
     public void OpenFile(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
