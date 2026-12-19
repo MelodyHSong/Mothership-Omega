@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Hardcodet.Wpf.TaskbarNotification;
+using Mothership.Audio;
 using Mothership.Core;
 using Mothership.Editor;
 using Mothership.Explorer;
@@ -27,6 +28,7 @@ public partial class App : Application
     private SystemTelemetryService? _telemetry;
     private WidgetHostService? _widgets;
     private ClipboardHistoryService? _clipboard;
+    private AudioControlService? _audio;
     private LauncherCatalog? _catalog;
     private MainWindow? _mainWindow;
     private LauncherWindow? _launcherWindow;
@@ -69,6 +71,8 @@ public partial class App : Application
                 cmd = "snooper";
             else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase)))
                 cmd = "visor";
+            else if (e.Args.Any(a => a.Equals("--audio", StringComparison.OrdinalIgnoreCase)))
+                cmd = "audio";
             else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
                 cmd = "forge";
             else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
@@ -92,6 +96,7 @@ public partial class App : Application
         _telemetry = new SystemTelemetryService();
         _widgets = new WidgetHostService(_telemetry);
         _clipboard = new ClipboardHistoryService(_db);
+        _audio = new AudioControlService(_db);
 
         _catalog = new LauncherCatalog(
             _themes,
@@ -125,7 +130,12 @@ public partial class App : Application
             {
                 Dispatcher.Invoke(() => _clipboardWindow?.Summon());
             },
-            _clipboard);
+            _clipboard,
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenAudioDeck());
+            },
+            _audio);
 
         _ = _catalog.PreloadWindowsAppsAsync();
         _ = _fileSearch.WarmupIndexAsync();
@@ -142,6 +152,7 @@ public partial class App : Application
             _telemetry,
             _widgets,
             _clipboard,
+            _audio,
             appearance,
             () => _launcherWindow.Summon(),
             () => _clipboardWindow.Summon());
@@ -160,6 +171,8 @@ public partial class App : Application
                     _mainWindow.OpenStellarSnooper();
                 else if (cmd.Equals("visor", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenStellarVisor();
+                else if (cmd.Equals("audio", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenAudioDeck();
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -180,6 +193,8 @@ public partial class App : Application
             _mainWindow.OpenStellarSnooper(MothershipPaths.Root, mapTree: false);
         else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarVisor();
+        else if (e.Args.Any(a => a.Equals("--audio", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenAudioDeck();
         else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
         {
             _mainWindow.OpenFolderInForge(MothershipPaths.Root);
@@ -216,6 +231,10 @@ public partial class App : Application
         var miClip = new MenuItem { Header = "📋 Cosmic Clipboard Vault (Ctrl+Shift+V)" };
         miClip.Click += (_, _) => _clipboardWindow?.Summon();
         menu.Items.Add(miClip);
+
+        var miAudio = new MenuItem { Header = "♫ Audio Deck" };
+        miAudio.Click += (_, _) => _mainWindow?.OpenAudioDeck();
+        menu.Items.Add(miAudio);
 
         menu.Items.Add(new Separator());
 
@@ -256,6 +275,7 @@ public partial class App : Application
         _trayIcon?.Dispose();
         _widgets?.Dispose();
         _clipboard?.Dispose();
+        _audio?.Dispose();
         _clipboardWindow?.Close();
         _launcherWindow?.Close();
         _mainWindow?.ForceClose();
@@ -435,6 +455,14 @@ public partial class App : Application
             var clearedCount = db.ClearUnpinnedClipboardHistory();
             var remainingAfterClear = db.GetClipboardHistory();
             lines.Add($"ClipboardVault: dedupe={clipId2 == dupId2} searchHits={clipMatches.Count} cleared={clearedCount} pinnedSurvived={remainingAfterClear.Count == 1 && remainingAfterClear[0].Id == clipId1}");
+
+            // v1.1 Phase 1: Native WASAPI Audio Deck probe
+            using (var audio = new AudioControlService(db))
+            {
+                var snap = audio.CaptureSnapshot(includeSessions: true);
+                var profs = audio.LoadProfiles();
+                lines.Add($"AudioDeck: out='{snap.DefaultOutputName}' vol={snap.MasterVolumePercent}% muted={snap.IsMasterMuted} outDevs={snap.OutputDevices.Count} inDevs={snap.InputDevices.Count} sessions={snap.Sessions.Count} profiles={profs.Count}");
+            }
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }

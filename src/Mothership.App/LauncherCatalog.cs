@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using Mothership.Audio;
 using Mothership.Core;
 using Mothership.Notes;
 using Mothership.PowerShell;
@@ -25,8 +26,10 @@ public sealed class LauncherCatalog
     private readonly Action<string?>? _openStellarNotes;
     private readonly Action<string?, bool>? _openStellarSnooper;
     private readonly Action? _openStellarVisor;
+    private readonly Action? _openAudioDeck;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
+    private readonly AudioControlService? _audio;
     private readonly Lock _sync = new();
 
     private List<InstalledWindowsApp> _windowsApps = [];
@@ -42,7 +45,9 @@ public sealed class LauncherCatalog
         Action<string?, bool>? openStellarSnooper = null,
         Action? openStellarVisor = null,
         Action? openClipboardVault = null,
-        ClipboardHistoryService? clipboard = null)
+        ClipboardHistoryService? clipboard = null,
+        Action? openAudioDeck = null,
+        AudioControlService? audio = null)
     {
         _themes = themes;
         _db = db;
@@ -54,6 +59,8 @@ public sealed class LauncherCatalog
         _openStellarVisor = openStellarVisor;
         _openClipboardVault = openClipboardVault;
         _clipboard = clipboard;
+        _openAudioDeck = openAudioDeck;
+        _audio = audio;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -176,6 +183,35 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:stellar-visor", "Bay", "📡 Stellar Visor", "Live network bandwidth hologram, latency radar, & alien co-pilot",
                 () => _openStellarVisor()));
+        }
+
+        if (_openAudioDeck is not null)
+        {
+            entries.Add(new("bay:audio-deck", "Audio", "♫ Audio Deck", "Master volume, output/input device switcher, per-app mixer & Cozy profiles",
+                () => _openAudioDeck()));
+        }
+
+        if (_audio is not null)
+        {
+            entries.Add(new("audio:toggle-mic-mute", "Audio", "🎙 Toggle Microphone Mute", "Mute or unmute default Windows microphone (Ctrl+Shift+M)",
+                () => _audio.ToggleMicMute()));
+            entries.Add(new("audio:toggle-master-mute", "Audio", "🔊 Toggle Master Audio Mute", "Mute or unmute default Windows playback output",
+                () => _audio.ToggleMasterMute()));
+            try
+            {
+                var snap = _audio.CaptureSnapshot(includeSessions: false);
+                foreach (var dev in snap.OutputDevices)
+                {
+                    var d = dev;
+                    entries.Add(new(
+                        $"audio:out:{d.Id}",
+                        "Audio",
+                        $"Audio Output: {d.FriendlyName}",
+                        d.IsDefault ? "Currently active Windows playback device" : "Switch default Windows playback device",
+                        () => _audio.SwitchDefaultDevice(d.Id)));
+                }
+            }
+            catch { }
         }
 
         if (_openClipboardVault is not null)

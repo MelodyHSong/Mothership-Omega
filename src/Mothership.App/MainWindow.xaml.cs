@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using EasyWindowsTerminalControl;
 using Microsoft.Win32;
+using Mothership.Audio;
 using Mothership.Core;
 using Mothership.Explorer;
 using Mothership.Notes;
@@ -27,9 +28,11 @@ public partial class MainWindow : Window
     private readonly SystemTelemetryService _telemetry;
     private readonly WidgetHostService _widgets;
     private readonly ClipboardHistoryService _clipboard;
+    private readonly AudioControlService _audio;
     private readonly MediaNowPlayingService _media = new();
     private readonly Action _summonLauncher;
     private readonly Action _summonClipboard;
+    private readonly System.Windows.Threading.DispatcherTimer _audioPillTimer;
 
     private AppearanceSettings _appearance;
     private SidebarConfig _sidebar;
@@ -38,6 +41,7 @@ public partial class MainWindow : Window
     private StellarSnooperView? _snooperView;
     private VisorTelemetryService? _visorService;
     private StellarVisorView? _visorView;
+    private AudioDeckView? _audioView;
     private ImpactMapView? _impactMapView;
     private SettingsView? _settingsView;
     private TerminalCrtOverlay? _crtOverlay;
@@ -46,7 +50,10 @@ public partial class MainWindow : Window
     private int _selectedMonitorIndex;
     private GlobalHotkeyRegistration? _hotkey;
     private GlobalHotkeyRegistration? _clipboardHotkey;
+    private GlobalHotkeyRegistration? _micMuteHotkey;
+    private bool _suppressQuickAudioSlider;
     private bool _isInitializing = true;
+    private string? _pendingStartupLayout;
     private bool _allowClose;
     private string _layoutMode = "split";
 
@@ -57,6 +64,7 @@ public partial class MainWindow : Window
         SystemTelemetryService telemetry,
         WidgetHostService widgets,
         ClipboardHistoryService clipboard,
+        AudioControlService audio,
         AppearanceSettings appearance,
         Action summonLauncher,
         Action summonClipboard)
@@ -68,11 +76,19 @@ public partial class MainWindow : Window
         _telemetry = telemetry;
         _widgets = widgets;
         _clipboard = clipboard;
+        _audio = audio;
         _appearance = appearance;
         _sidebar = DeckCustomizationStore.LoadSidebar(_db);
         _notesVault = new NotesVaultService(_db);
         _summonLauncher = summonLauncher;
         _summonClipboard = summonClipboard;
+
+        _audio.AudioStateChanged += (_, _) => Dispatcher.BeginInvoke(RefreshAudioPill);
+        _audioPillTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        _audioPillTimer.Tick += (_, _) =>
+        {
+            if (IsVisible) RefreshAudioPill();
+        };
 
         _themes.ThemeChanged += OnThemeChanged;
         _widgets.HudConfigChanged += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
@@ -170,6 +186,13 @@ public partial class MainWindow : Window
         ApplyLayoutMode("visor");
     }
 
+    public void OpenAudioDeck()
+    {
+        ShowAndFocus();
+        EnsureAudioView();
+        ApplyLayoutMode("audio");
+    }
+
     public void OpenDirectoryInExplorer(string path)
     {
         ShowAndFocus();
@@ -230,7 +253,8 @@ public partial class MainWindow : Window
         ApplyAppearanceLive(_appearance);
 
         var session = WorkspaceSessionStore.Load(_db);
-        var savedLayout = session?.LayoutMode ?? _db.GetSetting("deck_layout", "split");
+        var savedLayout = _pendingStartupLayout ?? session?.LayoutMode ?? _db.GetSetting("deck_layout", "split");
+        _pendingStartupLayout = null;
         ApplyLayoutMode(savedLayout);
 
         var savedDual = session?.DualPane ?? _db.GetSetting("dual_pane", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
@@ -244,6 +268,8 @@ public partial class MainWindow : Window
 
         OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, "Ω PS7");
         _ = _media.InitializeAsync();
+        RefreshAudioPill();
+        _audioPillTimer.Start();
         _isInitializing = false;
         UpdateStatusBar();
         Dispatcher.BeginInvoke(SyncCrtOverlay);
@@ -375,6 +401,16 @@ public partial class MainWindow : Window
         return _visorView;
     }
 
+    private AudioDeckView EnsureAudioView()
+    {
+        if (_audioView is null)
+        {
+            _audioView = new AudioDeckView(_audio);
+            AudioHost.Content = _audioView;
+        }
+        return _audioView;
+    }
+
     private ImpactMapView EnsureImpactMap()
     {
         if (_impactMapView is null)
@@ -424,23 +460,27 @@ public partial class MainWindow : Window
             "notes" => "notes",
             "snooper" => "snooper",
             "visor" => "visor",
+            "audio" => "audio",
             "impact" => "impact",
             "editor" => "editor",
             "settings" => "settings",
             _ => "split",
         };
+        if (_isInitializing)
+            _pendingStartupLayout = _layoutMode;
 
         var accent = (Style)Resources["AccentButton"];
         var cozy = (Style)Resources["CozyButton"];
         BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
         BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
-        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "impact" ? accent : cozy;
+        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "impact" ? accent : cozy;
         BtnBays.Content = _layoutMode switch
         {
             "notes" => "☆ Notes ▾",
             "snooper" => "🔍 Snooper ▾",
             "visor" => "📡 Visor ▾",
+            "audio" => "♫ Audio ▾",
             "impact" => "📊 Impact ▾",
             _ => "✦ Bays ▾",
         };
@@ -451,6 +491,7 @@ public partial class MainWindow : Window
         NotesHost.Visibility = _layoutMode == "notes" ? Visibility.Visible : Visibility.Collapsed;
         SnooperHost.Visibility = _layoutMode == "snooper" ? Visibility.Visible : Visibility.Collapsed;
         VisorHost.Visibility = _layoutMode == "visor" ? Visibility.Visible : Visibility.Collapsed;
+        AudioHost.Visibility = _layoutMode == "audio" ? Visibility.Visible : Visibility.Collapsed;
         ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
         DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = _layoutMode == "settings" ? Visibility.Visible : Visibility.Collapsed;
@@ -461,6 +502,8 @@ public partial class MainWindow : Window
             EnsureSnooperView();
         else if (_layoutMode == "visor")
             EnsureVisorView();
+        else if (_layoutMode == "audio")
+            EnsureAudioView();
         else if (_layoutMode == "impact")
             _ = EnsureImpactMap().RefreshAsync();
         else if (_layoutMode == "settings")
@@ -489,7 +532,7 @@ public partial class MainWindow : Window
             TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Visible;
             TerminalPanel.Visibility = Visibility.Visible;
-            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" ? 1.50 : 1.18, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" ? 1.50 : 1.18, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(8);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
@@ -588,6 +631,7 @@ public partial class MainWindow : Window
 
         _clipboardHotkey = GlobalHotkeyRegistration.RegisterClipboardHotkey(hwnd);
         BtnClipboardVault.ToolTip = $"Open Cosmic Clipboard & Snippet Vault ({_clipboardHotkey.DisplayBinding})";
+        _micMuteHotkey = GlobalHotkeyRegistration.RegisterMicMuteHotkey(hwnd);
         _clipboard.AttachToWindow(hwnd);
     }
 
@@ -598,6 +642,12 @@ public partial class MainWindow : Window
             int id = wParam.ToInt32();
             if (id == GlobalHotkeyRegistration.ClipboardHotkeyId)
                 _summonClipboard();
+            else if (id == GlobalHotkeyRegistration.MicMuteHotkeyId)
+            {
+                bool muted = _audio.ToggleMicMute();
+                RefreshAudioPill();
+                UpdateStatusBar(muted ? "🔇 Microphone MUTED (Ctrl+Shift+M)" : "🎙 Microphone LIVE (Ctrl+Shift+M)");
+            }
             else
                 _summonLauncher();
             handled = true;
@@ -750,6 +800,7 @@ public partial class MainWindow : Window
     private void BtnBayNotes_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("notes"); }
     private void BtnBaySnooper_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("snooper"); }
     private void BtnBayVisor_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("visor"); }
+    private void BtnBayAudio_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("audio"); }
     private void BtnBayImpact_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("impact"); }
     private void BtnModeEditor_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("editor");
     private void BtnModeSettings_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("settings");
@@ -812,6 +863,167 @@ public partial class MainWindow : Window
     private void BtnMediaPlayPause_Click(object sender, RoutedEventArgs e) => _ = _media.TogglePlayPauseAsync();
     private void BtnMediaNext_Click(object sender, RoutedEventArgs e) => _ = _media.NextTrackAsync();
 
+    // ------------------------------------------------------------------
+    // AUDIO PILL & QUICK-MIXER POPOVER
+    // ------------------------------------------------------------------
+    private void RefreshAudioPill()
+    {
+        try
+        {
+            var snap = _audio.CaptureSnapshot(includeSessions: AudioQuickPopup.IsOpen);
+            TxtAudioPillIcon.Text = snap.IsMasterMuted ? "🔇" : (snap.MasterVolumePercent >= 60 ? "🔊" : (snap.MasterVolumePercent > 0 ? "🔉" : "🔈"));
+            TxtAudioPillIcon.Foreground = (System.Windows.Media.Brush)Application.Current.Resources[
+                snap.IsMasterMuted ? "BrushDestructive" : "BrushAccentPrimary"];
+            TxtAudioPillVol.Text = snap.IsMasterMuted ? "MUTE" : $"{snap.MasterVolumePercent}%";
+            TxtAudioPillMic.Text = snap.HasMic && snap.IsMicMuted ? "• 🎙✕" : "";
+
+            if (AudioQuickPopup.IsOpen)
+                PopulateAudioQuickPopup(snap);
+        }
+        catch { }
+    }
+
+    private void PopulateAudioQuickPopup(AudioSnapshot snap)
+    {
+        _suppressQuickAudioSlider = true;
+        SliderQuickMaster.Value = snap.MasterVolumePercent;
+        TxtQuickMasterPct.Text = $"{snap.MasterVolumePercent}%";
+        _suppressQuickAudioSlider = false;
+
+        BtnQuickMasterMute.Content = snap.IsMasterMuted ? "🔇" : "🔊";
+        BtnQuickMicMute.IsEnabled = snap.HasMic;
+        BtnQuickMicMute.Content = !snap.HasMic
+            ? "🎙 No Microphone Detected"
+            : (snap.IsMicMuted ? "🔇 Microphone MUTED (Ctrl+Shift+M)" : "🎙 Microphone Live (Ctrl+Shift+M)");
+
+        var accent = (Style)Resources["AccentButton"];
+        var cozy = (Style)Resources["CozyButton"];
+
+        QuickOutputDevicesPanel.Children.Clear();
+        foreach (var dev in snap.OutputDevices.Take(5))
+        {
+            var d = dev;
+            var btn = new Button
+            {
+                Style = d.IsDefault ? accent : cozy,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(8, 4, 8, 4),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 0, 4),
+                Content = d.IsDefault ? $"● {d.FriendlyName}" : $"○ {d.FriendlyName}",
+            };
+            btn.Click += (_, _) =>
+            {
+                _audio.SwitchDefaultDevice(d.Id);
+                RefreshAudioPill();
+            };
+            QuickOutputDevicesPanel.Children.Add(btn);
+        }
+
+        QuickAppSessionsPanel.Children.Clear();
+        var activeSessions = snap.Sessions.Take(4).ToList();
+        TxtQuickAppsHeader.Visibility = activeSessions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var sess in activeSessions)
+        {
+            var s = sess;
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var pct = new TextBlock
+            {
+                Text = $"{(int)Math.Round(s.Volume * 100f)}%",
+                Width = 34,
+                TextAlignment = TextAlignment.Right,
+                FontFamily = (System.Windows.Media.FontFamily)Application.Current.Resources["FontMono"],
+                FontSize = 10,
+                Foreground = (System.Windows.Media.Brush)Application.Current.Resources["BrushTextMuted"],
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            DockPanel.SetDock(pct, Dock.Right);
+
+            var lbl = new TextBlock
+            {
+                Text = s.AppName,
+                Width = 92,
+                FontSize = 10.5,
+                Foreground = (System.Windows.Media.Brush)Application.Current.Resources["BrushTextSecondary"],
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0),
+            };
+            DockPanel.SetDock(lbl, Dock.Left);
+
+            var sl = new Slider
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Value = Math.Round(s.Volume * 100f),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            sl.ValueChanged += (_, args) =>
+            {
+                int v = (int)Math.Round(args.NewValue);
+                pct.Text = $"{v}%";
+                _audio.SetSessionVolume(s.ProcessId, s.IsSystemSounds, v);
+            };
+
+            row.Children.Add(pct);
+            row.Children.Add(lbl);
+            row.Children.Add(sl);
+            QuickAppSessionsPanel.Children.Add(row);
+        }
+    }
+
+    private void AudioPill_Click(object sender, MouseButtonEventArgs e)
+    {
+        AudioQuickPopup.IsOpen = !AudioQuickPopup.IsOpen;
+        if (AudioQuickPopup.IsOpen)
+            PopulateAudioQuickPopup(_audio.CaptureSnapshot(includeSessions: true));
+    }
+
+    private void AudioPill_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle)
+        {
+            _audio.ToggleMasterMute();
+            RefreshAudioPill();
+            e.Handled = true;
+        }
+    }
+
+    private void AudioPill_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        int step = e.Delta > 0 ? 2 : -2;
+        int next = _audio.StepMasterVolume(step);
+        RefreshAudioPill();
+        UpdateStatusBar($"🔊 Master Volume: {next}%");
+        e.Handled = true;
+    }
+
+    private void SliderQuickMaster_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_suppressQuickAudioSlider || _audio is null || TxtQuickMasterPct is null) return;
+        int val = (int)Math.Round(e.NewValue);
+        TxtQuickMasterPct.Text = $"{val}%";
+        _audio.SetMasterVolume(val);
+    }
+
+    private void BtnQuickMasterMute_Click(object sender, RoutedEventArgs e)
+    {
+        _audio.ToggleMasterMute();
+        RefreshAudioPill();
+    }
+
+    private void BtnQuickMicMute_Click(object sender, RoutedEventArgs e)
+    {
+        _audio.ToggleMicMute();
+        RefreshAudioPill();
+    }
+
+    private void BtnOpenFullAudioDeck_Click(object sender, RoutedEventArgs e)
+    {
+        AudioQuickPopup.IsOpen = false;
+        OpenAudioDeck();
+    }
+
     private void BtnLauncher_Click(object sender, RoutedEventArgs e) => _summonLauncher();
     private void BtnClipboardVault_Click(object sender, RoutedEventArgs e) => _summonClipboard();
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => Hide();
@@ -843,9 +1055,12 @@ public partial class MainWindow : Window
         }
 
         _themes.ThemeChanged -= OnThemeChanged;
+        _audioPillTimer.Stop();
         _hotkey?.Dispose();
         _clipboardHotkey?.Dispose();
+        _micMuteHotkey?.Dispose();
         try { _media.Dispose(); } catch { }
+        try { _audioView?.Dispose(); } catch { }
         try { _notesView?.Dispose(); } catch { }
         try { _snooperView?.Dispose(); } catch { }
         try { _visorView?.Dispose(); } catch { }

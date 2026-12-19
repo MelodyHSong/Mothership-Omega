@@ -22,6 +22,7 @@
     <ProjectReference Include="..\Mothership.Notes\Mothership.Notes.csproj" />
     <ProjectReference Include="..\Mothership.Snooper\Mothership.Snooper.csproj" />
     <ProjectReference Include="..\Mothership.Visor\Mothership.Visor.csproj" />
+    <ProjectReference Include="..\Mothership.Audio\Mothership.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="EasyWindowsTerminalControl" Version="1.0.38" />

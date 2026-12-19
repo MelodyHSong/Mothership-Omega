@@ -9,6 +9,7 @@ public sealed class GlobalHotkeyRegistration : IDisposable
     public const int WmHotKey = 0x0312;
     public const int LauncherHotkeyId = 0x4D53;
     public const int ClipboardHotkeyId = 0x4D54;
+    public const int MicMuteHotkeyId = 0x4D55;
 
     private readonly HWND _hwnd;
     private readonly int _id;
@@ -58,6 +59,20 @@ public sealed class GlobalHotkeyRegistration : IDisposable
         // Fallback 1: Ctrl+Alt+V
         if (PInvoke.RegisterHotKey(handle, id, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_ALT | HOT_KEY_MODIFIERS.MOD_NOREPEAT, vkV))
             return new GlobalHotkeyRegistration(handle, id, "Ctrl+Alt+V", true);
+
+        return new GlobalHotkeyRegistration(handle, id, "Unavailable", false);
+    }
+
+    public static GlobalHotkeyRegistration RegisterMicMuteHotkey(nint hwnd, int id = MicMuteHotkeyId)
+    {
+        var handle = new HWND(hwnd);
+        const uint vkM = 0x4D;
+
+        if (PInvoke.RegisterHotKey(handle, id, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_SHIFT | HOT_KEY_MODIFIERS.MOD_NOREPEAT, vkM))
+            return new GlobalHotkeyRegistration(handle, id, "Ctrl+Shift+M", true);
+
+        if (PInvoke.RegisterHotKey(handle, id, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_ALT | HOT_KEY_MODIFIERS.MOD_NOREPEAT, vkM))
+            return new GlobalHotkeyRegistration(handle, id, "Ctrl+Alt+M", true);
 
         return new GlobalHotkeyRegistration(handle, id, "Unavailable", false);
     }

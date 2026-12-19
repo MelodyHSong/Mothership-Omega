@@ -201,6 +201,18 @@
                                         <Button Style="{StaticResource CozyButton}"
                                                 HorizontalAlignment="Stretch"
                                                 HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayAudio_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="♫  Audio Deck" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentPrimary}" />
+                                                <TextBlock Text="Volume, device switcher, mic mute, &amp; per-app mixer" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
                                                 Padding="10,7"
                                                 Click="BtnBayImpact_Click">
                                             <StackPanel>
@@ -454,6 +466,7 @@
                         <ContentControl x:Name="NotesHost" Visibility="Collapsed" />
                         <ContentControl x:Name="SnooperHost" Visibility="Collapsed" />
                         <ContentControl x:Name="VisorHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="AudioHost" Visibility="Collapsed" />
                         <ContentControl x:Name="ImpactMapHost" Visibility="Collapsed" />
                         <editor:DeckEditorView x:Name="DeckEditor" Visibility="Collapsed" />
                         <ContentControl x:Name="SettingsHost" Visibility="Collapsed" />
@@ -556,35 +569,166 @@
                                TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center" />
 
-                    <!-- Sleek Now-Playing SMTC Pill (auto-hides when nothing is playing) -->
-                    <Border x:Name="MediaPillBorder"
-                            Grid.Column="1"
-                            Visibility="Collapsed"
-                            Background="{DynamicResource BrushPanelElevated}"
-                            BorderBrush="{DynamicResource BrushBorderSubtle}"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="8,1"
-                            Margin="10,0"
-                            VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="16" Height="16" CornerRadius="3" ClipToBounds="True" Margin="0,0,6,0" Background="{DynamicResource BrushCanvas}">
-                                <Image x:Name="ImgMediaArt" Stretch="UniformToFill" />
+                    <!-- Center Strip: Now-Playing SMTC Pill + Compact Audio Volume Pill -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
+                        <!-- Sleek Now-Playing SMTC Pill (auto-hides when nothing is playing) -->
+                        <Border x:Name="MediaPillBorder"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource BrushPanelElevated}"
+                                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="8,1"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="16" Height="16" CornerRadius="3" ClipToBounds="True" Margin="0,0,6,0" Background="{DynamicResource BrushCanvas}">
+                                    <Image x:Name="ImgMediaArt" Stretch="UniformToFill" />
+                                </Border>
+                                <TextBlock x:Name="TxtMediaTrack"
+                                           Text="♫ Track"
+                                           FontFamily="{DynamicResource FontUi}"
+                                           FontSize="10.5"
+                                           Foreground="{DynamicResource BrushTextPrimary}"
+                                           MaxWidth="240"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
+                                <Button Content="⏮" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="4,0" FontSize="10" Click="BtnMediaPrev_Click" ToolTip="Previous track" />
+                                <Button x:Name="BtnMediaPlayPause" Content="⏯" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="5,0" FontSize="10.5" Foreground="{DynamicResource BrushAccentPrimary}" Click="BtnMediaPlayPause_Click" ToolTip="Play / Pause" />
+                                <Button Content="⏭" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="4,0" FontSize="10" Click="BtnMediaNext_Click" ToolTip="Next track" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Compact Audio Control Pill (Scroll-wheel volume • Middle-click mute • Click for Quick-Mixer) -->
+                        <Border x:Name="AudioPillBorder"
+                                Background="{DynamicResource BrushPanelElevated}"
+                                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="8,1"
+                                Cursor="Hand"
+                                VerticalAlignment="Center"
+                                MouseLeftButtonUp="AudioPill_Click"
+                                MouseDown="AudioPill_MouseDown"
+                                PreviewMouseWheel="AudioPill_MouseWheel"
+                                ToolTip="Click: Audio Quick-Mixer  •  Scroll: Volume ±2%  •  Middle-click: Mute">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtAudioPillIcon"
+                                           Text="🔊"
+                                           FontSize="10.5"
+                                           Foreground="{DynamicResource BrushAccentPrimary}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,5,0" />
+                                <TextBlock x:Name="TxtAudioPillVol"
+                                           Text="50%"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource BrushTextPrimary}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock x:Name="TxtAudioPillMic"
+                                           Text=""
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="9.5"
+                                           Foreground="{DynamicResource BrushWarmAlert}"
+                                           VerticalAlignment="Center"
+                                           Margin="5,0,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- ClearGlass Audio Quick-Mixer Popover -->
+                        <Popup x:Name="AudioQuickPopup"
+                               PlacementTarget="{Binding ElementName=AudioPillBorder}"
+                               Placement="Top"
+                               VerticalOffset="-8"
+                               StaysOpen="False"
+                               AllowsTransparency="True"
+                               PopupAnimation="Fade">
+                            <Border Background="{DynamicResource BrushCanvasOpaque}"
+                                    BorderBrush="{DynamicResource BrushAccentPrimary}"
+                                    BorderThickness="1.1"
+                                    CornerRadius="11"
+                                    Padding="12"
+                                    Width="320">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.55" Color="#000000" />
+                                </Border.Effect>
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right"
+                                                Content="Full Mixer →"
+                                                Style="{StaticResource CozyButton}"
+                                                Padding="8,2"
+                                                FontSize="10"
+                                                Click="BtnOpenFullAudioDeck_Click" />
+                                        <TextBlock Text="♫ AUDIO QUICK-MIXER"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="10"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                                   VerticalAlignment="Center" />
+                                    </DockPanel>
+
+                                    <!-- Master Volume Slider -->
+                                    <DockPanel Margin="0,0,0,6">
+                                        <Button x:Name="BtnQuickMasterMute"
+                                                DockPanel.Dock="Left"
+                                                Content="🔊"
+                                                Style="{StaticResource CozyButton}"
+                                                Padding="6,2"
+                                                FontSize="11"
+                                                Margin="0,0,6,0"
+                                                Click="BtnQuickMasterMute_Click" />
+                                        <TextBlock x:Name="TxtQuickMasterPct"
+                                                   DockPanel.Dock="Right"
+                                                   Text="50%"
+                                                   Width="36"
+                                                   TextAlignment="Right"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="11"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                                   VerticalAlignment="Center" />
+                                        <Slider x:Name="SliderQuickMaster"
+                                                Minimum="0"
+                                                Maximum="100"
+                                                VerticalAlignment="Center"
+                                                ValueChanged="SliderQuickMaster_ValueChanged" />
+                                    </DockPanel>
+
+                                    <!-- Mic Quick Mute -->
+                                    <Button x:Name="BtnQuickMicMute"
+                                            Content="🎙 Microphone Live (Ctrl+Shift+M)"
+                                            Style="{StaticResource CozyButton}"
+                                            HorizontalContentAlignment="Left"
+                                            Padding="9,4"
+                                            FontSize="10.5"
+                                            Margin="0,0,0,8"
+                                            Click="BtnQuickMicMute_Click" />
+
+                                    <!-- Output Device Quick Switcher -->
+                                    <TextBlock Text="OUTPUT DEVICE"
+                                               FontFamily="{DynamicResource FontMono}"
+                                               FontSize="9"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource BrushTextMuted}"
+                                               Margin="2,0,0,4" />
+                                    <StackPanel x:Name="QuickOutputDevicesPanel" Margin="0,0,0,8" />
+
+                                    <!-- Top Active App Volumes -->
+                                    <TextBlock x:Name="TxtQuickAppsHeader"
+                                               Text="ACTIVE APPS"
+                                               FontFamily="{DynamicResource FontMono}"
+                                               FontSize="9"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource BrushTextMuted}"
+                                               Margin="2,0,0,4" />
+                                    <StackPanel x:Name="QuickAppSessionsPanel" />
+                                </StackPanel>
                             </Border>
-                            <TextBlock x:Name="TxtMediaTrack"
-                                       Text="♫ Track"
-                                       FontFamily="{DynamicResource FontUi}"
-                                       FontSize="10.5"
-                                       Foreground="{DynamicResource BrushTextPrimary}"
-                                       MaxWidth="260"
-                                       TextTrimming="CharacterEllipsis"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,0" />
-                            <Button Content="⏮" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="4,0" FontSize="10" Click="BtnMediaPrev_Click" ToolTip="Previous track" />
-                            <Button x:Name="BtnMediaPlayPause" Content="⏯" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="5,0" FontSize="10.5" Foreground="{DynamicResource BrushAccentPrimary}" Click="BtnMediaPlayPause_Click" ToolTip="Play / Pause" />
-                            <Button Content="⏭" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="4,0" FontSize="10" Click="BtnMediaNext_Click" ToolTip="Next track" />
-                        </StackPanel>
-                    </Border>
+                        </Popup>
+                    </StackPanel>
 
                     <TextBlock x:Name="TxtStatusRight"
                                Grid.Column="2"
