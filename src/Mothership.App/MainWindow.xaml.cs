@@ -32,6 +32,9 @@ public partial class MainWindow : Window
     private readonly MediaNowPlayingService _media = new();
     private readonly Action _summonLauncher;
     private readonly Action _summonClipboard;
+    private readonly Action<Point?> _summonStartMenu;
+    private readonly Func<bool> _toggleFloatingStartPill;
+    private readonly Func<bool> _isFloatingStartPillVisible;
     private readonly System.Windows.Threading.DispatcherTimer _audioPillTimer;
 
     private AppearanceSettings _appearance;
@@ -67,7 +70,10 @@ public partial class MainWindow : Window
         AudioControlService audio,
         AppearanceSettings appearance,
         Action summonLauncher,
-        Action summonClipboard)
+        Action summonClipboard,
+        Action<Point?> summonStartMenu,
+        Func<bool> toggleFloatingStartPill,
+        Func<bool> isFloatingStartPillVisible)
     {
         InitializeComponent();
         _themes = themes;
@@ -82,6 +88,9 @@ public partial class MainWindow : Window
         _notesVault = new NotesVaultService(_db);
         _summonLauncher = summonLauncher;
         _summonClipboard = summonClipboard;
+        _summonStartMenu = summonStartMenu;
+        _toggleFloatingStartPill = toggleFloatingStartPill;
+        _isFloatingStartPillVisible = isFloatingStartPillVisible;
 
         _audio.AudioStateChanged += (_, _) => Dispatcher.BeginInvoke(RefreshAudioPill);
         _audioPillTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
@@ -574,6 +583,10 @@ public partial class MainWindow : Window
         BtnFocusPlayPause.Content = _widgets.IsFocusTimerActive
             ? $"⏸ {_widgets.FocusCountdownText}"
             : $"▶ {_widgets.FocusCountdownText}";
+
+        bool pillOn = _isFloatingStartPillVisible();
+        BtnFloatingStartPillToggle.Content = pillOn ? "■ Hide Desktop Launch Pill" : "❖ Show Desktop Launch Pill";
+        BtnFloatingStartPillToggle.Style = (Style)Resources[pillOn ? "AccentButton" : "CozyButton"];
     }
 
     private void RenderMediaPill(MediaTrackSnapshot snap)
@@ -791,6 +804,12 @@ public partial class MainWindow : Window
             SnapToMonitor(Math.Max(0, _selectedMonitorIndex));
         else if (e.LeftButton == MouseButtonState.Pressed)
             DragMove();
+    }
+
+    public void OpenSettingsStudio()
+    {
+        ShowAndFocus();
+        ApplyLayoutMode("settings");
     }
 
     private void BtnModeSplit_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("split");
@@ -1026,6 +1045,16 @@ public partial class MainWindow : Window
 
     private void BtnLauncher_Click(object sender, RoutedEventArgs e) => _summonLauncher();
     private void BtnClipboardVault_Click(object sender, RoutedEventArgs e) => _summonClipboard();
+    private void BtnStartPill_Click(object sender, RoutedEventArgs e)
+    {
+        var anchor = BtnStartPill.PointToScreen(new Point(0, BtnStartPill.ActualHeight));
+        _summonStartMenu(anchor);
+    }
+    private void BtnFloatingStartPillToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _toggleFloatingStartPill();
+        RefreshWidgetControls();
+    }
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => Hide();
     private void BtnHide_Click(object sender, RoutedEventArgs e) => Hide();
     private void BtnDock_Click(object sender, RoutedEventArgs e) => SnapToMonitor(Math.Max(0, _selectedMonitorIndex));

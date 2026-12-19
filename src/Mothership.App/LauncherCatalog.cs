@@ -67,7 +67,7 @@ public sealed class LauncherCatalog
     {
         return Task.Run(() =>
         {
-            var apps = AppsFolderService.GetInstalledApps();
+            var apps = AppsFolderService.GetInstalledAppsCached();
             lock (_sync)
             {
                 _windowsApps = apps;

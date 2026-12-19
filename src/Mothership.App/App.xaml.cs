@@ -33,6 +33,8 @@ public partial class App : Application
     private MainWindow? _mainWindow;
     private LauncherWindow? _launcherWindow;
     private ClipboardVaultWindow? _clipboardWindow;
+    private StartMenuWindow? _startMenuWindow;
+    private FloatingStartPillWindow? _floatingStartPill;
     private TaskbarIcon? _trayIcon;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -77,6 +79,8 @@ public partial class App : Application
                 cmd = "forge";
             else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
                 cmd = "clipboard";
+            else if (e.Args.Any(a => a.Equals("--start", StringComparison.OrdinalIgnoreCase)))
+                cmd = "start";
             else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } argPath && File.Exists(argPath))
                 cmd = $"open-file:{Path.GetFullPath(argPath)}";
 
@@ -145,6 +149,20 @@ public partial class App : Application
             _clipboard,
             text => Dispatcher.Invoke(() => _mainWindow?.PasteTextToActiveTerminal(text)),
             text => Dispatcher.Invoke(() => _mainWindow?.InsertTextInForge(text)));
+        _startMenuWindow = new StartMenuWindow(
+            _db,
+            () => Dispatcher.Invoke(() => _mainWindow?.OpenSettingsStudio()),
+            () => Dispatcher.Invoke(() => _mainWindow?.OpenDirectoryInExplorer(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))),
+            () => Dispatcher.Invoke(() => _clipboardWindow?.Summon()),
+            () => Dispatcher.Invoke(() => _mainWindow?.OpenAudioDeck()));
+        _ = _startMenuWindow.PreloadAsync();
+
+        _floatingStartPill = new FloatingStartPillWindow(
+            _db,
+            _audio,
+            anchor => Dispatcher.Invoke(() => _startMenuWindow?.Summon(anchor)),
+            () => Dispatcher.Invoke(() => _mainWindow?.OpenAudioDeck()));
+
         _mainWindow = new MainWindow(
             _themes,
             _db,
@@ -155,7 +173,10 @@ public partial class App : Application
             _audio,
             appearance,
             () => _launcherWindow.Summon(),
-            () => _clipboardWindow.Summon());
+            () => _clipboardWindow.Summon(),
+            anchor => _startMenuWindow.Summon(anchor),
+            ToggleFloatingStartPill,
+            () => _floatingStartPill?.IsVisible == true);
 
         _ipc.CommandReceived += (_, cmd) =>
         {
@@ -165,6 +186,8 @@ public partial class App : Application
                     _launcherWindow.Summon();
                 else if (cmd.Equals("clipboard", StringComparison.OrdinalIgnoreCase))
                     _clipboardWindow.Summon();
+                else if (cmd.Equals("start", StringComparison.OrdinalIgnoreCase))
+                    _startMenuWindow.Summon();
                 else if (cmd.Equals("notes", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenStellarNotes();
                 else if (cmd.Equals("snooper", StringComparison.OrdinalIgnoreCase))
@@ -185,6 +208,8 @@ public partial class App : Application
         SetupTrayIcon();
         _mainWindow.Show();
         _widgets.ApplyOnStartupIfEnabled();
+        if (_db.GetSetting("floating_start_pill_enabled", "false").Equals("true", StringComparison.OrdinalIgnoreCase))
+            _floatingStartPill.Show();
 
         // If launched directly with --notes, --snooper, --visor, or a file argument
         if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase)))
@@ -205,6 +230,8 @@ public partial class App : Application
         }
         else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
             _clipboardWindow.Summon();
+        else if (e.Args.Any(a => a.Equals("--start", StringComparison.OrdinalIgnoreCase)))
+            _startMenuWindow.Summon();
         else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialFile && File.Exists(initialFile))
             _mainWindow.OpenFileInEditor(Path.GetFullPath(initialFile));
     }
@@ -223,6 +250,10 @@ public partial class App : Application
         var miShow = new MenuItem { Header = "Ω Show Command Deck" };
         miShow.Click += (_, _) => _mainWindow?.ShowAndFocus();
         menu.Items.Add(miShow);
+
+        var miStart = new MenuItem { Header = "❖ Cosmic Start Menu (Apps)" };
+        miStart.Click += (_, _) => _startMenuWindow?.Summon();
+        menu.Items.Add(miStart);
 
         var miSearch = new MenuItem { Header = "☆ Summon Fuzzy Launcher (Alt+Space)" };
         miSearch.Click += (_, _) => _launcherWindow?.Summon();
@@ -270,12 +301,29 @@ public partial class App : Application
         catch { }
     }
 
+    private bool ToggleFloatingStartPill()
+    {
+        if (_floatingStartPill is null || _db is null) return false;
+        if (_floatingStartPill.IsVisible)
+        {
+            _floatingStartPill.Hide();
+            _db.SetSetting("floating_start_pill_enabled", "false");
+            return false;
+        }
+        _floatingStartPill.Show();
+        _db.SetSetting("floating_start_pill_enabled", "true");
+        return true;
+    }
+
     private void ExitApplication()
     {
         _trayIcon?.Dispose();
         _widgets?.Dispose();
         _clipboard?.Dispose();
         _audio?.Dispose();
+        _floatingStartPill?.Dispose();
+        _floatingStartPill?.Close();
+        _startMenuWindow?.Close();
         _clipboardWindow?.Close();
         _launcherWindow?.Close();
         _mainWindow?.ForceClose();
@@ -462,6 +510,17 @@ public partial class App : Application
                 var snap = audio.CaptureSnapshot(includeSessions: true);
                 var profs = audio.LoadProfiles();
                 lines.Add($"AudioDeck: out='{snap.DefaultOutputName}' vol={snap.MasterVolumePercent}% muted={snap.IsMasterMuted} outDevs={snap.OutputDevices.Count} inDevs={snap.InputDevices.Count} sessions={snap.Sessions.Count} profiles={profs.Count}");
+            }
+
+            // v1.1 Phase 2: Cosmic Start Pill pinned apps & native icon extractor probe
+            if (apps.Count > 0)
+            {
+                var sampleApp = apps[0];
+                db.PinApp(sampleApp.AppUserModelId, sampleApp.Name);
+                var pinnedList = db.GetPinnedApps();
+                var sampleIcon = AppIconCache.GetIcon(sampleApp.AppUserModelId, 32);
+                db.UnpinApp(sampleApp.AppUserModelId);
+                lines.Add($"StartPill: pinnedRoundtrip={pinnedList.Count == 1} iconExtracted={sampleIcon is not null} sample='{sampleApp.Name}'");
             }
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");

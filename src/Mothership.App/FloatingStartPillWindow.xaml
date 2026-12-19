@@ -1,0 +1,91 @@
+<Window x:Class="Mothership.App.FloatingStartPillWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Møthership Ω Launch Pill"
+        SizeToContent="WidthAndHeight"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        Topmost="True"
+        ShowInTaskbar="False"
+        Loaded="Window_Loaded">
+    <Border Background="{DynamicResource BrushPanel}"
+            BorderBrush="{DynamicResource BrushAccentPrimary}"
+            BorderThickness="1.1"
+            CornerRadius="18"
+            Padding="10,5"
+            Margin="6">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.52" Color="#000000" />
+        </Border.Effect>
+
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <!-- Drag Handle -->
+            <TextBlock Text="⋮⋮"
+                       FontFamily="{DynamicResource FontMono}"
+                       FontSize="11"
+                       Foreground="{DynamicResource BrushTextMuted}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,7,0"
+                       Cursor="SizeAll"
+                       MouseLeftButtonDown="DragHandle_MouseDown"
+                       ToolTip="Drag Launch Pill anywhere on screen" />
+
+            <!-- Cosmic Start Trigger -->
+            <Border Background="{DynamicResource BrushPanelElevated}"
+                    BorderBrush="{DynamicResource BrushBorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="10,4"
+                    Cursor="Hand"
+                    MouseLeftButtonUp="AppsPill_Click"
+                    ToolTip="Open Cosmic Start Menu (All Programs &amp; Pinned Apps)">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="❖"
+                               FontFamily="{DynamicResource FontMono}"
+                               FontSize="12"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource BrushAccentPrimary}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,5,0" />
+                    <TextBlock Text="Apps"
+                               FontFamily="{DynamicResource FontUi}"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource BrushTextPrimary}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
+
+            <!-- Mini Audio Volume Control (Scroll wheel or click) -->
+            <Border Background="{DynamicResource BrushPanelElevated}"
+                    BorderBrush="{DynamicResource BrushBorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="9,4"
+                    Margin="6,0,0,0"
+                    Cursor="Hand"
+                    MouseLeftButtonUp="AudioPill_Click"
+                    MouseDown="AudioPill_MouseDown"
+                    PreviewMouseWheel="AudioPill_MouseWheel"
+                    ToolTip="Click: Audio Deck  •  Scroll: Volume ±2%  •  Middle-click: Mute">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtPillAudioIcon"
+                               Text="🔊"
+                               FontSize="11"
+                               Foreground="{DynamicResource BrushAccentPrimary}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,4,0" />
+                    <TextBlock x:Name="TxtPillAudioVol"
+                               Text="50%"
+                               FontFamily="{DynamicResource FontMono}"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource BrushTextPrimary}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</Window>

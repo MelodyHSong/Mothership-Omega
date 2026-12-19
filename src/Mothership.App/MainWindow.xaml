@@ -131,7 +131,16 @@
                                    Foreground="{DynamicResource BrushTextPrimary}"
                                    VerticalAlignment="Center" />
 
-                        <StackPanel Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <Button x:Name="BtnStartPill"
+                                Content="❖ Apps"
+                                Padding="9,4"
+                                Margin="10,0,0,0"
+                                Style="{StaticResource CozyButton}"
+                                BorderBrush="{DynamicResource BrushAccentPrimary}"
+                                Click="BtnStartPill_Click"
+                                ToolTip="Cosmic Start Pill — Pinned Programs, Recents &amp; All Installed Apps" />
+
+                        <StackPanel Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
                             <Button x:Name="BtnModeSplit" Content="Split" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource AccentButton}" Click="BtnModeSplit_Click" ToolTip="Explorer + Embedded Terminal" />
                             <Button x:Name="BtnModeExplorer" Content="Explorer" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeExplorer_Click" ToolTip="Full-size Explorer" />
                             <Button x:Name="BtnModeTerminal" Content="Terminal" Padding="8,4" Margin="0,0,3,0" Style="{StaticResource CozyButton}" Click="BtnModeTerminal_Click" ToolTip="Full-size Terminal" />
@@ -445,6 +454,16 @@
                                             <Button x:Name="BtnFocusPlayPause" Content="▶ 25:00" Margin="0,0,3,0" Padding="4,3" FontSize="10" Style="{StaticResource CozyButton}" Click="BtnFocusPlayPause_Click" />
                                             <Button Content="↺ Reset" Margin="3,0,0,0" Padding="4,3" FontSize="10" Style="{StaticResource CozyButton}" Click="BtnFocusReset_Click" />
                                         </UniformGrid>
+
+                                        <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,8,0,7" />
+
+                                        <Button x:Name="BtnFloatingStartPillToggle"
+                                                Content="❖ Show Desktop Launch Pill"
+                                                Padding="6,3"
+                                                FontSize="10.5"
+                                                Style="{StaticResource CozyButton}"
+                                                Click="BtnFloatingStartPillToggle_Click"
+                                                ToolTip="Toggle floating ClearGlass Desktop Start + Volume Pill" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

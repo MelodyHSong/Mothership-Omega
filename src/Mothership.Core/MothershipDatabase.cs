@@ -17,6 +17,11 @@ public sealed record ClipboardEntry(
     DateTime CreatedUtc,
     int UseCount);
 
+public sealed record PinnedAppRecord(
+    string AppUserModelId,
+    string DisplayName,
+    int SortOrder);
+
 public sealed class MothershipDatabase : IDisposable
 {
     private readonly string _connectionString;
@@ -82,6 +87,13 @@ public sealed class MothershipDatabase : IDisposable
                     created_utc TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_clipboard_pinned_date ON clipboard_history(is_pinned DESC, created_utc DESC);
+
+                CREATE TABLE IF NOT EXISTS pinned_apps (
+                    aumid TEXT PRIMARY KEY,
+                    display_name TEXT NOT NULL,
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    pinned_utc TEXT NOT NULL
+                );
                 """;
             cmd.ExecuteNonQuery();
         }
@@ -454,6 +466,78 @@ public sealed class MothershipDatabase : IDisposable
             cmd.CommandText = "DELETE FROM clipboard_history WHERE is_pinned = 0;";
             return cmd.ExecuteNonQuery();
         }
+    }
+
+    public List<PinnedAppRecord> GetPinnedApps()
+    {
+        var list = new List<PinnedAppRecord>();
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT aumid, display_name, sort_order FROM pinned_apps ORDER BY sort_order ASC, pinned_utc ASC;";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                list.Add(new PinnedAppRecord(r.GetString(0), r.GetString(1), r.GetInt32(2)));
+        }
+        return list;
+    }
+
+    public void PinApp(string appUserModelId, string displayName)
+    {
+        if (string.IsNullOrWhiteSpace(appUserModelId)) return;
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO pinned_apps (aumid, display_name, sort_order, pinned_utc)
+                VALUES ($a, $n, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM pinned_apps), $ts)
+                ON CONFLICT(aumid) DO UPDATE SET display_name = excluded.display_name;
+                """;
+            cmd.Parameters.AddWithValue("$a", appUserModelId);
+            cmd.Parameters.AddWithValue("$n", displayName);
+            cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void UnpinApp(string appUserModelId)
+    {
+        if (string.IsNullOrWhiteSpace(appUserModelId)) return;
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM pinned_apps WHERE aumid = $a;";
+            cmd.Parameters.AddWithValue("$a", appUserModelId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public List<string> GetRecentLaunchedAppKeys(int limit = 6)
+    {
+        var list = new List<string>();
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT item_key FROM launch_history
+                WHERE category = 'App'
+                ORDER BY last_launched_utc DESC
+                LIMIT $lim;
+                """;
+            cmd.Parameters.AddWithValue("$lim", Math.Clamp(limit, 1, 20));
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                list.Add(r.GetString(0));
+        }
+        return list;
     }
 
     private static string ComputeSha256Hex(string input)

@@ -11,6 +11,20 @@ public sealed record InstalledWindowsApp(string Name, string AppUserModelId);
 
 public static class AppsFolderService
 {
+    private static readonly Lock CacheLock = new();
+    private static List<InstalledWindowsApp>? _cachedApps;
+
+    public static List<InstalledWindowsApp> GetInstalledAppsCached(bool forceRefresh = false)
+    {
+        lock (CacheLock)
+        {
+            if (!forceRefresh && _cachedApps is { Count: > 0 })
+                return [.. _cachedApps];
+            _cachedApps = GetInstalledApps();
+            return [.. _cachedApps];
+        }
+    }
+
     public static unsafe List<InstalledWindowsApp> GetInstalledApps()
     {
         var apps = new List<InstalledWindowsApp>();
