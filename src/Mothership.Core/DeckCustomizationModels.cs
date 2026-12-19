@@ -10,6 +10,7 @@ public sealed class AppearanceSettings
     [JsonPropertyName("windowOpacity")] public double WindowOpacity { get; set; } = 1.00;
     [JsonPropertyName("terminalEngine")] public string TerminalEngine { get; set; } = "CozyGlass"; // CozyGlass | NativeConPty
     [JsonPropertyName("ambientStarfield")] public bool AmbientStarfield { get; set; } = true;
+    [JsonPropertyName("showMediaPill")] public bool ShowMediaPill { get; set; } = true;
 
     [JsonPropertyName("watermarkEnabled")] public bool WatermarkEnabled { get; set; } = true;
     [JsonPropertyName("watermarkImagePath")] public string WatermarkImagePath { get; set; } = "";

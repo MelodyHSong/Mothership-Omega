@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly PowerShellRouter _psRouter;
     private readonly SystemTelemetryService _telemetry;
     private readonly WidgetHostService _widgets;
+    private readonly MediaNowPlayingService _media = new();
     private readonly Action _summonLauncher;
 
     private AppearanceSettings _appearance;
@@ -68,6 +69,9 @@ public partial class MainWindow : Window
 
         _themes.ThemeChanged += OnThemeChanged;
         _widgets.HudConfigChanged += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
+        _widgets.FocusConfigChanged += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
+        _widgets.FocusTimerTicked += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
+        _media.TrackChanged += (_, snap) => Dispatcher.BeginInvoke(() => RenderMediaPill(snap));
 
         LocationChanged += (_, _) => SyncCrtOverlay();
         SizeChanged += (_, _) => SyncCrtOverlay();
@@ -182,6 +186,7 @@ public partial class MainWindow : Window
         ApplyDualPane(savedDual);
 
         OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, "Ω PS7");
+        _ = _media.InitializeAsync();
         _isInitializing = false;
         UpdateStatusBar();
         Dispatcher.BeginInvoke(SyncCrtOverlay);
@@ -214,6 +219,7 @@ public partial class MainWindow : Window
 
         Opacity = Math.Clamp(_appearance.WindowOpacity, 0.70, 1.0);
         StarfieldLayer.Configure(_appearance.AmbientStarfield, _themes.ActiveTheme);
+        RenderMediaPill(_media.Current);
         DeckExplorer.ApplyWatermark(_appearance);
 
         foreach (var item in TerminalTabs.Items)
@@ -436,6 +442,28 @@ public partial class MainWindow : Window
         BtnWidgetToggle.Style = (Style)Resources[running ? "AccentButton" : "CozyButton"];
         BtnWidgetDrag.Content = cfg.ClickThrough ? "🔒 Locked" : "✥ Dragging";
         BtnWidgetPin.Content = cfg.PinToDesktop ? "📌 Desktop" : "Topmost";
+
+        bool focusOn = _widgets.IsFocusRunning || _widgets.CurrentFocusConfig.Enabled;
+        BtnFocusToggle.Content = focusOn ? "■ Hide Focus Widget" : "🌱 Show Focus Widget";
+        BtnFocusToggle.Style = (Style)Resources[focusOn ? "AccentButton" : "CozyButton"];
+        BtnFocusPlayPause.Content = _widgets.IsFocusTimerActive
+            ? $"⏸ {_widgets.FocusCountdownText}"
+            : $"▶ {_widgets.FocusCountdownText}";
+    }
+
+    private void RenderMediaPill(MediaTrackSnapshot snap)
+    {
+        if (!_appearance.ShowMediaPill || !snap.HasSession)
+        {
+            MediaPillBorder.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ImgMediaArt.Source = snap.Thumbnail;
+        var label = string.IsNullOrWhiteSpace(snap.Artist) ? snap.Title : $"{snap.Title} — {snap.Artist}";
+        TxtMediaTrack.Text = $"♫ {label}";
+        BtnMediaPlayPause.Content = snap.IsPlaying ? "⏸" : "▶";
+        MediaPillBorder.Visibility = Visibility.Visible;
     }
 
     private void SyncActiveTerminalToDirectory(string dir)
@@ -682,6 +710,14 @@ public partial class MainWindow : Window
     private void BtnWidgetPin_Click(object sender, RoutedEventArgs e) { _widgets.ToggleHudPinToDesktop(); RefreshWidgetControls(); }
     private void BtnEditWidgetJson_Click(object sender, RoutedEventArgs e) => OpenFileInEditor(_widgets.HudConfigPath);
 
+    private void BtnFocusToggle_Click(object sender, RoutedEventArgs e) { _widgets.ToggleFocusWidget(); RefreshWidgetControls(); }
+    private void BtnFocusPlayPause_Click(object sender, RoutedEventArgs e) { _widgets.StartOrPauseFocus(); RefreshWidgetControls(); }
+    private void BtnFocusReset_Click(object sender, RoutedEventArgs e) { _widgets.ResetFocus(); RefreshWidgetControls(); }
+
+    private void BtnMediaPrev_Click(object sender, RoutedEventArgs e) => _ = _media.PreviousTrackAsync();
+    private void BtnMediaPlayPause_Click(object sender, RoutedEventArgs e) => _ = _media.TogglePlayPauseAsync();
+    private void BtnMediaNext_Click(object sender, RoutedEventArgs e) => _ = _media.NextTrackAsync();
+
     private void BtnLauncher_Click(object sender, RoutedEventArgs e) => _summonLauncher();
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => Hide();
     private void BtnHide_Click(object sender, RoutedEventArgs e) => Hide();
@@ -712,6 +748,7 @@ public partial class MainWindow : Window
 
         _themes.ThemeChanged -= OnThemeChanged;
         _hotkey?.Dispose();
+        try { _media.Dispose(); } catch { }
         try { _notesView?.Dispose(); } catch { }
         try { _snooperView?.Dispose(); } catch { }
         try { _visorView?.Dispose(); } catch { }

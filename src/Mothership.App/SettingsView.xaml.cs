@@ -58,6 +58,7 @@ public partial class SettingsView : UserControl
         TxtGlassPct.Text = $"{_appearance.GlassOpacity * 100:0}%";
         TxtWinPct.Text = $"{_appearance.WindowOpacity * 100:0}%";
         ChkAmbientStarfield.IsChecked = _appearance.AmbientStarfield;
+        ChkShowMediaPill.IsChecked = _appearance.ShowMediaPill;
         RenderThemeCards();
 
         // 2. Watermark
@@ -112,6 +113,15 @@ public partial class SettingsView : UserControl
         ChkWDisk.IsChecked = w.ShowDisk;
         ChkWNet.IsChecked = w.ShowNetwork;
         ChkWUp.IsChecked = w.ShowUptime;
+
+        // Focus Terrarium Widget
+        ComboFocusMon.ItemsSource = monLabels;
+        var f = _widgets.CurrentFocusConfig;
+        ComboFocusMon.SelectedIndex = Math.Clamp(f.Monitor, 0, Math.Max(0, monitors.Count - 1));
+        SelectComboByText(ComboFocusPreset, $"{f.FocusMinutes}m / {f.BreakMinutes}m");
+        ChkFClick.IsChecked = f.ClickThrough;
+        ChkFPin.IsChecked = f.PinToDesktop;
+        ChkFChime.IsChecked = f.ChimeEnabled;
 
         ChkDeckStartup.IsChecked = StartupRegistryService.IsDeckStartupEnabled();
 
@@ -225,6 +235,7 @@ public partial class SettingsView : UserControl
         _appearance.GlassOpacity = Math.Round(SliderGlassOpacity.Value, 2);
         _appearance.WindowOpacity = Math.Round(SliderWindowOpacity.Value, 2);
         _appearance.AmbientStarfield = ChkAmbientStarfield.IsChecked == true;
+        _appearance.ShowMediaPill = ChkShowMediaPill.IsChecked == true;
         _appearance.TerminalEngine = "CozyGlass";
 
         _appearance.WatermarkEnabled = ChkWatermark.IsChecked == true;
@@ -540,6 +551,35 @@ public partial class SettingsView : UserControl
     {
         _widgets.ToggleHud();
         FlashStatus(_widgets.CurrentHudConfig.Enabled ? "☆ Desktop Widget shown" : "☆ Desktop Widget hidden");
+    }
+
+    private void CommitFocusSettings()
+    {
+        if (_loading) return;
+        var f = _widgets.CurrentFocusConfig;
+        if (ComboFocusMon.SelectedIndex >= 0) f.Monitor = ComboFocusMon.SelectedIndex;
+        var preset = GetComboText(ComboFocusPreset, "25m / 5m");
+        (f.FocusMinutes, f.BreakMinutes) = preset switch
+        {
+            "50m / 10m" => (50, 10),
+            "15m / 3m" => (15, 3),
+            "45m / 15m" => (45, 15),
+            _ => (25, 5),
+        };
+        f.ClickThrough = ChkFClick.IsChecked == true;
+        f.PinToDesktop = ChkFPin.IsChecked == true;
+        f.ChimeEnabled = ChkFChime.IsChecked == true;
+        _widgets.SaveFocusConfig(f, applyLive: true);
+        FlashStatus("🌱 Focus Terrarium updated live");
+    }
+
+    private void FocusSetting_Changed(object sender, SelectionChangedEventArgs e) => CommitFocusSettings();
+    private void FocusCheck_Changed(object sender, RoutedEventArgs e) => CommitFocusSettings();
+
+    private void BtnSettingsToggleFocus_Click(object sender, RoutedEventArgs e)
+    {
+        _widgets.ToggleFocusWidget();
+        FlashStatus(_widgets.CurrentFocusConfig.Enabled ? "🌱 Focus Terrarium shown" : "🌱 Focus Terrarium hidden");
     }
 
     private void ChkDeckStartup_Click(object sender, RoutedEventArgs e)

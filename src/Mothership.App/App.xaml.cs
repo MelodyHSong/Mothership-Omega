@@ -301,7 +301,13 @@ public partial class App : Application
             lines.Add($"Telemetry: RAM {sysSnap.RamUsedGb:0.0}/{sysSnap.RamTotalGb:0}GB ({sysSnap.RamPercent:0}%), Disk {sysSnap.DiskFreeGb:0}GB free, AppGroups={impactGroups.Count}");
 
             using var widgetHost = new WidgetHostService(telemetry);
-            lines.Add($"WidgetHost: loaded '{widgetHost.CurrentHudConfig.Name}' (anchor={widgetHost.CurrentHudConfig.Anchor}, clickThrough={widgetHost.CurrentHudConfig.ClickThrough})");
+            lines.Add($"WidgetHost: loaded '{widgetHost.CurrentHudConfig.Name}' (net={widgetHost.CurrentHudConfig.ShowNetwork}) & '{widgetHost.CurrentFocusConfig.Name}' ({widgetHost.CurrentFocusConfig.FocusMinutes}/{widgetHost.CurrentFocusConfig.BreakMinutes}m)");
+
+            using (var media = new MediaNowPlayingService())
+            {
+                await media.InitializeAsync();
+                lines.Add($"MediaSMTC: hasSession={media.Current.HasSession} title='{media.Current.Title}'");
+            }
 
             // UI Polish: Appearance + Sidebar customization persistence check
             var appCfg = DeckCustomizationStore.LoadAppearance(db);

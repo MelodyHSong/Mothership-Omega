@@ -19,15 +19,26 @@ public sealed class WidgetHostService : IDisposable
     private readonly SystemTelemetryService _telemetry;
     private readonly string _widgetsDir;
     private readonly string _hudConfigPath;
+    private readonly string _focusConfigPath;
     private NativeTelemetryWidget? _hudWindow;
+    private FocusTerrariumWidget? _focusWindow;
     private FileSystemWatcher? _watcher;
     private Timer? _debounce;
 
     public WidgetConfig CurrentHudConfig { get; private set; } = new();
+    public FocusWidgetConfig CurrentFocusConfig { get; private set; } = new();
+
     public bool IsHudRunning => _hudWindow is not null && _hudWindow.IsVisible;
+    public bool IsFocusRunning => _focusWindow is not null && _focusWindow.IsVisible;
+    public bool IsFocusTimerActive => _focusWindow is not null && _focusWindow.IsRunning;
+    public string FocusCountdownText => _focusWindow?.FormattedCountdown ?? $"{CurrentFocusConfig.FocusMinutes:00}:00";
+
     public string HudConfigPath => _hudConfigPath;
+    public string FocusConfigPath => _focusConfigPath;
 
     public event EventHandler<WidgetConfig>? HudConfigChanged;
+    public event EventHandler<FocusWidgetConfig>? FocusConfigChanged;
+    public event EventHandler? FocusTimerTicked;
 
     public WidgetHostService(SystemTelemetryService telemetry)
     {
@@ -35,8 +46,10 @@ public sealed class WidgetHostService : IDisposable
         _widgetsDir = Path.Combine(MothershipPaths.Root, "widgets");
         Directory.CreateDirectory(_widgetsDir);
         _hudConfigPath = Path.Combine(_widgetsDir, "telemetry-hud.json");
+        _focusConfigPath = Path.Combine(_widgetsDir, "focus-terrarium.json");
 
         CurrentHudConfig = LoadHudConfig();
+        CurrentFocusConfig = LoadFocusConfig();
         StartWatcher();
     }
 
@@ -55,64 +68,88 @@ public sealed class WidgetHostService : IDisposable
         return new WidgetConfig();
     }
 
+    public FocusWidgetConfig LoadFocusConfig()
+    {
+        if (File.Exists(_focusConfigPath))
+        {
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<FocusWidgetConfig>(File.ReadAllText(_focusConfigPath), JsonOpts);
+                if (parsed is not null)
+                    return parsed;
+            }
+            catch { }
+        }
+        return new FocusWidgetConfig();
+    }
+
     public void SaveHudConfig(WidgetConfig cfg, bool applyLive = true)
     {
         CurrentHudConfig = cfg;
-        try
-        {
-            File.WriteAllText(_hudConfigPath, JsonSerializer.Serialize(cfg, JsonOpts) + Environment.NewLine);
-        }
-        catch { }
+        try { File.WriteAllText(_hudConfigPath, JsonSerializer.Serialize(cfg, JsonOpts) + Environment.NewLine); } catch { }
 
         if (applyLive)
-            ApplyLiveOnUiThread(cfg);
+            ApplyHudLiveOnUiThread(cfg);
 
         HudConfigChanged?.Invoke(this, cfg);
     }
 
-    public void ShowHud()
+    public void SaveFocusConfig(FocusWidgetConfig cfg, bool applyLive = true)
     {
-        CurrentHudConfig.Enabled = true;
-        SaveHudConfig(CurrentHudConfig, applyLive: true);
+        CurrentFocusConfig = cfg;
+        try { File.WriteAllText(_focusConfigPath, JsonSerializer.Serialize(cfg, JsonOpts) + Environment.NewLine); } catch { }
+
+        if (applyLive)
+            ApplyFocusLiveOnUiThread(cfg);
+
+        FocusConfigChanged?.Invoke(this, cfg);
     }
 
-    public void HideHud()
+    public void ShowHud() { CurrentHudConfig.Enabled = true; SaveHudConfig(CurrentHudConfig, applyLive: true); }
+    public void HideHud() { CurrentHudConfig.Enabled = false; SaveHudConfig(CurrentHudConfig, applyLive: true); }
+    public void ToggleHud() { if (IsHudRunning) HideHud(); else ShowHud(); }
+    public void ToggleHudClickThrough() { CurrentHudConfig.ClickThrough = !CurrentHudConfig.ClickThrough; SaveHudConfig(CurrentHudConfig, applyLive: true); }
+    public void ToggleHudPinToDesktop() { CurrentHudConfig.PinToDesktop = !CurrentHudConfig.PinToDesktop; SaveHudConfig(CurrentHudConfig, applyLive: true); }
+    public void SetHudMonitor(int monitorIndex) { CurrentHudConfig.Monitor = monitorIndex; SaveHudConfig(CurrentHudConfig, applyLive: true); }
+
+    public void ToggleFocusWidget()
     {
-        CurrentHudConfig.Enabled = false;
-        SaveHudConfig(CurrentHudConfig, applyLive: true);
+        CurrentFocusConfig.Enabled = !IsFocusRunning;
+        SaveFocusConfig(CurrentFocusConfig, applyLive: true);
     }
 
-    public void ToggleHud()
+    public void StartOrPauseFocus()
     {
-        if (IsHudRunning) HideHud();
-        else ShowHud();
+        if (!IsFocusRunning)
+        {
+            CurrentFocusConfig.Enabled = true;
+            SaveFocusConfig(CurrentFocusConfig, applyLive: true);
+        }
+        Application.Current?.Dispatcher.Invoke(() => _focusWindow?.ToggleStartPause());
+        FocusTimerTicked?.Invoke(this, EventArgs.Empty);
     }
 
-    public void ToggleHudClickThrough()
+    public void ResetFocus()
     {
-        CurrentHudConfig.ClickThrough = !CurrentHudConfig.ClickThrough;
-        SaveHudConfig(CurrentHudConfig, applyLive: true);
+        Application.Current?.Dispatcher.Invoke(() => _focusWindow?.ResetTimer());
+        FocusTimerTicked?.Invoke(this, EventArgs.Empty);
     }
 
-    public void ToggleHudPinToDesktop()
+    public void ToggleFocusClickThrough()
     {
-        CurrentHudConfig.PinToDesktop = !CurrentHudConfig.PinToDesktop;
-        SaveHudConfig(CurrentHudConfig, applyLive: true);
-    }
-
-    public void SetHudMonitor(int monitorIndex)
-    {
-        CurrentHudConfig.Monitor = monitorIndex;
-        SaveHudConfig(CurrentHudConfig, applyLive: true);
+        CurrentFocusConfig.ClickThrough = !CurrentFocusConfig.ClickThrough;
+        SaveFocusConfig(CurrentFocusConfig, applyLive: true);
     }
 
     public void ApplyOnStartupIfEnabled()
     {
         if (CurrentHudConfig.Enabled)
-            ApplyLiveOnUiThread(CurrentHudConfig);
+            ApplyHudLiveOnUiThread(CurrentHudConfig);
+        if (CurrentFocusConfig.Enabled)
+            ApplyFocusLiveOnUiThread(CurrentFocusConfig);
     }
 
-    private void ApplyLiveOnUiThread(WidgetConfig cfg)
+    private void ApplyHudLiveOnUiThread(WidgetConfig cfg)
     {
         Application.Current?.Dispatcher.Invoke(() =>
         {
@@ -137,6 +174,32 @@ public sealed class WidgetHostService : IDisposable
         });
     }
 
+    private void ApplyFocusLiveOnUiThread(FocusWidgetConfig cfg)
+    {
+        Application.Current?.Dispatcher.Invoke(() =>
+        {
+            if (cfg.Enabled)
+            {
+                if (_focusWindow is null)
+                {
+                    _focusWindow = new FocusTerrariumWidget(cfg, updated => SaveFocusConfig(updated, applyLive: false));
+                    _focusWindow.TimerStateChanged += (_, _) => FocusTimerTicked?.Invoke(this, EventArgs.Empty);
+                    _focusWindow.Show();
+                }
+                else
+                {
+                    if (!_focusWindow.IsVisible) _focusWindow.Show();
+                    _focusWindow.ApplyConfig(cfg);
+                }
+            }
+            else if (_focusWindow is not null)
+            {
+                _focusWindow.Close();
+                _focusWindow = null;
+            }
+        });
+    }
+
     private void StartWatcher()
     {
         _watcher = new FileSystemWatcher(_widgetsDir, "*.json")
@@ -144,15 +207,25 @@ public sealed class WidgetHostService : IDisposable
             NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName,
             EnableRaisingEvents = true,
         };
-        _watcher.Changed += (_, _) =>
+        _watcher.Changed += (_, args) =>
         {
             _debounce?.Dispose();
             _debounce = new Timer(_ =>
             {
-                var reloaded = LoadHudConfig();
-                CurrentHudConfig = reloaded;
-                ApplyLiveOnUiThread(reloaded);
-                HudConfigChanged?.Invoke(this, reloaded);
+                if (args.Name?.Equals("focus-terrarium.json", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    var reloadedF = LoadFocusConfig();
+                    CurrentFocusConfig = reloadedF;
+                    ApplyFocusLiveOnUiThread(reloadedF);
+                    FocusConfigChanged?.Invoke(this, reloadedF);
+                }
+                else
+                {
+                    var reloaded = LoadHudConfig();
+                    CurrentHudConfig = reloaded;
+                    ApplyHudLiveOnUiThread(reloaded);
+                    HudConfigChanged?.Invoke(this, reloaded);
+                }
             }, null, 180, Timeout.Infinite);
         };
     }
@@ -165,6 +238,11 @@ public sealed class WidgetHostService : IDisposable
         {
             try { _hudWindow.Close(); } catch { }
             _hudWindow = null;
+        }
+        if (_focusWindow is not null)
+        {
+            try { _focusWindow.Close(); } catch { }
+            _focusWindow = null;
         }
     }
 }

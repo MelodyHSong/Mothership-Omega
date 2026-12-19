@@ -406,6 +406,26 @@
                                                 FontSize="10.5"
                                                 Style="{StaticResource CozyButton}"
                                                 Click="BtnEditWidgetJson_Click" />
+
+                                        <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,8,0,7" />
+
+                                        <TextBlock Text="🌱 ORBITAL FOCUS TERRARIUM"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="9"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource BrushSuccess}"
+                                                   Margin="0,0,0,5" />
+                                        <Button x:Name="BtnFocusToggle"
+                                                Content="🌱 Show Focus Widget"
+                                                Padding="6,3"
+                                                FontSize="10.5"
+                                                Style="{StaticResource CozyButton}"
+                                                Margin="0,0,0,5"
+                                                Click="BtnFocusToggle_Click" />
+                                        <UniformGrid Columns="2">
+                                            <Button x:Name="BtnFocusPlayPause" Content="▶ 25:00" Margin="0,0,3,0" Padding="4,3" FontSize="10" Style="{StaticResource CozyButton}" Click="BtnFocusPlayPause_Click" />
+                                            <Button Content="↺ Reset" Margin="3,0,0,0" Padding="4,3" FontSize="10" Style="{StaticResource CozyButton}" Click="BtnFocusReset_Click" />
+                                        </UniformGrid>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -507,26 +527,67 @@
                 </Grid>
             </Grid>
 
-            <!-- Bottom Status Strip -->
+            <!-- Bottom Status Strip (Left Telemetry • Center Now-Playing SMTC Pill • Right Engine Info) -->
             <Border Grid.Row="2"
                     Background="{DynamicResource BrushPanel}"
                     BorderBrush="{DynamicResource BrushBorderSubtle}"
                     BorderThickness="0,1,0,0"
                     Padding="14,0">
-                <DockPanel VerticalAlignment="Center">
+                <Grid VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
                     <TextBlock x:Name="TxtStatusLeft"
-                               Text="☆ Bioluminescent Dusk  •  Acrylic Glass"
+                               Grid.Column="0"
+                               Text="☆ Bioluminescent Dusk  •  ClearGlass"
                                FontFamily="{DynamicResource FontUi}"
                                FontSize="11"
                                Foreground="{DynamicResource BrushTextSecondary}"
-                               DockPanel.Dock="Left" />
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+
+                    <!-- Sleek Now-Playing SMTC Pill (auto-hides when nothing is playing) -->
+                    <Border x:Name="MediaPillBorder"
+                            Grid.Column="1"
+                            Visibility="Collapsed"
+                            Background="{DynamicResource BrushPanelElevated}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="8,1"
+                            Margin="10,0"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="16" Height="16" CornerRadius="3" ClipToBounds="True" Margin="0,0,6,0" Background="{DynamicResource BrushCanvas}">
+                                <Image x:Name="ImgMediaArt" Stretch="UniformToFill" />
+                            </Border>
+                            <TextBlock x:Name="TxtMediaTrack"
+                                       Text="♫ Track"
+                                       FontFamily="{DynamicResource FontUi}"
+                                       FontSize="10.5"
+                                       Foreground="{DynamicResource BrushTextPrimary}"
+                                       MaxWidth="260"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0" />
+                            <Button Content="⏮" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="4,0" FontSize="10" Click="BtnMediaPrev_Click" ToolTip="Previous track" />
+                            <Button x:Name="BtnMediaPlayPause" Content="⏯" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="5,0" FontSize="10.5" Foreground="{DynamicResource BrushAccentPrimary}" Click="BtnMediaPlayPause_Click" ToolTip="Play / Pause" />
+                            <Button Content="⏭" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="4,0" FontSize="10" Click="BtnMediaNext_Click" ToolTip="Next track" />
+                        </StackPanel>
+                    </Border>
+
                     <TextBlock x:Name="TxtStatusRight"
+                               Grid.Column="2"
                                Text="Cozy Alien Glass • CRT Overlay • .NET 10 LTS"
                                FontFamily="{DynamicResource FontMono}"
                                FontSize="10"
                                Foreground="{DynamicResource BrushTextMuted}"
-                               HorizontalAlignment="Right" />
-                </DockPanel>
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Center" />
+                </Grid>
             </Border>
         </Grid>
     </Border>
