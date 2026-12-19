@@ -98,12 +98,17 @@ public partial class MainWindow : Window
         DeckExplorer.OpenInNotesRequested += (_, file) => OpenStellarNotes(file);
         DeckExplorer.SnoopFolderRequested += (_, dir) => OpenStellarSnooper(dir, mapTree: false);
         DeckExplorer.MapTreeRequested += (_, dir) => OpenStellarSnooper(dir, mapTree: true);
-        DeckExplorer.CurrentDirectoryChanged += (_, _) => UpdateStatusBar();
+        DeckExplorer.CurrentDirectoryChanged += (_, _) =>
+        {
+            UpdateStatusBar();
+            SaveWorkspaceSession();
+        };
 
         DeckEditor.GetActiveThemePath = () => Path.Combine(MothershipPaths.ThemesDir, $"{_themes.ActiveTheme.Id}.json");
         DeckEditor.GetWidgetConfigPath = () => _widgets.HudConfigPath;
         DeckEditor.RunScriptRequested += (_, req) => OpenTerminalTab(req.Runtime, req.Directory, req.TabTitle, req.Command);
         DeckEditor.FileSaved += (_, savedPath) => UpdateStatusBar($"Saved {Path.GetFileName(savedPath)} (live hot-reload active)");
+        DeckEditor.SessionChanged += (_, _) => SaveWorkspaceSession();
     }
 
     public void ForceClose()
@@ -224,17 +229,43 @@ public partial class MainWindow : Window
 
         ApplyAppearanceLive(_appearance);
 
-        var savedLayout = _db.GetSetting("deck_layout", "split");
+        var session = WorkspaceSessionStore.Load(_db);
+        var savedLayout = session?.LayoutMode ?? _db.GetSetting("deck_layout", "split");
         ApplyLayoutMode(savedLayout);
 
-        var savedDual = _db.GetSetting("dual_pane", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+        var savedDual = session?.DualPane ?? _db.GetSetting("dual_pane", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
         ApplyDualPane(savedDual);
+
+        if (session is not null)
+        {
+            DeckExplorer.RestoreSession(session);
+            DeckEditor.RestoreSession(session.ForgeWorkspaceRoot, session.ForgeOpenFiles, session.ForgeActiveFile);
+        }
 
         OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, "Ω PS7");
         _ = _media.InitializeAsync();
         _isInitializing = false;
         UpdateStatusBar();
         Dispatcher.BeginInvoke(SyncCrtOverlay);
+    }
+
+    public void SaveWorkspaceSession()
+    {
+        if (_isInitializing) return;
+        try
+        {
+            var state = new WorkspaceSessionState
+            {
+                LayoutMode = _layoutMode == "settings" ? _db.GetSetting("deck_layout", "split") : _layoutMode,
+            };
+            DeckExplorer.ExportSession(state);
+            var (forgeRoot, forgeFiles, forgeActive) = DeckEditor.ExportSession();
+            state.ForgeWorkspaceRoot = forgeRoot;
+            state.ForgeOpenFiles = forgeFiles;
+            state.ForgeActiveFile = forgeActive;
+            WorkspaceSessionStore.Save(_db, state);
+        }
+        catch { }
     }
 
     private void ApplyAppearanceLive(AppearanceSettings appearance)
@@ -464,7 +495,10 @@ public partial class MainWindow : Window
         }
 
         if (!_isInitializing && _layoutMode != "settings")
+        {
             _db.SetSetting("deck_layout", _layoutMode);
+            SaveWorkspaceSession();
+        }
 
         Dispatcher.BeginInvoke(SyncCrtOverlay);
     }
@@ -476,7 +510,10 @@ public partial class MainWindow : Window
         if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "impact" or "editor" or "settings")
             ApplyLayoutMode("split");
         if (!_isInitializing)
+        {
             _db.SetSetting("dual_pane", enabled ? "true" : "false");
+            SaveWorkspaceSession();
+        }
     }
 
     private void RefreshWidgetControls()
@@ -797,6 +834,7 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        SaveWorkspaceSession();
         if (!_allowClose)
         {
             e.Cancel = true;

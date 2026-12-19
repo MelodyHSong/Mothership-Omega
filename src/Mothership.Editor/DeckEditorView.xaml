@@ -77,11 +77,14 @@
             <!-- Row 0: Forge Top Toolbar -->
             <DockPanel Grid.Row="0" Margin="0,0,0,8">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnQuickOpen" Content="⌕ Ctrl+P" Style="{StaticResource EdBtn}" Margin="0,0,4,0" Click="BtnQuickOpen_Click" ToolTip="Fuzzy Quick-Open file in workspace (Ctrl+P)" />
+                    <Button x:Name="BtnFindBar" Content="Find" Style="{StaticResource EdBtn}" Margin="0,0,4,0" Click="BtnFindBar_Click" ToolTip="Find &amp; Replace in active file (Ctrl+F / Ctrl+H)" />
+                    <Button x:Name="BtnMdPreview" Content="👁 Preview" Style="{StaticResource EdBtn}" Margin="0,0,4,0" Click="BtnMdPreview_Click" ToolTip="Toggle Live Split Markdown Preview" />
                     <Button x:Name="BtnToggleDiff" Content="⎇ Diff" Style="{StaticResource EdBtn}" Margin="0,0,6,0" Click="BtnToggleDiff_Click" ToolTip="Toggle live Git diff for the active file" />
                     <Button Content="▶ PS 7" Style="{StaticResource EdBtn}" Margin="0,0,3,0" Click="BtnRunPs7_Click" ToolTip="Run active script in PowerShell 7 tab" />
                     <Button Content="▶ PS 5.1" Style="{StaticResource EdBtn}" Margin="0,0,3,0" Click="BtnRunPs51_Click" ToolTip="Run active script in Windows PowerShell 5.1 tab" />
                     <Button Content="▶ Py" Style="{StaticResource EdBtn}" Margin="0,0,6,0" Click="BtnRunPy_Click" ToolTip="Run active script with Python" />
-                    <Button Content="☆ Save (Ctrl+S)" Style="{StaticResource EdAccentBtn}" Click="BtnSave_Click" />
+                    <Button Content="☆ Save" Style="{StaticResource EdAccentBtn}" Click="BtnSave_Click" ToolTip="Save active file (Ctrl+S)" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -182,33 +185,50 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="1.15*" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="1*" />
                             </Grid.RowDefinitions>
 
-                            <!-- Branch Pill + Stage All -->
-                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <!-- Branch Switcher + New Branch + Stage All -->
+                            <DockPanel Grid.Row="0" Margin="0,0,0,5">
                                 <Button x:Name="BtnStageAll"
                                         DockPanel.Dock="Right"
                                         Content="+ All"
                                         Style="{StaticResource EdBtn}"
                                         Padding="6,2"
                                         FontSize="9.5"
+                                        Margin="3,0,0,0"
                                         Click="BtnStageAll_Click"
                                         ToolTip="Stage all working tree changes (git add -A)" />
-                                <TextBlock x:Name="TxtGitBranch"
-                                           Text="⎇ Checking Git..."
-                                           FontFamily="{DynamicResource FontMono}"
-                                           FontSize="10.5"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource BrushAccentPrimary}"
-                                           TextTrimming="CharacterEllipsis"
-                                           VerticalAlignment="Center" />
+                                <Button x:Name="BtnNewBranch"
+                                        DockPanel.Dock="Right"
+                                        Content="+⎇"
+                                        Style="{StaticResource EdBtn}"
+                                        Padding="5,2"
+                                        FontSize="9.5"
+                                        Margin="4,0,0,0"
+                                        Click="BtnNewBranch_Click"
+                                        ToolTip="Create and switch to a new Git branch" />
+                                <ComboBox x:Name="ComboGitBranch"
+                                          FontFamily="{DynamicResource FontMono}"
+                                          FontSize="10"
+                                          Padding="6,3"
+                                          SelectionChanged="ComboGitBranch_SelectionChanged"
+                                          ToolTip="Switch local Git branch" />
                             </DockPanel>
 
+                            <!-- Daily Git Remote & Stash Bar: Pull | Push | Stash | Pop -->
+                            <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,6">
+                                <Button x:Name="BtnGitPull" Content="↓ Pull" Style="{StaticResource EdBtn}" Padding="3,2" FontSize="9.5" Margin="0,0,3,0" Click="BtnGitPull_Click" ToolTip="Pull fast-forward updates (git pull --ff-only)" />
+                                <Button x:Name="BtnGitPush" Content="↑ Push" Style="{StaticResource EdBtn}" Padding="3,2" FontSize="9.5" Margin="0,0,3,0" Click="BtnGitPush_Click" ToolTip="Push current branch to remote (git push)" />
+                                <Button x:Name="BtnGitStash" Content="⊟ Stash" Style="{StaticResource EdBtn}" Padding="3,2" FontSize="9.5" Margin="0,0,3,0" Click="BtnGitStash_Click" ToolTip="Stash uncommitted &amp; untracked changes" />
+                                <Button x:Name="BtnGitPop" Content="⊞ Pop" Style="{StaticResource EdBtn}" Padding="3,2" FontSize="9.5" Click="BtnGitPop_Click" ToolTip="Pop latest Git stash" />
+                            </UniformGrid>
+
                             <!-- Quick Commit Bar -->
-                            <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                            <DockPanel Grid.Row="2" Margin="0,0,0,8">
                                 <Button DockPanel.Dock="Right"
                                         Content="✓"
                                         Style="{StaticResource EdAccentBtn}"
@@ -233,7 +253,7 @@
                             </DockPanel>
 
                             <!-- Changed Files List -->
-                            <DockPanel Grid.Row="2" Margin="0,0,0,6">
+                            <DockPanel Grid.Row="3" Margin="0,0,0,6">
                                 <TextBlock DockPanel.Dock="Top"
                                            Text="CHANGED FILES"
                                            FontFamily="{DynamicResource FontMono}"
@@ -246,10 +266,10 @@
                                 </ScrollViewer>
                             </DockPanel>
 
-                            <Separator Grid.Row="3" Background="{DynamicResource BrushBorderSubtle}" Margin="0,2,0,6" />
+                            <Separator Grid.Row="4" Background="{DynamicResource BrushBorderSubtle}" Margin="0,2,0,6" />
 
                             <!-- Recent Commits History -->
-                            <DockPanel Grid.Row="4">
+                            <DockPanel Grid.Row="5">
                                 <TextBlock DockPanel.Dock="Top"
                                            Text="RECENT COMMITS (CLICK FOR DIFF)"
                                            FontFamily="{DynamicResource FontMono}"
@@ -274,21 +294,112 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- Compact Multi-File Tab Strip -->
-                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                        <Button DockPanel.Dock="Right"
-                                Content="+"
-                                Style="{StaticResource EdBtn}"
-                                Padding="8,2"
-                                Margin="4,0,0,0"
-                                Click="BtnNewTab_Click"
-                                ToolTip="New Untitled Scratch Tab" />
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                            <StackPanel x:Name="TabStripPanel" Orientation="Horizontal" VerticalAlignment="Center" />
-                        </ScrollViewer>
-                    </DockPanel>
+                    <!-- Compact Multi-File Tab Strip + Inline Find & Replace Bar -->
+                    <StackPanel Grid.Row="0" Margin="0,0,0,6">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right"
+                                    Content="+"
+                                    Style="{StaticResource EdBtn}"
+                                    Padding="8,2"
+                                    Margin="4,0,0,0"
+                                    Click="BtnNewTab_Click"
+                                    ToolTip="New Untitled Scratch Tab" />
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="TabStripPanel" Orientation="Horizontal" VerticalAlignment="Center" />
+                            </ScrollViewer>
+                        </DockPanel>
 
-                    <!-- Code Surface + Optional Live Git Diff Viewer (also accepts dropped files!) -->
+                        <!-- Inline Ctrl+F / Ctrl+H Find & Replace Bar -->
+                        <Border x:Name="FindReplaceBar"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource BrushPanelElevated}"
+                                BorderBrush="{DynamicResource BrushAccentPrimary}"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="8,5"
+                                Margin="0,6,0,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Row 0: Find -->
+                                <DockPanel Grid.Row="0">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtFindMatches"
+                                                   Text="0 / 0"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="10"
+                                                   Foreground="{DynamicResource BrushTextMuted}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="6,0,8,0" />
+                                        <CheckBox x:Name="ChkFindCase"
+                                                  Content="Aa"
+                                                  Foreground="{DynamicResource BrushTextSecondary}"
+                                                  FontFamily="{DynamicResource FontMono}"
+                                                  FontSize="10.5"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,6,0"
+                                                  ToolTip="Match case"
+                                                  Click="ChkFindCase_Click" />
+                                        <Button Content="↑" Style="{StaticResource EdBtn}" Padding="6,2" Margin="0,0,3,0" Click="BtnFindPrev_Click" ToolTip="Previous match (Shift+Enter)" />
+                                        <Button Content="↓" Style="{StaticResource EdBtn}" Padding="6,2" Margin="0,0,4,0" Click="BtnFindNext_Click" ToolTip="Next match (Enter)" />
+                                        <Button x:Name="BtnToggleReplaceRow" Content="⇄" Style="{StaticResource EdBtn}" Padding="6,2" Margin="0,0,4,0" Click="BtnToggleReplaceRow_Click" ToolTip="Toggle Replace row (Ctrl+H)" />
+                                        <Button Content="✕" Style="{StaticResource EdBtn}" Padding="6,2" Foreground="{DynamicResource BrushDestructive}" Click="BtnCloseFindBar_Click" ToolTip="Close Find bar (Esc)" />
+                                    </StackPanel>
+
+                                    <Border Background="{DynamicResource BrushCanvas}"
+                                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="7,2">
+                                        <DockPanel>
+                                            <TextBlock Text="Find:" FontFamily="{DynamicResource FontMono}" FontSize="10" Foreground="{DynamicResource BrushAccentPrimary}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBox x:Name="TxtFindQuery"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="{DynamicResource BrushTextPrimary}"
+                                                     CaretBrush="{DynamicResource BrushAccentPrimary}"
+                                                     FontFamily="{DynamicResource FontMono}"
+                                                     FontSize="11.5"
+                                                     VerticalContentAlignment="Center"
+                                                     TextChanged="TxtFindQuery_TextChanged"
+                                                     KeyDown="TxtFindQuery_KeyDown" />
+                                        </DockPanel>
+                                    </Border>
+                                </DockPanel>
+
+                                <!-- Row 1: Replace (toggleable) -->
+                                <DockPanel x:Name="ReplaceRow" Grid.Row="1" Visibility="Collapsed" Margin="0,5,0,0">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                                        <Button Content="Replace" Style="{StaticResource EdBtn}" Padding="8,2" FontSize="10.5" Margin="0,0,4,0" Click="BtnReplaceOne_Click" />
+                                        <Button Content="Replace All" Style="{StaticResource EdAccentBtn}" Padding="8,2" FontSize="10.5" Click="BtnReplaceAll_Click" />
+                                    </StackPanel>
+                                    <Border Background="{DynamicResource BrushCanvas}"
+                                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="7,2">
+                                        <DockPanel>
+                                            <TextBlock Text="With:" FontFamily="{DynamicResource FontMono}" FontSize="10" Foreground="{DynamicResource BrushAccentSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBox x:Name="TxtReplaceText"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="{DynamicResource BrushTextPrimary}"
+                                                     CaretBrush="{DynamicResource BrushAccentPrimary}"
+                                                     FontFamily="{DynamicResource FontMono}"
+                                                     FontSize="11.5"
+                                                     VerticalContentAlignment="Center"
+                                                     KeyDown="TxtReplaceText_KeyDown" />
+                                        </DockPanel>
+                                    </Border>
+                                </DockPanel>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Code Surface + Live Split Markdown Preview + Live Git Diff + Ctrl+P Quick-Open -->
                     <Border Grid.Row="1"
                             Background="{DynamicResource BrushViewport}"
                             BorderBrush="{DynamicResource BrushBorderSubtle}"
@@ -300,16 +411,56 @@
                             DragOver="ForgeSurface_DragOver"
                             Drop="ForgeSurface_Drop">
                         <Grid>
-                            <!-- Mode A: AvalonEdit Code & Config Editor -->
-                            <avalon:TextEditor x:Name="CodeEditor"
-                                               Background="Transparent"
-                                               Foreground="{DynamicResource BrushTextPrimary}"
-                                               LineNumbersForeground="{DynamicResource BrushTextMuted}"
-                                               FontFamily="{DynamicResource FontMono}"
-                                               FontSize="12.5"
-                                               ShowLineNumbers="True"
-                                               WordWrap="False"
-                                               TextChanged="CodeEditor_TextChanged" />
+                            <!-- Mode A: AvalonEdit Code Editor + Optional Live Split Markdown Preview -->
+                            <Grid x:Name="EditorSplitGrid">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition x:Name="MdPreviewSplitterCol" Width="0" />
+                                    <ColumnDefinition x:Name="MdPreviewCol" Width="0" />
+                                </Grid.ColumnDefinitions>
+
+                                <avalon:TextEditor x:Name="CodeEditor"
+                                                   Grid.Column="0"
+                                                   Background="Transparent"
+                                                   Foreground="{DynamicResource BrushTextPrimary}"
+                                                   LineNumbersForeground="{DynamicResource BrushTextMuted}"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="12.5"
+                                                   ShowLineNumbers="True"
+                                                   WordWrap="False"
+                                                   TextChanged="CodeEditor_TextChanged" />
+
+                                <GridSplitter x:Name="MdPreviewSplitter"
+                                              Grid.Column="1"
+                                              Width="6"
+                                              HorizontalAlignment="Stretch"
+                                              Background="Transparent"
+                                              Visibility="Collapsed" />
+
+                                <Border x:Name="MdPreviewBorder"
+                                        Grid.Column="2"
+                                        Visibility="Collapsed"
+                                        Background="{DynamicResource BrushCanvas}"
+                                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                        BorderThickness="1,0,0,0"
+                                        CornerRadius="0,6,6,0">
+                                    <DockPanel>
+                                        <DockPanel DockPanel.Dock="Top" Margin="10,6,8,4">
+                                            <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource EdBtn}" Padding="5,1" FontSize="10" Click="BtnMdPreview_Click" />
+                                            <TextBlock Text="👁 LIVE MARKDOWN PREVIEW"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="9.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource BrushAccentPrimary}"
+                                                       VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <FlowDocumentScrollViewer x:Name="MdPreviewViewer"
+                                                                  Background="Transparent"
+                                                                  VerticalScrollBarVisibility="Auto"
+                                                                  IsToolBarVisible="False" />
+                                    </DockPanel>
+                                </Border>
+                            </Grid>
 
                             <!-- Mode B: Live Color-Coded Git Diff Viewer -->
                             <Grid x:Name="DiffOverlay" Visibility="Collapsed">
@@ -342,6 +493,133 @@
                                     <StackPanel x:Name="DiffLinesPanel" />
                                 </ScrollViewer>
                             </Grid>
+
+                            <!-- Mode C: Ctrl+P Quick-Open Fuzzy File Switcher Overlay -->
+                            <Border x:Name="QuickOpenOverlay"
+                                    Visibility="Collapsed"
+                                    Background="#88090C12"
+                                    MouseDown="QuickOpenBackdrop_MouseDown">
+                                <Border Width="520"
+                                        MaxHeight="360"
+                                        VerticalAlignment="Top"
+                                        Margin="0,24,0,0"
+                                        Background="{DynamicResource BrushCanvasOpaque}"
+                                        BorderBrush="{DynamicResource BrushAccentPrimary}"
+                                        BorderThickness="1.2"
+                                        CornerRadius="10"
+                                        Padding="12"
+                                        MouseDown="QuickOpenCard_MouseDown">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="22" ShadowDepth="6" Opacity="0.6" Color="#000000" />
+                                    </Border.Effect>
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="8" />
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <Border Grid.Row="0"
+                                                Background="{DynamicResource BrushPanelElevated}"
+                                                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                                BorderThickness="1"
+                                                CornerRadius="7"
+                                                Padding="9,6">
+                                            <DockPanel>
+                                                <TextBlock Text="⌕"
+                                                           FontFamily="{DynamicResource FontMono}"
+                                                           FontSize="13"
+                                                           Foreground="{DynamicResource BrushAccentPrimary}"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,8,0" />
+                                                <TextBox x:Name="TxtQuickOpenQuery"
+                                                         Background="Transparent"
+                                                         BorderThickness="0"
+                                                         Foreground="{DynamicResource BrushTextPrimary}"
+                                                         CaretBrush="{DynamicResource BrushAccentPrimary}"
+                                                         FontFamily="{DynamicResource FontUi}"
+                                                         FontSize="13"
+                                                         VerticalContentAlignment="Center"
+                                                         TextChanged="TxtQuickOpenQuery_TextChanged"
+                                                         PreviewKeyDown="TxtQuickOpenQuery_PreviewKeyDown" />
+                                            </DockPanel>
+                                        </Border>
+
+                                        <ListBox x:Name="QuickOpenList"
+                                                 Grid.Row="2"
+                                                 MaxHeight="240"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 MouseDoubleClick="QuickOpenList_MouseDoubleClick">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                    <Setter Property="Padding" Value="8,5" />
+                                                    <Setter Property="Margin" Value="0,1" />
+                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="ListBoxItem">
+                                                                <Border x:Name="Bd"
+                                                                        Background="{TemplateBinding Background}"
+                                                                        CornerRadius="6"
+                                                                        Padding="{TemplateBinding Padding}">
+                                                                    <ContentPresenter />
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsSelected" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
+                                                                    </Trigger>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel>
+                                                        <TextBlock Text="{Binding RelativePath}"
+                                                                   DockPanel.Dock="Right"
+                                                                   FontFamily="{DynamicResource FontMono}"
+                                                                   FontSize="9.5"
+                                                                   Foreground="{DynamicResource BrushTextMuted}"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="10,0,0,0"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   MaxWidth="260" />
+                                                        <TextBlock Text="{Binding FileName}"
+                                                                   FontFamily="{DynamicResource FontUi}"
+                                                                   FontSize="12"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource BrushTextPrimary}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+
+                                        <DockPanel Grid.Row="3" Margin="2,6,2,0">
+                                            <TextBlock x:Name="TxtQuickOpenHint"
+                                                       Text="Quick-Open Workspace Files"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="9.5"
+                                                       Foreground="{DynamicResource BrushTextMuted}"
+                                                       DockPanel.Dock="Left" />
+                                            <TextBlock Text="Enter: Open  •  Esc: Close"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="9.5"
+                                                       Foreground="{DynamicResource BrushTextMuted}"
+                                                       HorizontalAlignment="Right" />
+                                        </DockPanel>
+                                    </Grid>
+                                </Border>
+                            </Border>
                         </Grid>
                     </Border>
                 </Grid>

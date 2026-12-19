@@ -76,6 +76,23 @@ public partial class DualExplorerView : UserControl
         _activePane.NavigateTo(path);
     }
 
+    public void ExportSession(WorkspaceSessionState state)
+    {
+        var (leftPaths, leftIdx) = LeftPane.ExportTabs();
+        var (rightPaths, rightIdx) = RightPane.ExportTabs();
+        state.DualPane = _isDualPane;
+        state.LeftExplorerTabs = leftPaths;
+        state.LeftExplorerActiveIndex = leftIdx;
+        state.RightExplorerTabs = rightPaths;
+        state.RightExplorerActiveIndex = rightIdx;
+    }
+
+    public void RestoreSession(WorkspaceSessionState state)
+    {
+        LeftPane.RestoreTabs(state.LeftExplorerTabs, state.LeftExplorerActiveIndex);
+        RightPane.RestoreTabs(state.RightExplorerTabs, state.RightExplorerActiveIndex);
+    }
+
     public void SetDualPane(bool enabled)
     {
         _isDualPane = enabled;

@@ -147,6 +147,32 @@ public partial class ExplorerView : UserControl
         NavigateCurrentTab(resolved, pushHistory: false);
     }
 
+    public (List<string> Paths, int ActiveIndex) ExportTabs()
+    {
+        var paths = _tabs
+            .Where(t => !string.IsNullOrWhiteSpace(t.CurrentPath) && Directory.Exists(t.CurrentPath))
+            .Select(t => t.CurrentPath)
+            .ToList();
+        return (paths, Math.Clamp(_activeTabIndex, 0, Math.Max(0, paths.Count - 1)));
+    }
+
+    public void RestoreTabs(IEnumerable<string>? paths, int activeIndex)
+    {
+        var valid = (paths ?? [])
+            .Where(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p))
+            .Take(12)
+            .ToList();
+        if (valid.Count == 0) return;
+
+        _tabs.Clear();
+        foreach (var p in valid)
+            _tabs.Add(new ExplorerTabState { CurrentPath = p });
+
+        _activeTabIndex = Math.Clamp(activeIndex, 0, _tabs.Count - 1);
+        RefreshFavorites();
+        NavigateCurrentTab(_tabs[_activeTabIndex].CurrentPath, pushHistory: false);
+    }
+
     public void NavigateTo(string path)
     {
         if (ActiveTab is null)

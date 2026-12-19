@@ -385,9 +385,23 @@ public partial class App : Application
             visor.SampleBandwidthAndRecord();
             lines.Add($"StellarVisor: nic='{nic.Name}' ip={nic.IPv4} ping={pingMs:0.0}ms kaomojis={visor.Lore.AlienKaomojis.Optimal.Count} quotes={visor.Lore.AlienMessages.Count}");
 
-            // Forge Live Git service check
+            // Forge Live Git service, Quick-Open file scan, Markdown preview, & Workspace Session Restore check
             var gitSnap = await ForgeGitService.GetRepoSnapshotAsync(MothershipPaths.Root);
-            lines.Add($"ForgeGit: isRepo={gitSnap.IsGitRepo} branch='{gitSnap.BranchName}' changed={gitSnap.ChangedFiles.Count} commits={gitSnap.RecentCommits.Count}");
+            var wsFiles = await ForgeGitService.CollectWorkspaceFilesAsync(MothershipPaths.Root, includeHidden: false, maxFiles: 500);
+            var mdDoc = CosmicMarkdownRenderer.Render("# Møthership Ω\n- **Cozy** `ClearGlass` *preview*\n```ps1\nWrite-Host 'Ω'\n```");
+            var probeSession = new WorkspaceSessionState
+            {
+                LayoutMode = "editor",
+                DualPane = true,
+                LeftExplorerTabs = [MothershipPaths.Root],
+                ForgeWorkspaceRoot = MothershipPaths.Root,
+                ForgeOpenFiles = [Path.Combine(MothershipPaths.Root, "README.md")],
+                ForgeActiveFile = Path.Combine(MothershipPaths.Root, "README.md"),
+            };
+            WorkspaceSessionStore.Save(db, probeSession);
+            var restoredSession = WorkspaceSessionStore.Load(db);
+            lines.Add($"ForgeGit: isRepo={gitSnap.IsGitRepo} branch='{gitSnap.BranchName}' branches={gitSnap.LocalBranches.Count} stashes={gitSnap.StashCount} changed={gitSnap.ChangedFiles.Count} commits={gitSnap.RecentCommits.Count}");
+            lines.Add($"ForgeIDE: quickOpenFiles={wsFiles.Count} mdBlocks={mdDoc.Blocks.Count} sessionRestore={restoredSession?.LayoutMode == "editor" && restoredSession.ForgeOpenFiles.Count == 1}");
 
             // Explorer Drag & Drop transfer & self-drop guard roundtrip
             var tmpDnd = Path.Combine(Path.GetTempPath(), $"mship_dnd_{Guid.NewGuid():N}");

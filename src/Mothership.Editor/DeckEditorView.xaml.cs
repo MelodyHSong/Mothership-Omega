@@ -38,19 +38,28 @@ public partial class DeckEditorView : UserControl
     private int _activeTabIndex = -1;
     private int _untitledCounter = 1;
     private bool _suppressDirty;
+    private bool _suppressBranchEvent;
     private bool _sidebarVisible = true;
     private bool _showingDiff;
+    private bool _mdPreviewVisible;
+    private bool _quickOpenVisible;
     private string _workspaceRoot = MothershipPaths.Root;
     private GitRepoSnapshot? _gitSnapshot;
+    private List<WorkspaceFileItem> _workspaceFileCache = [];
+    private List<int> _findMatchOffsets = [];
+    private int _findMatchIndex = -1;
+    private readonly System.Windows.Threading.DispatcherTimer _mdDebounceTimer;
 
     private ForgeTabState? ActiveTab =>
         (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
 
+    public string WorkspaceRoot => _workspaceRoot;
     public Func<string>? GetActiveThemePath { get; set; }
     public Func<string>? GetWidgetConfigPath { get; set; }
 
     public event EventHandler<(TerminalProfileKind Runtime, string Directory, string Command, string TabTitle)>? RunScriptRequested;
     public event EventHandler<string>? FileSaved;
+    public event EventHandler? SessionChanged;
 
     public DeckEditorView()
     {
@@ -58,8 +67,48 @@ public partial class DeckEditorView : UserControl
         CodeEditor.Options.IndentationSize = 4;
         CodeEditor.Options.ConvertTabsToSpaces = true;
 
+        _mdDebounceTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
+        _mdDebounceTimer.Tick += (_, _) =>
+        {
+            _mdDebounceTimer.Stop();
+            RefreshMarkdownPreviewNow();
+        };
+
         OpenNewUntitledTab();
         OpenWorkspaceFolder(MothershipPaths.Root);
+    }
+
+    public (string WorkspaceRoot, List<string> OpenFiles, string ActiveFile) ExportSession()
+    {
+        var open = _tabs
+            .Where(t => !string.IsNullOrWhiteSpace(t.FilePath) && File.Exists(t.FilePath))
+            .Select(t => t.FilePath!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var active = ActiveTab?.FilePath ?? "";
+        return (_workspaceRoot, open, active);
+    }
+
+    public void RestoreSession(string? workspaceRoot, IEnumerable<string>? openFiles, string? activeFile)
+    {
+        if (!string.IsNullOrWhiteSpace(workspaceRoot) && Directory.Exists(workspaceRoot))
+            OpenWorkspaceFolder(workspaceRoot);
+
+        if (openFiles is not null)
+        {
+            foreach (var f in openFiles)
+            {
+                if (!string.IsNullOrWhiteSpace(f) && File.Exists(f))
+                    OpenFile(f);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(activeFile))
+        {
+            var idx = _tabs.FindIndex(t => string.Equals(t.FilePath, activeFile, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0)
+                ActivateTab(idx);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -74,8 +123,10 @@ public partial class DeckEditorView : UserControl
         var leaf = Path.GetFileName(_workspaceRoot.TrimEnd('\\'));
         TxtWorkspaceRoot.Text = string.IsNullOrEmpty(leaf) ? _workspaceRoot : leaf;
         TxtWorkspaceRoot.ToolTip = _workspaceRoot;
+        _workspaceFileCache = [];
 
         _ = RefreshWorkspaceAndGitAsync();
+        SessionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void InsertTextAtCaret(string text)
@@ -184,6 +235,11 @@ public partial class DeckEditorView : UserControl
 
         RenderTabStrip();
         UpdateFooterBadges();
+        if (_mdPreviewVisible)
+            RefreshMarkdownPreviewNow();
+        if (FindReplaceBar.Visibility == Visibility.Visible)
+            RecomputeFindMatches(selectNearest: false);
+        SessionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void CloseTab(int index)
@@ -499,13 +555,25 @@ public partial class DeckEditorView : UserControl
         var snap = _gitSnapshot;
         if (snap is null || !snap.IsGitRepo)
         {
-            TxtGitBranch.Text = "Not a Git repo";
+            _suppressBranchEvent = true;
+            ComboGitBranch.ItemsSource = new[] { "Not a Git repo" };
+            ComboGitBranch.SelectedIndex = 0;
+            ComboGitBranch.IsEnabled = false;
+            _suppressBranchEvent = false;
+
             BtnSideGit.Content = "⎇ Git";
             TxtFooterGit.Text = "";
             BtnStageAll.IsEnabled = false;
+            BtnNewBranch.IsEnabled = false;
+            BtnGitPull.IsEnabled = false;
+            BtnGitPush.IsEnabled = false;
+            BtnGitStash.IsEnabled = false;
+            BtnGitPop.IsEnabled = false;
+            BtnGitPop.Content = "⊞ Pop";
+
             GitChangesPanel.Children.Add(new TextBlock
             {
-                Text = "Open a Git repository folder to inspect live status, diffs, & commits.",
+                Text = "Open a Git repository folder to inspect live status, branches, diffs, & commits.",
                 Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
                 FontSize = 10.5,
                 TextWrapping = TextWrapping.Wrap,
@@ -514,8 +582,20 @@ public partial class DeckEditorView : UserControl
             return;
         }
 
+        _suppressBranchEvent = true;
+        ComboGitBranch.ItemsSource = snap.LocalBranches;
+        ComboGitBranch.SelectedItem = snap.BranchName;
+        ComboGitBranch.IsEnabled = true;
+        _suppressBranchEvent = false;
+
         BtnStageAll.IsEnabled = true;
-        TxtGitBranch.Text = $"⎇ {snap.BranchName}";
+        BtnNewBranch.IsEnabled = true;
+        BtnGitPull.IsEnabled = true;
+        BtnGitPush.IsEnabled = true;
+        BtnGitStash.IsEnabled = true;
+        BtnGitPop.IsEnabled = snap.StashCount > 0;
+        BtnGitPop.Content = snap.StashCount > 0 ? $"⊞ Pop ({snap.StashCount})" : "⊞ Pop";
+
         BtnSideGit.Content = snap.ChangedFiles.Count > 0 ? $"⎇ Git ({snap.ChangedFiles.Count})" : "⎇ Git";
         TxtFooterGit.Text = $"⎇ {snap.BranchName}" + (snap.ChangedFiles.Count > 0 ? $" ({snap.ChangedFiles.Count}*)" : " ✓");
 
@@ -748,7 +828,7 @@ public partial class DeckEditorView : UserControl
         }
 
         _showingDiff = true;
-        CodeEditor.Visibility = Visibility.Collapsed;
+        EditorSplitGrid.Visibility = Visibility.Collapsed;
         DiffOverlay.Visibility = Visibility.Visible;
         BtnToggleDiff.Style = (Style)Resources["EdAccentBtn"];
     }
@@ -758,7 +838,7 @@ public partial class DeckEditorView : UserControl
         if (!_showingDiff) return;
         _showingDiff = false;
         DiffOverlay.Visibility = Visibility.Collapsed;
-        CodeEditor.Visibility = Visibility.Visible;
+        EditorSplitGrid.Visibility = Visibility.Visible;
         BtnToggleDiff.Style = (Style)Resources["EdBtn"];
     }
 
@@ -866,15 +946,50 @@ public partial class DeckEditorView : UserControl
             ActiveTab.IsDirty = true;
             RenderTabStrip();
         }
+        if (_mdPreviewVisible)
+            ScheduleMarkdownPreviewRefresh();
+        if (FindReplaceBar.Visibility == Visibility.Visible)
+            RecomputeFindMatches(selectNearest: false);
     }
 
     private void UserControl_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape)
+        {
+            if (_quickOpenVisible)
+            {
+                CloseQuickOpen();
+                e.Handled = true;
+                return;
+            }
+            if (FindReplaceBar.Visibility == Visibility.Visible)
+            {
+                CloseFindBar();
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             if (e.Key == Key.S)
             {
                 SaveCurrentFile();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.P)
+            {
+                OpenQuickOpen();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.F)
+            {
+                OpenFindBar(showReplace: false);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.H)
+            {
+                OpenFindBar(showReplace: true);
                 e.Handled = true;
             }
             else if (e.Key == Key.W)
@@ -889,6 +1004,307 @@ public partial class DeckEditorView : UserControl
             }
         }
     }
+
+    // ------------------------------------------------------------------
+    // CTRL+P QUICK-OPEN FUZZY FILE SWITCHER
+    // ------------------------------------------------------------------
+    public async void OpenQuickOpen()
+    {
+        _quickOpenVisible = true;
+        QuickOpenOverlay.Visibility = Visibility.Visible;
+        TxtQuickOpenQuery.Text = "";
+        TxtQuickOpenQuery.Focus();
+
+        if (_workspaceFileCache.Count == 0)
+        {
+            TxtQuickOpenHint.Text = "Scanning workspace files...";
+            _workspaceFileCache = await ForgeGitService.CollectWorkspaceFilesAsync(
+                _workspaceRoot,
+                includeHidden: ChkShowAllFiles.IsChecked == true);
+        }
+
+        TxtQuickOpenHint.Text = $"{_workspaceFileCache.Count:N0} files in {Path.GetFileName(_workspaceRoot.TrimEnd('\\'))}";
+        FilterQuickOpenResults();
+    }
+
+    private void CloseQuickOpen()
+    {
+        _quickOpenVisible = false;
+        QuickOpenOverlay.Visibility = Visibility.Collapsed;
+        CodeEditor.Focus();
+    }
+
+    private void FilterQuickOpenResults()
+    {
+        var query = TxtQuickOpenQuery.Text?.Trim() ?? "";
+        List<WorkspaceFileItem> matches;
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            matches = _workspaceFileCache.Take(40).ToList();
+        }
+        else
+        {
+            matches = _workspaceFileCache
+                .Select(f => (File: f, Score: FuzzyMatcher.Score(query, f.FileName, f.RelativePath)))
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .ThenBy(x => x.File.RelativePath.Length)
+                .Take(40)
+                .Select(x => x.File)
+                .ToList();
+        }
+
+        QuickOpenList.ItemsSource = matches;
+        if (matches.Count > 0)
+            QuickOpenList.SelectedIndex = 0;
+    }
+
+    private void OpenSelectedQuickOpenItem()
+    {
+        if (QuickOpenList.SelectedItem is WorkspaceFileItem item && File.Exists(item.FullPath))
+        {
+            CloseQuickOpen();
+            OpenFile(item.FullPath);
+        }
+    }
+
+    private void BtnQuickOpen_Click(object sender, RoutedEventArgs e) => OpenQuickOpen();
+    private void QuickOpenBackdrop_MouseDown(object sender, MouseButtonEventArgs e) => CloseQuickOpen();
+    private void QuickOpenCard_MouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+    private void TxtQuickOpenQuery_TextChanged(object sender, TextChangedEventArgs e) => FilterQuickOpenResults();
+    private void QuickOpenList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => OpenSelectedQuickOpenItem();
+
+    private void TxtQuickOpenQuery_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            CloseQuickOpen();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down && QuickOpenList.Items.Count > 0)
+        {
+            QuickOpenList.SelectedIndex = (QuickOpenList.SelectedIndex + 1) % QuickOpenList.Items.Count;
+            QuickOpenList.ScrollIntoView(QuickOpenList.SelectedItem);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up && QuickOpenList.Items.Count > 0)
+        {
+            QuickOpenList.SelectedIndex = QuickOpenList.SelectedIndex <= 0
+                ? QuickOpenList.Items.Count - 1
+                : QuickOpenList.SelectedIndex - 1;
+            QuickOpenList.ScrollIntoView(QuickOpenList.SelectedItem);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            OpenSelectedQuickOpenItem();
+            e.Handled = true;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // CTRL+F / CTRL+H INLINE FIND & REPLACE BAR
+    // ------------------------------------------------------------------
+    public void OpenFindBar(bool showReplace = false)
+    {
+        HideDiffView();
+        FindReplaceBar.Visibility = Visibility.Visible;
+        if (showReplace)
+            ReplaceRow.Visibility = Visibility.Visible;
+
+        if (!string.IsNullOrEmpty(CodeEditor.SelectedText) && !CodeEditor.SelectedText.Contains('\n'))
+            TxtFindQuery.Text = CodeEditor.SelectedText;
+
+        RecomputeFindMatches(selectNearest: true);
+        TxtFindQuery.Focus();
+        TxtFindQuery.SelectAll();
+    }
+
+    private void CloseFindBar()
+    {
+        FindReplaceBar.Visibility = Visibility.Collapsed;
+        ReplaceRow.Visibility = Visibility.Collapsed;
+        CodeEditor.Focus();
+    }
+
+    private void RecomputeFindMatches(bool selectNearest)
+    {
+        _findMatchOffsets.Clear();
+        _findMatchIndex = -1;
+
+        var query = TxtFindQuery.Text ?? "";
+        var text = CodeEditor.Document?.Text ?? "";
+        if (string.IsNullOrEmpty(query) || string.IsNullOrEmpty(text))
+        {
+            TxtFindMatches.Text = "0 / 0";
+            return;
+        }
+
+        var cmp = ChkFindCase.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        int pos = 0;
+        while ((pos = text.IndexOf(query, pos, cmp)) >= 0)
+        {
+            _findMatchOffsets.Add(pos);
+            pos += Math.Max(1, query.Length);
+        }
+
+        if (_findMatchOffsets.Count == 0)
+        {
+            TxtFindMatches.Text = "0 / 0";
+            return;
+        }
+
+        if (selectNearest)
+        {
+            int caret = CodeEditor.CaretOffset;
+            int idx = _findMatchOffsets.FindIndex(o => o >= caret);
+            _findMatchIndex = idx >= 0 ? idx : 0;
+            HighlightCurrentFindMatch(query.Length);
+        }
+        else
+        {
+            TxtFindMatches.Text = $"{Math.Max(0, _findMatchIndex + 1)} / {_findMatchOffsets.Count}";
+        }
+    }
+
+    private void NavigateFindMatch(int delta)
+    {
+        var query = TxtFindQuery.Text ?? "";
+        if (string.IsNullOrEmpty(query)) return;
+        if (_findMatchOffsets.Count == 0)
+        {
+            RecomputeFindMatches(selectNearest: true);
+            return;
+        }
+
+        _findMatchIndex = (_findMatchIndex + delta) % _findMatchOffsets.Count;
+        if (_findMatchIndex < 0) _findMatchIndex += _findMatchOffsets.Count;
+        HighlightCurrentFindMatch(query.Length);
+    }
+
+    private void HighlightCurrentFindMatch(int queryLength)
+    {
+        if (_findMatchIndex < 0 || _findMatchIndex >= _findMatchOffsets.Count) return;
+        int offset = _findMatchOffsets[_findMatchIndex];
+        CodeEditor.Select(offset, queryLength);
+        var loc = CodeEditor.Document.GetLocation(offset);
+        CodeEditor.ScrollTo(loc.Line, loc.Column);
+        TxtFindMatches.Text = $"{_findMatchIndex + 1} / {_findMatchOffsets.Count}";
+    }
+
+    private void ReplaceCurrentMatch()
+    {
+        var query = TxtFindQuery.Text ?? "";
+        var replacement = TxtReplaceText.Text ?? "";
+        if (string.IsNullOrEmpty(query) || CodeEditor.Document is null) return;
+
+        var cmp = ChkFindCase.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        if (string.Equals(CodeEditor.SelectedText, query, cmp))
+        {
+            int start = CodeEditor.SelectionStart;
+            CodeEditor.Document.Replace(start, CodeEditor.SelectionLength, replacement);
+            CodeEditor.CaretOffset = start + replacement.Length;
+            RecomputeFindMatches(selectNearest: true);
+            TxtEditorStatus.Text = "✓ Replaced 1 match.";
+        }
+        else
+        {
+            NavigateFindMatch(+1);
+        }
+    }
+
+    private void ReplaceAllMatches()
+    {
+        var query = TxtFindQuery.Text ?? "";
+        var replacement = TxtReplaceText.Text ?? "";
+        if (string.IsNullOrEmpty(query) || CodeEditor.Document is null) return;
+
+        RecomputeFindMatches(selectNearest: false);
+        if (_findMatchOffsets.Count == 0)
+        {
+            TxtEditorStatus.Text = "No matches found to replace.";
+            return;
+        }
+
+        int count = _findMatchOffsets.Count;
+        using (CodeEditor.Document.RunUpdate())
+        {
+            for (int i = _findMatchOffsets.Count - 1; i >= 0; i--)
+                CodeEditor.Document.Replace(_findMatchOffsets[i], query.Length, replacement);
+        }
+        RecomputeFindMatches(selectNearest: false);
+        TxtEditorStatus.Text = $"✓ Replaced {count:N0} occurrence(s).";
+    }
+
+    private void BtnFindBar_Click(object sender, RoutedEventArgs e)
+    {
+        if (FindReplaceBar.Visibility == Visibility.Visible) CloseFindBar();
+        else OpenFindBar(showReplace: false);
+    }
+
+    private void BtnToggleReplaceRow_Click(object sender, RoutedEventArgs e)
+    {
+        ReplaceRow.Visibility = ReplaceRow.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        if (ReplaceRow.Visibility == Visibility.Visible)
+            TxtReplaceText.Focus();
+    }
+
+    private void BtnCloseFindBar_Click(object sender, RoutedEventArgs e) => CloseFindBar();
+    private void ChkFindCase_Click(object sender, RoutedEventArgs e) => RecomputeFindMatches(selectNearest: true);
+    private void TxtFindQuery_TextChanged(object sender, TextChangedEventArgs e) => RecomputeFindMatches(selectNearest: true);
+    private void BtnFindNext_Click(object sender, RoutedEventArgs e) => NavigateFindMatch(+1);
+    private void BtnFindPrev_Click(object sender, RoutedEventArgs e) => NavigateFindMatch(-1);
+    private void BtnReplaceOne_Click(object sender, RoutedEventArgs e) => ReplaceCurrentMatch();
+    private void BtnReplaceAll_Click(object sender, RoutedEventArgs e) => ReplaceAllMatches();
+
+    private void TxtFindQuery_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            NavigateFindMatch((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift ? -1 : +1);
+            e.Handled = true;
+        }
+    }
+
+    private void TxtReplaceText_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            ReplaceCurrentMatch();
+            e.Handled = true;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // LIVE SPLIT MARKDOWN PREVIEW
+    // ------------------------------------------------------------------
+    public void ToggleMarkdownPreview()
+    {
+        HideDiffView();
+        _mdPreviewVisible = !_mdPreviewVisible;
+        MdPreviewBorder.Visibility = _mdPreviewVisible ? Visibility.Visible : Visibility.Collapsed;
+        MdPreviewSplitter.Visibility = _mdPreviewVisible ? Visibility.Visible : Visibility.Collapsed;
+        MdPreviewSplitterCol.Width = _mdPreviewVisible ? new GridLength(6) : new GridLength(0);
+        MdPreviewCol.Width = _mdPreviewVisible ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        BtnMdPreview.Style = (Style)Resources[_mdPreviewVisible ? "EdAccentBtn" : "EdBtn"];
+
+        if (_mdPreviewVisible)
+            RefreshMarkdownPreviewNow();
+    }
+
+    private void ScheduleMarkdownPreviewRefresh()
+    {
+        _mdDebounceTimer.Stop();
+        _mdDebounceTimer.Start();
+    }
+
+    private void RefreshMarkdownPreviewNow()
+    {
+        if (!_mdPreviewVisible) return;
+        MdPreviewViewer.Document = CosmicMarkdownRenderer.Render(CodeEditor.Text ?? "");
+    }
+
+    private void BtnMdPreview_Click(object sender, RoutedEventArgs e) => ToggleMarkdownPreview();
 
     private void BtnToggleSidebar_Click(object sender, RoutedEventArgs e)
     {
@@ -989,6 +1405,92 @@ public partial class DeckEditorView : UserControl
         await ForgeGitService.StageAllAsync(_gitSnapshot.RepoRoot);
         await RefreshWorkspaceAndGitAsync();
         TxtEditorStatus.Text = "✓ Staged all changes (git add -A)";
+    }
+
+    private async void ComboGitBranch_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressBranchEvent || _gitSnapshot is null || !_gitSnapshot.IsGitRepo) return;
+        if (ComboGitBranch.SelectedItem is not string targetBranch ||
+            string.IsNullOrWhiteSpace(targetBranch) ||
+            string.Equals(targetBranch, _gitSnapshot.BranchName, StringComparison.Ordinal))
+            return;
+
+        TxtEditorStatus.Text = $"Switching to branch '{targetBranch}'...";
+        var res = await ForgeGitService.CheckoutBranchAsync(_gitSnapshot.RepoRoot, targetBranch);
+        if (res.Success)
+        {
+            await RefreshWorkspaceAndGitAsync();
+            TxtEditorStatus.Text = $"⎇ Switched to branch '{targetBranch}'.";
+        }
+        else
+        {
+            TxtEditorStatus.Text = $"! Branch switch failed: {(string.IsNullOrWhiteSpace(res.StdErr) ? res.StdOut : res.StdErr).Trim()}";
+            RenderGitPane();
+        }
+    }
+
+    private async void BtnNewBranch_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gitSnapshot is null || !_gitSnapshot.IsGitRepo) return;
+        var name = ForgePromptDialog.Show(this, "⎇ Create New Git Branch", "New branch name:", "feat/new-branch");
+        if (string.IsNullOrWhiteSpace(name)) return;
+
+        var res = await ForgeGitService.CreateBranchAsync(_gitSnapshot.RepoRoot, name);
+        if (res.Success)
+        {
+            await RefreshWorkspaceAndGitAsync();
+            TxtEditorStatus.Text = $"⎇ Created & switched to '{name}'.";
+        }
+        else
+        {
+            TxtEditorStatus.Text = $"! Could not create branch: {(string.IsNullOrWhiteSpace(res.StdErr) ? res.StdOut : res.StdErr).Trim()}";
+        }
+    }
+
+    private async void BtnGitPull_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gitSnapshot is null || !_gitSnapshot.IsGitRepo) return;
+        TxtEditorStatus.Text = "↓ Pulling remote updates...";
+        var res = await ForgeGitService.PullAsync(_gitSnapshot.RepoRoot);
+        await RefreshWorkspaceAndGitAsync();
+        var msg = (res.Success ? res.StdOut : res.StdErr).Trim();
+        TxtEditorStatus.Text = res.Success
+            ? $"✓ Pull complete: {(string.IsNullOrWhiteSpace(msg) ? "up to date" : msg.Split('\n')[0])}"
+            : $"! Pull failed: {msg.Split('\n')[0]}";
+    }
+
+    private async void BtnGitPush_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gitSnapshot is null || !_gitSnapshot.IsGitRepo) return;
+        TxtEditorStatus.Text = "↑ Pushing branch to remote...";
+        var res = await ForgeGitService.PushAsync(_gitSnapshot.RepoRoot);
+        await RefreshWorkspaceAndGitAsync();
+        var msg = (string.IsNullOrWhiteSpace(res.StdOut) ? res.StdErr : res.StdOut).Trim();
+        TxtEditorStatus.Text = res.Success
+            ? $"✓ Push complete ({_gitSnapshot.BranchName})"
+            : $"! Push failed: {msg.Split('\n')[0]}";
+    }
+
+    private async void BtnGitStash_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gitSnapshot is null || !_gitSnapshot.IsGitRepo) return;
+        var res = await ForgeGitService.StashPushAsync(_gitSnapshot.RepoRoot);
+        await RefreshWorkspaceAndGitAsync();
+        var msg = (res.Success ? res.StdOut : res.StdErr).Trim();
+        TxtEditorStatus.Text = res.Success
+            ? $"⊟ Stashed changes: {msg.Split('\n')[0]}"
+            : $"! Stash failed: {msg.Split('\n')[0]}";
+    }
+
+    private async void BtnGitPop_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gitSnapshot is null || !_gitSnapshot.IsGitRepo) return;
+        var res = await ForgeGitService.StashPopAsync(_gitSnapshot.RepoRoot);
+        await RefreshWorkspaceAndGitAsync();
+        var msg = (res.Success ? res.StdOut : res.StdErr).Trim();
+        TxtEditorStatus.Text = res.Success
+            ? "⊞ Popped latest stash."
+            : $"! Stash pop failed: {msg.Split('\n')[0]}";
     }
 
     private async void BtnGitCommit_Click(object sender, RoutedEventArgs e)

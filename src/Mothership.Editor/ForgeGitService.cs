@@ -26,9 +26,16 @@ public sealed record GitRepoSnapshot(
     bool IsGitRepo,
     string RepoRoot,
     string BranchName,
+    List<string> LocalBranches,
+    int StashCount,
     List<GitChangedFile> ChangedFiles,
     Dictionary<string, string> BadgeByFullPath,
     List<GitCommitInfo> RecentCommits);
+
+public sealed record WorkspaceFileItem(
+    string FileName,
+    string RelativePath,
+    string FullPath);
 
 /// <summary>
 /// Non-blocking Git CLI bridge for Forge's live Git viewer, status badges,
@@ -88,7 +95,26 @@ public static class ForgeGitService
             }
         }
 
-        return new GitRepoSnapshot(true, repoRoot, branch, changed, badges, commits);
+        var branchesRes = await RunGitAsync(repoRoot, "branch --format=%(refname:short)", ct);
+        var localBranches = new List<string>();
+        if (branchesRes.Success && !string.IsNullOrWhiteSpace(branchesRes.StdOut))
+        {
+            foreach (var b in branchesRes.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                var trimmed = b.Trim();
+                if (!string.IsNullOrEmpty(trimmed) && !localBranches.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+                    localBranches.Add(trimmed);
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(branch) && !localBranches.Contains(branch, StringComparer.OrdinalIgnoreCase))
+            localBranches.Insert(0, branch);
+
+        var stashRes = await RunGitAsync(repoRoot, "stash list", ct);
+        int stashCount = stashRes.Success && !string.IsNullOrWhiteSpace(stashRes.StdOut)
+            ? stashRes.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Length
+            : 0;
+
+        return new GitRepoSnapshot(true, repoRoot, branch, localBranches, stashCount, changed, badges, commits);
     }
 
     public static async Task<string> GetFileDiffAsync(string repoRoot, string fullPath, bool isUntracked = false, CancellationToken ct = default)
@@ -163,8 +189,94 @@ public static class ForgeGitService
         return RunGitAsync(repoRoot, $"commit -m \"{escaped}\"");
     }
 
+    public static Task<(bool Success, string StdOut, string StdErr)> CheckoutBranchAsync(string repoRoot, string branchName)
+    {
+        var safe = branchName.Trim().Replace("\"", "");
+        return RunGitAsync(repoRoot, $"checkout \"{safe}\"");
+    }
+
+    public static Task<(bool Success, string StdOut, string StdErr)> CreateBranchAsync(string repoRoot, string branchName)
+    {
+        var safe = branchName.Trim().Replace("\"", "");
+        return RunGitAsync(repoRoot, $"checkout -b \"{safe}\"");
+    }
+
+    public static Task<(bool Success, string StdOut, string StdErr)> PullAsync(string repoRoot) =>
+        RunGitAsync(repoRoot, "pull --ff-only");
+
+    public static Task<(bool Success, string StdOut, string StdErr)> PushAsync(string repoRoot) =>
+        RunGitAsync(repoRoot, "push");
+
+    public static Task<(bool Success, string StdOut, string StdErr)> StashPushAsync(string repoRoot, string? message = null)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return RunGitAsync(repoRoot, "stash push -u");
+        var escaped = message.Trim().Replace("\"", "\\\"");
+        return RunGitAsync(repoRoot, $"stash push -u -m \"{escaped}\"");
+    }
+
+    public static Task<(bool Success, string StdOut, string StdErr)> StashPopAsync(string repoRoot) =>
+        RunGitAsync(repoRoot, "stash pop");
+
+    public static Task<List<WorkspaceFileItem>> CollectWorkspaceFilesAsync(
+        string rootDir,
+        bool includeHidden = false,
+        int maxFiles = 3000,
+        CancellationToken ct = default)
+    {
+        return Task.Run(() =>
+        {
+            var results = new List<WorkspaceFileItem>();
+            if (string.IsNullOrWhiteSpace(rootDir) || !Directory.Exists(rootDir))
+                return results;
+
+            var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ".git", "bin", "obj", "node_modules", "__pycache__", ".vs", "dist", "build", ".venv", "venv"
+            };
+
+            var stack = new Stack<string>();
+            stack.Push(Path.GetFullPath(rootDir));
+
+            while (stack.Count > 0 && results.Count < maxFiles && !ct.IsCancellationRequested)
+            {
+                var dir = stack.Pop();
+                IEnumerable<string> subDirs;
+                IEnumerable<string> files;
+                try
+                {
+                    subDirs = Directory.EnumerateDirectories(dir);
+                    files = Directory.EnumerateFiles(dir);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                foreach (var f in files)
+                {
+                    if (results.Count >= maxFiles) break;
+                    var name = Path.GetFileName(f);
+                    if (!includeHidden && name.StartsWith('.')) continue;
+                    var rel = Path.GetRelativePath(rootDir, f).Replace('\\', '/');
+                    results.Add(new WorkspaceFileItem(name, rel, f));
+                }
+
+                foreach (var sub in subDirs)
+                {
+                    var name = Path.GetFileName(sub);
+                    if (!includeHidden && (skip.Contains(name) || name.StartsWith('.')))
+                        continue;
+                    stack.Push(sub);
+                }
+            }
+
+            return results;
+        }, ct);
+    }
+
     private static GitRepoSnapshot EmptySnapshot() =>
-        new(false, "", "", [], new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), []);
+        new(false, "", "", [], 0, [], new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), []);
 
     private static async Task<(bool Success, string StdOut, string StdErr)> RunGitAsync(
         string workingDirectory,
