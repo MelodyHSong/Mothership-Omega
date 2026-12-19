@@ -1,12 +1,25 @@
 @echo off
-title Mothership Omega - Windows Integration Installer
+setlocal
+title Mothership Omega v1.0 - Windows Integration Installer
 color 0E
-chcp 65001 >nul 2>&1
 
 echo ================================================================
-echo    [+] MOTHERSHIP OMEGA - TIER 2 INTEGRATION INSTALLER
+echo    [+] MOTHERSHIP OMEGA v1.0 - WINDOWS INTEGRATION INSTALLER
 echo ================================================================
 echo.
+
+set "REL_EXE=src\Mothership.App\bin\Release\net10.0-windows10.0.19041.0\MothershipCommandDeck.exe"
+if not exist "%REL_EXE%" (
+    echo [+] Release binary not found yet - building Mothership Omega v1.0...
+    call build.bat
+    if %ERRORLEVEL% NEQ 0 (
+        color 0C
+        echo [!] Release build failed. Fix build errors and re-run install.bat.
+        pause
+        exit /b 1
+    )
+    echo.
+)
 
 set PYTHON_CMD=
 where python >nul 2>&1
@@ -25,7 +38,9 @@ if not defined PYTHON_CMD (
 if exist "setup_integration.py" (
     %PYTHON_CMD% "setup_integration.py" --install
 ) else (
-    powershell -NoProfile -Command "$d = Split-Path -Parent $MyInvocation.MyCommand.Path; & '%PYTHON_CMD%' (Join-Path (Get-Location).Path 'setup_integration.py') --install"
+    echo [!] Please run install.bat from the Mothership Omega folder.
+    pause
+    exit /b 1
 )
 
 echo.

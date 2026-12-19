@@ -17,8 +17,9 @@ function Show-MshipHelp {
     Write-Host ""
 
     $coreRows = @(
-        @("mship deck  (or gui)",           "Open the Friendly ISE Command Deck GUI"),
-        @("mship overlay [start|stop|drag]","Control the floating clickthrough Telemetry Overlay"),
+        @("mship deck  (or gui)",           "Open the Møthership Ω v1.0 ClearGlass Command Deck"),
+        @("mship notes|snooper|visor",      "Jump straight into Stellar Notes, Snooper, or Visor Bay"),
+        @("mship forge | mship clip",       "Open Forge IDE workbench or Cosmic Clipboard Vault"),
         @("mship startup [status|on|off]",  "Manage Run-at-Windows-Startup entries"),
         @("mship launch",                   "Interactive Universal Tool Launchpad (.ps1/.py/.bat/.exe)"),
         @("mship status",                   "Show the compact Workspace HUD"),
@@ -99,30 +100,25 @@ function Show-MshipModules {
 }
 
 function Start-MshipDeckGui {
-    param([switch]$Console)
+    param(
+        [string[]]$DeckArgs = @()
+    )
 
     $root = Get-MshipRoot
-    $deckPy = Join-Path $root "deck.py"
-    if (-not (Test-Path -LiteralPath $deckPy)) {
-        Write-MshipLine "Command Deck GUI not found at: $deckPy" -Level Error
+    $relExe = Join-Path $root "src\Mothership.App\bin\Release\net10.0-windows10.0.19041.0\MothershipCommandDeck.exe"
+    $dbgExe = Join-Path $root "src\Mothership.App\bin\Debug\net10.0-windows10.0.19041.0\MothershipCommandDeck.exe"
+    $exe = if (Test-Path -LiteralPath $relExe) { $relExe } elseif (Test-Path -LiteralPath $dbgExe) { $dbgExe } else { $null }
+
+    if (-not $exe) {
+        Write-MshipLine "Command Deck binary not found yet. Run '.\build.bat' in $root first." -Level Warn
         return
     }
 
-    $pyExe = $null
-    if (-not $Console) {
-        $pyw = Get-Command pythonw -ErrorAction SilentlyContinue
-        if ($pyw) { $pyExe = $pyw.Source }
+    if ($DeckArgs -and $DeckArgs.Count -gt 0) {
+        Start-Process -FilePath $exe -ArgumentList $DeckArgs -WorkingDirectory $root
+    } else {
+        Start-Process -FilePath $exe -WorkingDirectory $root
     }
-    if (-not $pyExe) {
-        $py = Get-Command python -ErrorAction SilentlyContinue
-        if ($py) { $pyExe = $py.Source }
-    }
-    if (-not $pyExe) {
-        Write-MshipLine "Python not found in PATH." -Level Error
-        return
-    }
-
-    Start-Process -FilePath $pyExe -ArgumentList @("`"$deckPy`"") -WorkingDirectory $root
     Write-MshipLine "Launched M$(([char]0x00F8))thership $(([char]0x03A9)) Command Deck." -Level Ok
 }
 
@@ -234,78 +230,15 @@ function Invoke-MshipCli {
         "mods"    { Show-MshipModules }
         "status"  { Show-MshipHud }
         "reload"  { Reload-Mothership }
-        "deck"    { Start-MshipDeckGui -Console:($Rest -contains "--console") }
-        "gui"     { Start-MshipDeckGui -Console:($Rest -contains "--console") }
-        "overlay" {
-            $root = Get-MshipRoot
-            $ovPy = Join-Path $root "overlay.py"
-            $pidFile = Join-Path $env:LOCALAPPDATA "MothershipOmega\overlay.pid"
-            $sub = if ($Rest -and $Rest.Count -gt 0) { ([string]$Rest[0]).ToLowerInvariant() } else { "start" }
-
-            $runningPid = $null
-            if (Test-Path -LiteralPath $pidFile) {
-                try {
-                    $pVal = [int](Get-Content -LiteralPath $pidFile -Raw).Trim()
-                    if (Get-Process -Id $pVal -ErrorAction SilentlyContinue) { $runningPid = $pVal }
-                } catch {}
-            }
-
-            switch ($sub) {
-                "stop" {
-                    if ($runningPid) {
-                        Stop-Process -Id $runningPid -Force -ErrorAction SilentlyContinue
-                        Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
-                        Write-MshipLine "Stopped Telemetry Overlay (PID $runningPid)." -Level Ok
-                    } else {
-                        Write-MshipLine "Telemetry Overlay is not currently running." -Level Muted
-                    }
-                }
-                "drag" {
-                    $cfg = Get-MshipActiveConfig
-                    $cfg.overlay.clickthrough = $false
-                    Save-MshipConfig -Config $cfg
-                    Write-MshipLine "Overlay clickthrough unlocked — drag it anywhere, then run 'mship overlay lock'." -Level Ok
-                }
-                "unlock" {
-                    $cfg = Get-MshipActiveConfig
-                    $cfg.overlay.clickthrough = $false
-                    Save-MshipConfig -Config $cfg
-                    Write-MshipLine "Overlay clickthrough unlocked — drag it anywhere, then run 'mship overlay lock'." -Level Ok
-                }
-                "lock" {
-                    $cfg = Get-MshipActiveConfig
-                    $cfg.overlay.clickthrough = $true
-                    Save-MshipConfig -Config $cfg
-                    Write-MshipLine "Overlay clickthrough locked." -Level Ok
-                }
-                "monitor" {
-                    if ($Rest.Count -ge 2) {
-                        $mNum = [int]$Rest[1]
-                        $cfg = Get-MshipActiveConfig
-                        $cfg.overlay.monitor = [Math]::Max(0, $mNum - 1)
-                        Save-MshipConfig -Config $cfg
-                        Write-MshipLine "Overlay assigned to Monitor $mNum (live-updating)." -Level Ok
-                    } else {
-                        Write-MshipLine "Usage: mship overlay monitor <1|2|3>" -Level Warn
-                    }
-                }
-                "status" {
-                    $cfg = Get-MshipActiveConfig
-                    $st = if ($runningPid) { "RUNNING (PID $runningPid)" } else { "STOPPED" }
-                    Write-MshipLine "Overlay: $st | Monitor $([int]$cfg.overlay.monitor + 1) | $($cfg.overlay.anchor) | $($cfg.overlay.size) | clickthrough=$($cfg.overlay.clickthrough)" -Level Info
-                }
-                default {
-                    if ($runningPid) {
-                        Write-MshipLine "Telemetry Overlay is already running (PID $runningPid). Use 'mship overlay stop' or 'mship deck'." -Level Info
-                    } else {
-                        $pyw = Get-Command pythonw -ErrorAction SilentlyContinue
-                        $pyExe = if ($pyw) { $pyw.Source } else { (Get-Command python).Source }
-                        Start-Process -FilePath $pyExe -ArgumentList @("`"$ovPy`"") -WorkingDirectory $root
-                        Write-MshipLine "Launched M$(([char]0x00F8))thership $(([char]0x03A9)) Telemetry Overlay." -Level Ok
-                    }
-                }
-            }
-        }
+        "deck"      { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
+        "gui"       { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
+        "notes"     { Start-MshipDeckGui -DeckArgs @("--notes") }
+        "snooper"   { Start-MshipDeckGui -DeckArgs @("--snooper") }
+        "visor"     { Start-MshipDeckGui -DeckArgs @("--visor") }
+        "forge"     { Start-MshipDeckGui -DeckArgs @("--forge") }
+        "clip"      { Start-MshipDeckGui -DeckArgs @("--clipboard") }
+        "clipboard" { Start-MshipDeckGui -DeckArgs @("--clipboard") }
+        "overlay"   { Start-MshipDeckGui }
         "startup" {
             $root = Get-MshipRoot
             $setupPy = Join-Path $root "setup_integration.py"

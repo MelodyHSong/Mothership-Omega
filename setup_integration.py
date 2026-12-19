@@ -41,10 +41,35 @@ SHORTCUT_NAME = "Møthership Ω.lnk"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 BOOTSTRAP_PS1 = os.path.join(BASE_DIR, "bootstrap.ps1")
 CONFIG_JSON = os.path.join(BASE_DIR, "config.json")
-DECK_PY = os.path.join(BASE_DIR, "deck.py")
-OVERLAY_PY = os.path.join(BASE_DIR, "overlay.py")
+DECK_EXE_RELEASE = os.path.join(
+    BASE_DIR,
+    "src",
+    "Mothership.App",
+    "bin",
+    "Release",
+    "net10.0-windows10.0.19041.0",
+    "MothershipCommandDeck.exe",
+)
+DECK_EXE_DEBUG = os.path.join(
+    BASE_DIR,
+    "src",
+    "Mothership.App",
+    "bin",
+    "Debug",
+    "net10.0-windows10.0.19041.0",
+    "MothershipCommandDeck.exe",
+)
 ASSET_ICO = os.path.join(BASE_DIR, "assets", "app_icon.ico")
 ASSET_PNG = os.path.join(BASE_DIR, "assets", "app_icon.png")
+
+
+def find_deck_executable():
+    """Locate the native .NET 10 MothershipCommandDeck.exe (Release preferred, Debug fallback)."""
+    if os.path.exists(DECK_EXE_RELEASE):
+        return DECK_EXE_RELEASE
+    if os.path.exists(DECK_EXE_DEBUG):
+        return DECK_EXE_DEBUG
+    return DECK_EXE_RELEASE
 
 RUN_REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 STARTUP_REG_NAMES = {
@@ -583,14 +608,14 @@ def get_user_path():
 def install_cli_shims():
     os.makedirs(SHIM_BIN_DIR, exist_ok=True)
 
+    deck_exe = find_deck_executable()
     pointer_path = os.path.join(SHIM_BIN_DIR, "mothership_home.json")
     with open(pointer_path, "w", encoding="utf-8") as f:
         json.dump(
             {
                 "root": BASE_DIR,
                 "bootstrap": BOOTSTRAP_PS1,
-                "deck": os.path.join(BASE_DIR, "deck.py"),
-                "overlay": os.path.join(BASE_DIR, "overlay.py"),
+                "deck_exe": deck_exe,
                 "wt_profile": WT_PROFILE_GUID,
             },
             f,
@@ -609,15 +634,27 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "mothership_home.json"), "r", encoding="utf-8") as f:
     META = json.load(f)
 
-if len(sys.argv) > 1 and sys.argv[1].lower() in ("deck", "gui"):
-    pyw = shutil.which("pythonw") or sys.executable
-    subprocess.Popen([pyw, META["deck"]], cwd=META["root"])
-    raise SystemExit(0)
+DECK_FLAGS = {
+    "deck": [],
+    "gui": [],
+    "launcher": ["--launcher"],
+    "notes": ["--notes"],
+    "snooper": ["--snooper"],
+    "visor": ["--visor"],
+    "forge": ["--forge"],
+    "clip": ["--clipboard"],
+    "clipboard": ["--clipboard"],
+}
 
-if len(sys.argv) > 1 and sys.argv[1].lower() == "overlay":
-    pyw = shutil.which("pythonw") or sys.executable
-    subprocess.Popen([pyw, META["overlay"]], cwd=META["root"])
-    raise SystemExit(0)
+if len(sys.argv) > 1 and sys.argv[1].lower() in DECK_FLAGS:
+    exe = META.get("deck_exe", "")
+    if exe and os.path.exists(exe):
+        extra = DECK_FLAGS[sys.argv[1].lower()] + sys.argv[2:]
+        subprocess.Popen([exe, *extra], cwd=META["root"])
+        raise SystemExit(0)
+    print(f"[!] MothershipCommandDeck.exe not found at: {exe}")
+    print("    Run build.bat in the Mothership Omega folder first.")
+    raise SystemExit(1)
 
 target_dir = os.getcwd()
 if len(sys.argv) > 1 and os.path.isdir(sys.argv[1]):
@@ -679,27 +716,33 @@ def uninstall_cli_shims():
 # ☆ SHORTCUTS (DESKTOP & START MENU)
 # ==============================================================================
 def install_shortcuts():
-    wt_exe = find_windows_terminal()
-    if wt_exe:
-        target = wt_exe
-        args = f'-p "{WT_PROFILE_GUID}"'
+    deck_exe = find_deck_executable()
+    if os.path.exists(deck_exe):
+        target = deck_exe
+        args = ""
+        work_dir = BASE_DIR
     else:
-        target, _ = find_shell_executable()
-        args = f'-NoLogo -NoExit -ExecutionPolicy Bypass -File "{BOOTSTRAP_PS1}"'
+        wt_exe = find_windows_terminal()
+        if wt_exe:
+            target = wt_exe
+            args = f'-p "{WT_PROFILE_GUID}"'
+        else:
+            target, _ = find_shell_executable()
+            args = f'-NoLogo -NoExit -ExecutionPolicy Bypass -File "{BOOTSTRAP_PS1}"'
+        work_dir = os.path.expanduser("~")
 
     icon_target = get_ascii_safe_icon() if os.path.exists(ASSET_ICO) else target
-    home_dir = os.path.expanduser("~")
 
     placed = 0
     desk_lnk = os.path.join(get_desktop_path(), SHORTCUT_NAME)
-    if create_shortcut(target, args, desk_lnk, icon_target, home_dir, APP_DESCRIPTION):
+    if create_shortcut(target, args, desk_lnk, icon_target, work_dir, APP_DESCRIPTION):
         print(f"  [✓] Desktop shortcut created: {desk_lnk}")
         placed += 1
 
     sm = get_start_menu_path()
     if sm:
         sm_lnk = os.path.join(sm, SHORTCUT_NAME)
-        if create_shortcut(target, args, sm_lnk, icon_target, home_dir, APP_DESCRIPTION):
+        if create_shortcut(target, args, sm_lnk, icon_target, work_dir, APP_DESCRIPTION):
             print(f"  [✓] Start Menu shortcut created: {sm_lnk}")
             placed += 1
     return placed
@@ -757,13 +800,13 @@ def sync_startup_entries(startup_cfg=None):
                 startup_cfg = {}
 
     master_enabled = bool(startup_cfg.get("enabled", False))
-    pyw = get_pythonw_exe()
+    deck_exe = find_deck_executable()
     wt = find_windows_terminal()
     shell_exe, _ = find_shell_executable()
 
     commands = {
-        "launch_overlay": f'"{pyw}" "{OVERLAY_PY}"',
-        "launch_deck": f'"{pyw}" "{DECK_PY}"',
+        "launch_overlay": f'"{deck_exe}"',
+        "launch_deck": f'"{deck_exe}"',
         "launch_terminal": (
             f'"{wt}" -p "{WT_PROFILE_GUID}"'
             if wt
