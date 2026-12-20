@@ -9,13 +9,13 @@
     <ApplicationIcon>..\..\assets\app_icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>MothershipCommandDeck</AssemblyName>
-    <Version>1.1.1</Version>
-    <AssemblyVersion>1.1.1.0</AssemblyVersion>
-    <FileVersion>1.1.1.0</FileVersion>
+    <Version>1.1.2</Version>
+    <AssemblyVersion>1.1.2.0</AssemblyVersion>
+    <FileVersion>1.1.2.0</FileVersion>
     <Product>Møthership Ω</Product>
-    <Company>Cassiopeia Studios</Company>
+    <Company>Paper Saucer Softworks, a division of Cassiopeia Studios</Company>
     <Authors>Melody H. Song</Authors>
-    <Copyright>Copyright (c) 2026 Melody H. Song / Cassiopeia Studios</Copyright>
+    <Copyright>© 2026 Paper Saucer Softworks, a division of Cassiopeia Studios. All rights reserved.</Copyright>
     <Description>Møthership Ω — Cozy Alien ClearGlass Command Deck, Forge IDE, Audio Deck, Cosmic Start Pill &amp; PowerShell Workbench</Description>
   </PropertyGroup>
   <ItemGroup>
@@ -40,6 +40,8 @@
   <ItemGroup>
     <Resource Include="..\..\assets\app_icon.ico" Link="Assets\app_icon.ico" />
     <Resource Include="..\..\assets\app_icon.png" Link="Assets\app_icon.png" />
+    <Resource Include="..\..\assets\gold-sakura.png" Link="Assets\gold-sakura.png" />
+    <Resource Include="..\..\assets\paper-saucer-logo.png" Link="Assets\paper-saucer-logo.png" />
     <Content Include="Assets\terminal\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

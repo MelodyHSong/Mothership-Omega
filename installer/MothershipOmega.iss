@@ -1,11 +1,14 @@
-; ==============================================================================
+﻿; ==============================================================================
 ; Møthership Ω v1.1.0 — Inno Setup 6 Windows Installer Script
 ; Author: Melody H. Song / Cassiopeia Studios
 ; ==============================================================================
 
 #define MyAppName "Møthership Ω"
-#define MyAppVersion "1.1.1"
-#define MyAppPublisher "Cassiopeia Studios"
+#define MyAppVersion "1.1.2"
+#define MyAppPublisher "Paper Saucer Softworks, a division of Cassiopeia Studios"
+#define MyAppURL "https://papersaucer.com"
+#define MyAppSupportURL "https://github.com/melodyhsong"
+#define MyAppUpdatesURL "https://melodyhsong.com"
 #define MyAppExeName "MothershipCommandDeck.exe"
 #define MyAppSlug "MothershipOmega"
 
@@ -15,6 +18,10 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppPublisherURL={#MyAppURL}
+AppSupportURL={#MyAppSupportURL}
+AppUpdatesURL={#MyAppUpdatesURL}
+AppCopyright=© 2026 Paper Saucer Softworks, a division of Cassiopeia Studios. All rights reserved.
 DefaultDirName={autopf}\{#MyAppSlug}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
@@ -22,7 +29,7 @@ LicenseFile=..\LICENSE
 OutputDir=..\dist
 OutputBaseFilename=MothershipOmega-Setup-v{#MyAppVersion}
 SetupIconFile=..\assets\app_icon.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayIcon={app}\{#MyAppExeName},0
 UninstallDisplayName={#MyAppName}
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -48,9 +55,9 @@ Name: "addpath"; Description: "Add ""mship"" CLI command to User PATH"; GroupDes
 Source: "..\dist\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app_icon.ico"; Comment: "Cozy Alien ClearGlass Command Deck & PowerShell Workbench"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"; IconIndex: 0; Comment: "Cozy Alien ClearGlass Command Deck & PowerShell Workbench"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\app_icon.ico"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"; IconIndex: 0; Tasks: desktopicon
 
 [Registry]
 ; Optional Run at Windows Startup (HKCU)
@@ -58,11 +65,11 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 ; Optional Explorer Right-Click Context Menu (Folder & Folder Background)
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\mothership_omega"; ValueType: string; ValueName: ""; ValueData: "Ω Open in Møthership"; Flags: uninsdeletekey; Tasks: contextmenu
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\mothership_omega"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\assets\app_icon.ico"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\mothership_omega"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\mothership_omega\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: contextmenu
 
 Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\mothership_omega"; ValueType: string; ValueName: ""; ValueData: "Ω Open in Møthership"; Flags: uninsdeletekey; Tasks: contextmenu
-Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\mothership_omega"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\assets\app_icon.ico"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\mothership_omega"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\mothership_omega\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%V"""; Tasks: contextmenu
 
 [Run]

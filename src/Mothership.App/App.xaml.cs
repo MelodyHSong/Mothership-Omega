@@ -36,6 +36,9 @@ public partial class App : Application
     private StartMenuWindow? _startMenuWindow;
     private FloatingStartPillWindow? _floatingStartPill;
     private TaskbarIcon? _trayIcon;
+    private Icon? _trayDrawingIcon;
+    private Icon? _windowSmallIcon;
+    private Icon? _windowBigIcon;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -239,6 +242,8 @@ public partial class App : Application
             _clipboardWindow.Summon();
         else if (e.Args.Any(a => a.Equals("--start", StringComparison.OrdinalIgnoreCase)))
             _startMenuWindow.Summon();
+        else if (e.Args.Any(a => a.Equals("--settings", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenSettingsStudio();
         else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialPath)
         {
             if (File.Exists(initialPath))
@@ -248,13 +253,51 @@ public partial class App : Application
         }
     }
 
-    private void SetupTrayIcon()
+    public static Icon? LoadEmbeddedAppIcon(int width, int height)
     {
-        Icon? icon = null;
+        try
+        {
+            var res = GetResourceStream(new Uri("pack://application:,,,/Assets/app_icon.ico", UriKind.Absolute));
+            if (res?.Stream is not null)
+            {
+                using var s = res.Stream;
+                return new Icon(s, width, height);
+            }
+        }
+        catch { }
+
         var icoPath = Path.Combine(MothershipPaths.AssetsDir, "app_icon.ico");
         if (File.Exists(icoPath))
         {
-            try { icon = new Icon(icoPath); } catch { }
+            try { return new Icon(icoPath, width, height); } catch { }
+        }
+
+        try
+        {
+            if (!string.IsNullOrEmpty(Environment.ProcessPath) && File.Exists(Environment.ProcessPath))
+                return Icon.ExtractAssociatedIcon(Environment.ProcessPath);
+        }
+        catch { }
+
+        return null;
+    }
+
+    private void SetupTrayIcon()
+    {
+        _trayDrawingIcon = LoadEmbeddedAppIcon(32, 32) ?? LoadEmbeddedAppIcon(16, 16);
+        _windowSmallIcon = LoadEmbeddedAppIcon(16, 16);
+        _windowBigIcon = LoadEmbeddedAppIcon(32, 32);
+
+        if (_mainWindow is not null && (_windowSmallIcon is not null || _windowBigIcon is not null))
+        {
+            _mainWindow.Loaded += (_, _) =>
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(_mainWindow).Handle;
+                WindowIconWin32.ApplyWindowIcons(
+                    hwnd,
+                    _windowSmallIcon?.Handle ?? 0,
+                    _windowBigIcon?.Handle ?? 0);
+            };
         }
 
         var menu = new ContextMenu();
@@ -297,7 +340,7 @@ public partial class App : Application
 
         _trayIcon = new TaskbarIcon
         {
-            Icon = icon ?? SystemIcons.Application,
+            Icon = _trayDrawingIcon ?? SystemIcons.Application,
             ToolTipText = "Ω >_ Møthership Ω — Command Deck",
             ContextMenu = menu,
         };
@@ -330,6 +373,9 @@ public partial class App : Application
     private void ExitApplication()
     {
         _trayIcon?.Dispose();
+        _trayDrawingIcon?.Dispose();
+        _windowSmallIcon?.Dispose();
+        _windowBigIcon?.Dispose();
         _widgets?.Dispose();
         _clipboard?.Dispose();
         _audio?.Dispose();
@@ -533,6 +579,12 @@ public partial class App : Application
                 var sampleIcon = AppIconCache.GetIcon(sampleApp.AppUserModelId, 32);
                 db.UnpinApp(sampleApp.AppUserModelId);
                 lines.Add($"StartPill: pinnedRoundtrip={pinnedList.Count == 1} iconExtracted={sampleIcon is not null} sample='{sampleApp.Name}'");
+            }
+
+            using (var ico16 = LoadEmbeddedAppIcon(16, 16))
+            using (var ico32 = LoadEmbeddedAppIcon(32, 32))
+            {
+                lines.Add($"AppIcons: embedded16={ico16 is not null} ({ico16?.Width}x{ico16?.Height}) embedded32={ico32 is not null} ({ico32?.Width}x{ico32?.Height})");
             }
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");

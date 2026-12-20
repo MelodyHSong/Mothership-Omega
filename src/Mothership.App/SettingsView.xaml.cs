@@ -292,6 +292,36 @@ public partial class SettingsView : UserControl
         CommitAppearance();
     }
 
+    private void BtnWatermarkSakura_Click(object sender, RoutedEventArgs e) =>
+        ApplyBuiltInWatermarkAsset("gold-sakura.png");
+
+    private void BtnWatermarkSaucer_Click(object sender, RoutedEventArgs e) =>
+        ApplyBuiltInWatermarkAsset("paper-saucer-logo.png");
+
+    private void ApplyBuiltInWatermarkAsset(string fileName)
+    {
+        var path = Path.Combine(MothershipPaths.AssetsDir, fileName);
+        if (!File.Exists(path)) return;
+        _appearance.WatermarkImagePath = path;
+        _appearance.WatermarkEnabled = true;
+        ChkWatermark.IsChecked = true;
+        RefreshWatermarkPreview();
+        CommitAppearance();
+    }
+
+    private void BtnOpenPaperSaucer_Click(object sender, RoutedEventArgs e) => OpenExternalUrl("https://papersaucer.com");
+    private void BtnOpenMelodySite_Click(object sender, RoutedEventArgs e) => OpenExternalUrl("https://melodyhsong.com");
+    private void BtnOpenMelodyGithub_Click(object sender, RoutedEventArgs e) => OpenExternalUrl("https://github.com/melodyhsong");
+
+    private static void OpenExternalUrl(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
     private void BtnEditTheme_Click(object sender, RoutedEventArgs e)
     {
         var path = Path.Combine(MothershipPaths.ThemesDir, $"{_themes.ActiveTheme.Id}.json");

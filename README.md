@@ -104,6 +104,32 @@ MØTHERSHIP Ω/
 
 ---
 
-## License
+## Studio & Creator
 
-MIT License — Copyright (c) 2026 Melody H. Song / Cassiopeia Studios.
+<table>
+  <tr>
+    <td align="center" width="220">
+      <a href="https://papersaucer.com">
+        <img src="assets/paper-saucer-logo.png" alt="Paper Saucer Softworks" width="110" /><br />
+        <strong>Paper Saucer Softworks</strong>
+      </a><br />
+      <sub>A division of Cassiopeia Studios</sub>
+    </td>
+    <td align="center" width="220">
+      <a href="https://melodyhsong.com">
+        <img src="assets/gold-sakura.png" alt="Gold Sakura — Melody H. Song" width="84" /><br />
+        <strong>Melody H. Song</strong>
+      </a><br />
+      <a href="https://melodyhsong.com">melodyhsong.com</a> · <a href="https://github.com/melodyhsong">GitHub</a>
+    </td>
+  </tr>
+</table>
+
+---
+
+## License & Copyright
+
+© 2026 Paper Saucer Softworks, a division of Cassiopeia Studios. All rights reserved.
+
+- **Source Code:** Licensed under the [MIT License](LICENSE).
+- **Website, Branding & Assets:** © 2026 Paper Saucer Softworks, a division of Cassiopeia Studios. All rights reserved. The name, logos, and proprietary assets are not covered by the MIT License and may not be redistributed or used to represent derivative forks without permission.
