@@ -11,6 +11,7 @@ using Mothership.Audio;
 using Mothership.Core;
 using Mothership.Explorer;
 using Mothership.Jiggler;
+using Mothership.Maintenance;
 using Mothership.Notes;
 using Mothership.PowerShell;
 using Mothership.Snooper;
@@ -54,6 +55,7 @@ public partial class MainWindow : Window
     private StellarVisorView? _visorView;
     private AudioDeckView? _audioView;
     private StellarJigglerView? _jigglerView;
+    private ForceDeleteView? _purgeView;
     private ImpactMapView? _impactMapView;
     private SettingsView? _settingsView;
     private TerminalCrtOverlay? _crtOverlay;
@@ -169,6 +171,7 @@ public partial class MainWindow : Window
         DeckExplorer.OpenInNotesRequested += (_, file) => OpenStellarNotes(file);
         DeckExplorer.SnoopFolderRequested += (_, dir) => OpenStellarSnooper(dir, mapTree: false);
         DeckExplorer.MapTreeRequested += (_, dir) => OpenStellarSnooper(dir, mapTree: true);
+        DeckExplorer.ForceDeleteRequested += (_, path) => OpenForceDeleter(path);
         DeckExplorer.CurrentDirectoryChanged += (_, _) =>
         {
             UpdateStatusBar();
@@ -234,11 +237,13 @@ public partial class MainWindow : Window
         }
     }
 
-    public void OpenStellarVisor()
+    public void OpenStellarVisor(bool openNetworkCleanup = false)
     {
         ShowAndFocus();
-        EnsureVisorView();
+        var view = EnsureVisorView();
         ApplyLayoutMode("visor");
+        if (openNetworkCleanup)
+            view.OpenNetworkCleanupPanel();
     }
 
     public void OpenAudioDeck()
@@ -253,6 +258,15 @@ public partial class MainWindow : Window
         ShowAndFocus();
         EnsureJigglerView();
         ApplyLayoutMode("jiggler");
+    }
+
+    public void OpenForceDeleter(string? targetPath = null)
+    {
+        ShowAndFocus();
+        var view = EnsurePurgeView();
+        ApplyLayoutMode("purge");
+        if (!string.IsNullOrWhiteSpace(targetPath))
+            view.LoadTargetAndScan(targetPath);
     }
 
     public void OpenDirectoryInExplorer(string path)
@@ -515,6 +529,17 @@ public partial class MainWindow : Window
         return _jigglerView;
     }
 
+    private ForceDeleteView EnsurePurgeView()
+    {
+        if (_purgeView is null)
+        {
+            _purgeView = new ForceDeleteView();
+            _purgeView.OpenNetworkCleanupRequested += (_, _) => OpenStellarVisor(openNetworkCleanup: true);
+            PurgeHost.Content = _purgeView;
+        }
+        return _purgeView;
+    }
+
     private ImpactMapView EnsureImpactMap()
     {
         if (_impactMapView is null)
@@ -566,6 +591,7 @@ public partial class MainWindow : Window
             "visor" => "visor",
             "audio" => "audio",
             "jiggler" => "jiggler",
+            "purge" => "purge",
             "impact" => "impact",
             "editor" => "editor",
             "settings" => "settings",
@@ -579,7 +605,7 @@ public partial class MainWindow : Window
         BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
         BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
-        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "impact" ? accent : cozy;
+        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "impact" ? accent : cozy;
         BtnBays.Content = _layoutMode switch
         {
             "notes" => "☆ Notes ▾",
@@ -587,6 +613,7 @@ public partial class MainWindow : Window
             "visor" => "📡 Visor ▾",
             "audio" => "♫ Audio ▾",
             "jiggler" => "🖱️ Jiggler ▾",
+            "purge" => "🔥 Purge ▾",
             "impact" => "📊 Impact ▾",
             _ => "✦ Bays ▾",
         };
@@ -599,6 +626,7 @@ public partial class MainWindow : Window
         VisorHost.Visibility = _layoutMode == "visor" ? Visibility.Visible : Visibility.Collapsed;
         AudioHost.Visibility = _layoutMode == "audio" ? Visibility.Visible : Visibility.Collapsed;
         JigglerHost.Visibility = _layoutMode == "jiggler" ? Visibility.Visible : Visibility.Collapsed;
+        PurgeHost.Visibility = _layoutMode == "purge" ? Visibility.Visible : Visibility.Collapsed;
         ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
         DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = _layoutMode == "settings" ? Visibility.Visible : Visibility.Collapsed;
@@ -613,6 +641,8 @@ public partial class MainWindow : Window
             EnsureAudioView();
         else if (_layoutMode == "jiggler")
             EnsureJigglerView();
+        else if (_layoutMode == "purge")
+            EnsurePurgeView();
         else if (_layoutMode == "impact")
             _ = EnsureImpactMap().RefreshAsync();
         else if (_layoutMode == "settings")
@@ -641,7 +671,7 @@ public partial class MainWindow : Window
             TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Visible;
             TerminalPanel.Visibility = Visibility.Visible;
-            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" ? 1.50 : 1.18, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" ? 1.50 : 1.18, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(8);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
@@ -899,6 +929,13 @@ public partial class MainWindow : Window
                     case "jiggler":
                         OpenStellarJiggler();
                         break;
+                    case "purge":
+                    case "maintenance":
+                        OpenForceDeleter();
+                        break;
+                    case "netclean":
+                        OpenStellarVisor(openNetworkCleanup: true);
+                        break;
                     case "notes":
                         OpenStellarNotes();
                         break;
@@ -1086,6 +1123,7 @@ public partial class MainWindow : Window
     private void BtnBayVisor_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("visor"); }
     private void BtnBayAudio_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("audio"); }
     private void BtnBayJiggler_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("jiggler"); }
+    private void BtnBayPurge_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("purge"); }
     private void BtnBayImpact_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("impact"); }
 
     private void OnJigglerStatusChanged(object? sender, JigglerStatusSnapshot snap)

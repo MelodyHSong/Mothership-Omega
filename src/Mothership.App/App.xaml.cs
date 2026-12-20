@@ -8,6 +8,7 @@ using Mothership.Core;
 using Mothership.Editor;
 using Mothership.Explorer;
 using Mothership.Jiggler;
+using Mothership.Maintenance;
 using Mothership.Notes;
 using Mothership.PowerShell;
 using Mothership.Search;
@@ -82,6 +83,10 @@ public partial class App : Application
                 cmd = "audio";
             else if (e.Args.Any(a => a.Equals("--jiggler", StringComparison.OrdinalIgnoreCase)))
                 cmd = "jiggler";
+            else if (e.Args.Any(a => a.Equals("--purge", StringComparison.OrdinalIgnoreCase) || a.Equals("--maintenance", StringComparison.OrdinalIgnoreCase)))
+                cmd = "purge";
+            else if (e.Args.Any(a => a.Equals("--net-clean", StringComparison.OrdinalIgnoreCase)))
+                cmd = "net-clean";
             else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
                 cmd = "forge";
             else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
@@ -157,7 +162,15 @@ public partial class App : Application
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenStellarJiggler());
             },
-            _jiggler);
+            _jiggler,
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenForceDeleter());
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenStellarVisor(openNetworkCleanup: true));
+            });
 
         _ = _catalog.PreloadWindowsAppsAsync();
         _ = _fileSearch.WarmupIndexAsync();
@@ -217,6 +230,10 @@ public partial class App : Application
                     _mainWindow.OpenAudioDeck();
                 else if (cmd.Equals("jiggler", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenStellarJiggler();
+                else if (cmd.Equals("purge", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenForceDeleter();
+                else if (cmd.Equals("net-clean", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarVisor(openNetworkCleanup: true);
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -246,6 +263,10 @@ public partial class App : Application
             _mainWindow.OpenAudioDeck();
         else if (e.Args.Any(a => a.Equals("--jiggler", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarJiggler();
+        else if (e.Args.Any(a => a.Equals("--purge", StringComparison.OrdinalIgnoreCase) || a.Equals("--maintenance", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenForceDeleter();
+        else if (e.Args.Any(a => a.Equals("--net-clean", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenStellarVisor(openNetworkCleanup: true);
         else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
         {
             _mainWindow.OpenFolderInForge(MothershipPaths.Root);
@@ -619,6 +640,18 @@ public partial class App : Application
                 var snapOff = jig.GetSnapshot();
                 lines.Add($"StellarJiggler: mode={cfg.Mode} interval={cfg.IntervalSeconds}s engaged={snapOn.IsEngaged} stopped={!snapOff.IsEngaged}");
             }
+
+            // Phase 2 Bays Expansion: ForceDeleter safety guard + Restart Manager + temp delete probe
+            var (blocksRoot, _) = ForceDeleteService.ValidateTargetPath(@"C:\");
+            var (blocksWin, _) = ForceDeleteService.ValidateTargetPath(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+            var tmpPurge = Path.Combine(Path.GetTempPath(), $"mship_purge_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpPurge);
+            var tmpRo = Path.Combine(tmpPurge, "readonly.txt");
+            File.WriteAllText(tmpRo, "test");
+            File.SetAttributes(tmpRo, FileAttributes.ReadOnly);
+            var locksFound = await ForceDeleteService.ScanLocksAsync(tmpPurge);
+            var delRes = await ForceDeleteService.ForceDeleteAsync(tmpPurge, killLockingProcesses: false, allowRobocopyFallback: true);
+            lines.Add($"ForceDeleter: blocksRoot={!blocksRoot} blocksWin={!blocksWin} locks={locksFound.Count} deleted={delRes.Success} method={delRes.MethodUsed}");
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }

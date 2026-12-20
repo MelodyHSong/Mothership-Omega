@@ -50,6 +50,7 @@ function Show-MshipHelp {
             (Format-MshipBayAction -Text "[$($g.Star) Forge]"    -Bay "forge"     -Color "Mint"),
             (Format-MshipBayAction -Text "[$($g.Note) Audio]"    -Bay "audio"     -Color "Lavender"),
             (Format-MshipBayAction -Text "[Jiggler]"             -Bay "jiggler"   -Color "Mint"),
+            (Format-MshipBayAction -Text "[Purge]"               -Bay "purge"     -Color "Coral"),
             (Format-MshipBayAction -Text "[$($g.Diamond) Notes]" -Bay "notes"     -Color "Sky"),
             (Format-MshipBayAction -Text "[Snooper]"             -Bay "snooper"   -Color "Peach"),
             (Format-MshipBayAction -Text "[Visor]"               -Bay "visor"     -Color "Gold"),
@@ -284,6 +285,8 @@ function Invoke-MshipCli {
         "visor"     { Start-MshipDeckGui -DeckArgs @("--visor") }
         "audio"     { Start-MshipDeckGui -DeckArgs @("--audio") }
         "jiggler"   { Start-MshipDeckGui -DeckArgs @("--jiggler") }
+        "purge"     { Start-MshipDeckGui -DeckArgs @("--purge") }
+        "net-clean" { Start-MshipDeckGui -DeckArgs @("--net-clean") }
         "settings"  { Start-MshipDeckGui -DeckArgs @("--settings") }
         "forge"     { Start-MshipDeckGui -DeckArgs @("--forge") }
         "clip"      { Start-MshipDeckGui -DeckArgs @("--clipboard") }

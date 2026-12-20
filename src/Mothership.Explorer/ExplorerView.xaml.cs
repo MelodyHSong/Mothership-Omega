@@ -52,6 +52,7 @@ public partial class ExplorerView : UserControl
     public event EventHandler<string>? OpenInNotesRequested;
     public event EventHandler<string>? SnoopFolderRequested;
     public event EventHandler<string>? MapTreeRequested;
+    public event EventHandler<string>? ForceDeleteRequested;
 
     private ExplorerTabState? ActiveTab =>
         (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
@@ -708,6 +709,7 @@ public partial class ExplorerView : UserControl
         ItemContextMenu.Items.Add(new Separator());
         AddMenuItem("Copy Full Path", () => Clipboard.SetText(string.Join(Environment.NewLine, selected.Select(s => s.FullPath))));
         AddMenuItem("Open in VS Code", () => OpenInVsCode(primary.FullPath));
+        AddMenuItem("🔥 Force Unlock & Delete...", () => ForceDeleteRequested?.Invoke(this, primary.FullPath));
         AddMenuItem("Reveal in Windows Explorer", () => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{primary.FullPath}\"") { UseShellExecute = true }));
         ItemContextMenu.Items.Add(new Separator());
         AddMenuItem($"Send to Recycle Bin ({selected.Count})", () => DeleteSelectedToRecycleBin(selected));

@@ -58,6 +58,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -111,6 +112,7 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BtnNetCleanup" Content="🧹 Net Cleanup" Style="{StaticResource VisBtn}" Margin="0,0,5,0" Click="BtnNetCleanup_Click" ToolTip="Flush DNS, release/renew IP, reset Winsock &amp; TCP/IP, clear ARP" />
                     <Button x:Name="BtnPause" Content="⏸ Pause" Style="{StaticResource VisBtn}" Margin="0,0,5,0" Click="BtnPause_Click" ToolTip="Pause / Resume telemetry (Space)" />
                     <Button Content="↺ Reset" Style="{StaticResource VisBtn}" Margin="0,0,5,0" Click="BtnReset_Click" ToolTip="Reset session counters &amp; peaks (Ctrl+R)" />
                     <Button Content="✎ Lore JSON" Style="{StaticResource VisBtn}" Margin="0,0,5,0" Click="BtnEditLore_Click" ToolTip="Edit StellarVisor data.json (alien kaomojis &amp; quotes)" />
@@ -183,8 +185,59 @@
                 </Border>
             </UniformGrid>
 
-            <!-- Row 3: Dual Live Hologram Charts -->
-            <Grid Grid.Row="3">
+            <!-- Row 3: Collapsible Network Cache Cleanup Drawer (NetworkCleanup.ps1 native port) -->
+            <Border x:Name="NetCleanupPanel"
+                    Grid.Row="3"
+                    Visibility="Collapsed"
+                    Background="{DynamicResource BrushViewport}"
+                    BorderBrush="{DynamicResource BrushAccentPrimary}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12,9"
+                    Margin="0,0,0,8">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button x:Name="BtnQuickFlushDns" Content="⚡ Quick Flush DNS" Style="{StaticResource VisBtn}" Padding="9,3" FontSize="11" Margin="0,0,6,0" Click="BtnQuickFlushDns_Click" ToolTip="Run ipconfig /flushdns immediately (no Admin needed)" />
+                            <Button x:Name="BtnRunNetCleanup" Content="🧹 Run Selected Cleanup" Style="{StaticResource VisBtn}" Background="{DynamicResource BrushAccentPrimary}" Foreground="{DynamicResource BrushCanvasOpaque}" BorderBrush="{DynamicResource BrushAccentPrimary}" FontWeight="SemiBold" Padding="10,3" FontSize="11" Margin="0,0,6,0" Click="BtnRunNetCleanup_Click" />
+                            <Button Content="✕" Style="{StaticResource VisBtn}" Padding="6,2" FontSize="10.5" Click="BtnNetCleanup_Click" ToolTip="Close Network Cleanup drawer" />
+                        </StackPanel>
+                        <TextBlock Text="🧹 NETWORK CACHE CLEANUP (DNS • IP • WINSOCK • ARP)"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <WrapPanel Margin="0,0,0,6">
+                        <CheckBox x:Name="ChkCleanDns" IsChecked="True" Content="Flush DNS" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,14,4" />
+                        <CheckBox x:Name="ChkCleanIp" IsChecked="True" Content="Release &amp; Renew IP" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,14,4" />
+                        <CheckBox x:Name="ChkCleanWinsock" IsChecked="True" Content="Reset Winsock (Admin)" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,14,4" />
+                        <CheckBox x:Name="ChkCleanIpStack" IsChecked="True" Content="Reset IP Stack (Admin)" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,14,4" />
+                        <CheckBox x:Name="ChkCleanArp" IsChecked="True" Content="Clear ARP Table (Admin)" Foreground="{DynamicResource BrushTextPrimary}" Margin="0,0,0,4" />
+                    </WrapPanel>
+
+                    <Border Background="{DynamicResource BrushCanvas}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="8,6"
+                            MaxHeight="92">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="TxtNetCleanupLog"
+                                       Text="Ready. Admin steps trigger a single UAC prompt; Quick Flush DNS runs silently."
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource BrushTextSecondary}"
+                                       TextWrapping="Wrap" />
+                        </ScrollViewer>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Row 4: Dual Live Hologram Charts -->
+            <Grid Grid.Row="4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.25*" />
                     <ColumnDefinition Width="8" />

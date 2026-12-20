@@ -1,0 +1,281 @@
+<UserControl x:Class="Mothership.Maintenance.ForceDeleteView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             Foreground="{DynamicResource BrushTextPrimary}"
+             AllowDrop="True"
+             DragOver="Root_DragOver"
+             Drop="Root_Drop">
+    <UserControl.Resources>
+        <Style x:Key="MaintBtn" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="MaintAccentBtn" TargetType="Button" BasedOn="{StaticResource MaintBtn}">
+            <Setter Property="Background" Value="{DynamicResource BrushAccentPrimary}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushCanvasOpaque}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="MaintDangerBtn" TargetType="Button" BasedOn="{StaticResource MaintBtn}">
+            <Setter Property="Background" Value="{DynamicResource BrushDestructive}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushCanvasOpaque}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushDestructive}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="MaintCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource BrushPanel}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusPanel}" />
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,14,6" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="2,0,6,0">
+        <StackPanel Margin="2">
+            <!-- Header -->
+            <DockPanel Margin="4,0,4,10">
+                <Button DockPanel.Dock="Right"
+                        Content="🧹 Network Cleanup (Visor) →"
+                        Style="{StaticResource MaintBtn}"
+                        VerticalAlignment="Center"
+                        Click="BtnOpenNetworkCleanup_Click"
+                        ToolTip="Jump straight to Network Cache Cleanup inside Stellar Visor" />
+
+                <StackPanel>
+                    <TextBlock Text="🔥 Force Deleter — File Lock Scanner &amp; Purge Bay"
+                               FontFamily="{DynamicResource FontUi}"
+                               FontSize="15.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource BrushWarmAlert}" />
+                    <TextBlock Text="Native Restart Manager lock scanner, attribute stripper, Robocopy Mirror Nuke, &amp; Delete-on-Reboot (drag &amp; drop supported)"
+                               FontFamily="{DynamicResource FontUi}"
+                               FontSize="11"
+                               Foreground="{DynamicResource BrushTextMuted}"
+                               Margin="0,2,0,0" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- 1. TARGET PATH & PICKERS -->
+            <Border Style="{StaticResource MaintCard}">
+                <StackPanel>
+                    <TextBlock Text="TARGET FOLDER OR FILE (DROP ANY ITEM HERE)"
+                               FontFamily="{DynamicResource FontMono}"
+                               FontSize="9.5"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource BrushAccentSecondary}"
+                               Margin="0,0,0,6" />
+
+                    <DockPanel Margin="0,0,0,8">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                            <Button Content="📁 Folder..." Style="{StaticResource MaintBtn}" Margin="0,0,5,0" Click="BtnPickFolder_Click" />
+                            <Button Content="📄 File..." Style="{StaticResource MaintBtn}" Margin="0,0,5,0" Click="BtnPickFile_Click" />
+                            <Button x:Name="BtnScanLocks" Content="🔍 Dry-Run Scan" Style="{StaticResource MaintAccentBtn}" Click="BtnScanLocks_Click" />
+                        </StackPanel>
+                        <TextBox x:Name="TxtTargetPath"
+                                 Background="{DynamicResource BrushCanvas}"
+                                 Foreground="{DynamicResource BrushTextPrimary}"
+                                 CaretBrush="{DynamicResource BrushAccentPrimary}"
+                                 BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                 BorderThickness="1"
+                                 Padding="9,6"
+                                 FontFamily="{DynamicResource FontMono}"
+                                 FontSize="11.5"
+                                 VerticalContentAlignment="Center"
+                                 TextChanged="TxtTargetPath_TextChanged" />
+                    </DockPanel>
+
+                    <TextBlock x:Name="TxtSafetyBanner"
+                               Text="☆ Choose a stubborn folder or file, or right-click any item in Explorer -> Force Unlock &amp; Delete."
+                               FontSize="11"
+                               Foreground="{DynamicResource BrushTextMuted}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- 2. TWO-COLUMN: LOCKING PROCESSES + DESTRUCTIVE ACTIONS -->
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.05*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="1*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Active File Locks (Restart Manager) -->
+                <Border Grid.Column="0" Style="{StaticResource MaintCard}" Margin="0">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBlock x:Name="TxtLockSummary"
+                                       DockPanel.Dock="Right"
+                                       Text="Not scanned"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource BrushTextMuted}" />
+                            <TextBlock Text="🔒 ACTIVE FILE LOCKS"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushAccentPrimary}" />
+                        </DockPanel>
+
+                        <Border Background="{DynamicResource BrushCanvas}"
+                                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="8"
+                                Height="132">
+                            <ListBox x:Name="LocksListBox"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,2">
+                                            <TextBlock DockPanel.Dock="Right"
+                                                       Text="{Binding PidTag}"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="10"
+                                                       Foreground="{DynamicResource BrushTextMuted}" />
+                                            <TextBlock Text="{Binding DisplayLabel}"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="11"
+                                                       Foreground="{Binding RowBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Right: Purge Controls + Safety Confirmation -->
+                <Border Grid.Column="2" Style="{StaticResource MaintCard}" Margin="0">
+                    <StackPanel>
+                        <TextBlock Text="🔥 PURGE &amp; REBOOT QUEUE"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource BrushDestructive}"
+                                   Margin="0,0,0,8" />
+
+                        <CheckBox x:Name="ChkKillLocks"
+                                  IsChecked="True"
+                                  Content="Terminate non-system locking processes before delete" />
+                        <CheckBox x:Name="ChkRobocopyFallback"
+                                  IsChecked="True"
+                                  Content="Use Robocopy Mirror Force Wipe fallback for stubborn folders" />
+
+                        <DockPanel Margin="0,6,0,8">
+                            <TextBlock DockPanel.Dock="Left"
+                                       Text="Type DELETE:"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="11"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushWarmAlert}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0" />
+                            <TextBox x:Name="TxtConfirmDelete"
+                                     Background="{DynamicResource BrushCanvas}"
+                                     Foreground="{DynamicResource BrushDestructive}"
+                                     CaretBrush="{DynamicResource BrushDestructive}"
+                                     BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                     BorderThickness="1"
+                                     Padding="8,5"
+                                     FontFamily="{DynamicResource FontMono}"
+                                     FontSize="11.5"
+                                     FontWeight="Bold"
+                                     TextChanged="TxtConfirmDelete_TextChanged" />
+                        </DockPanel>
+
+                        <WrapPanel>
+                            <Button x:Name="BtnForceDelete"
+                                    Content="🔥 Force Unlock &amp; Delete"
+                                    Style="{StaticResource MaintDangerBtn}"
+                                    IsEnabled="False"
+                                    Margin="0,0,8,4"
+                                    Click="BtnForceDelete_Click" />
+                            <Button x:Name="BtnQueueReboot"
+                                    Content="🔄 Queue Delete on Reboot"
+                                    Style="{StaticResource MaintBtn}"
+                                    IsEnabled="False"
+                                    Margin="0,0,0,4"
+                                    Click="BtnQueueReboot_Click" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 3. OPERATION LOG -->
+            <Border Style="{StaticResource MaintCard}" Margin="0">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="Clear" Style="{StaticResource MaintBtn}" Padding="8,2" FontSize="10" Click="BtnClearLog_Click" />
+                        <TextBlock Text="✦ OPERATION LOG" FontFamily="{DynamicResource FontMono}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource BrushAccentPrimary}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <Border Background="{DynamicResource BrushCanvas}" BorderBrush="{DynamicResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="8" Height="115">
+                        <ListBox x:Name="LogListBox"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="2,1" />
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Focusable" Value="False" />
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" FontFamily="{DynamicResource FontMono}" FontSize="10.5" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

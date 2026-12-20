@@ -33,6 +33,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mothership.Audio", "src\Mot
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mothership.Jiggler", "src\Mothership.Jiggler\Mothership.Jiggler.csproj", "{CCE32E40-3082-4DF1-BC7C-09494A9D69D3}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mothership.Maintenance", "src\Mothership.Maintenance\Mothership.Maintenance.csproj", "{05E88495-F715-4FCC-8705-07EA93BA7E00}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -211,6 +213,18 @@ Global
 		{CCE32E40-3082-4DF1-BC7C-09494A9D69D3}.Release|x64.Build.0 = Release|Any CPU
 		{CCE32E40-3082-4DF1-BC7C-09494A9D69D3}.Release|x86.ActiveCfg = Release|Any CPU
 		{CCE32E40-3082-4DF1-BC7C-09494A9D69D3}.Release|x86.Build.0 = Release|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Debug|x64.Build.0 = Debug|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Debug|x86.Build.0 = Debug|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Release|Any CPU.Build.0 = Release|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Release|x64.ActiveCfg = Release|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Release|x64.Build.0 = Release|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Release|x86.ActiveCfg = Release|Any CPU
+		{05E88495-F715-4FCC-8705-07EA93BA7E00}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -230,5 +244,6 @@ Global
 		{E0E77266-85F5-4583-B871-EE77FA60E386} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{239C5039-ECA2-4D5C-8011-2FD5AD8C4E30} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{CCE32E40-3082-4DF1-BC7C-09494A9D69D3} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{05E88495-F715-4FCC-8705-07EA93BA7E00} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

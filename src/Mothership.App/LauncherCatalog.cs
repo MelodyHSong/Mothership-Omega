@@ -29,6 +29,8 @@ public sealed class LauncherCatalog
     private readonly Action? _openStellarVisor;
     private readonly Action? _openAudioDeck;
     private readonly Action? _openStellarJiggler;
+    private readonly Action? _openForceDeleter;
+    private readonly Action? _openNetworkCleanup;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
@@ -52,7 +54,9 @@ public sealed class LauncherCatalog
         Action? openAudioDeck = null,
         AudioControlService? audio = null,
         Action? openStellarJiggler = null,
-        StellarJigglerService? jiggler = null)
+        StellarJigglerService? jiggler = null,
+        Action? openForceDeleter = null,
+        Action? openNetworkCleanup = null)
     {
         _themes = themes;
         _db = db;
@@ -68,6 +72,8 @@ public sealed class LauncherCatalog
         _audio = audio;
         _openStellarJiggler = openStellarJiggler;
         _jiggler = jiggler;
+        _openForceDeleter = openForceDeleter;
+        _openNetworkCleanup = openNetworkCleanup;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -202,6 +208,18 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:stellar-jiggler", "Bay", "🖱️ Stellar Jiggler", "Native Windows wake-lock, 4 mouse trajectories, & Smart Activity Guard",
                 () => _openStellarJiggler()));
+        }
+
+        if (_openForceDeleter is not null)
+        {
+            entries.Add(new("bay:force-deleter", "Bay", "🔥 Force Deleter", "Windows Restart Manager lock scanner, Robocopy nuke, & Delete-on-Reboot",
+                () => _openForceDeleter()));
+        }
+
+        if (_openNetworkCleanup is not null)
+        {
+            entries.Add(new("bay:net-cleanup", "Bay", "🧹 Network Cache Cleanup (Visor)", "Flush DNS, release/renew IP, reset Winsock & TCP/IP stack, clear ARP",
+                () => _openNetworkCleanup()));
         }
 
         if (_jiggler is not null)

@@ -20,6 +20,7 @@ public partial class DualExplorerView : UserControl
     public event EventHandler<string>? OpenInNotesRequested;
     public event EventHandler<string>? SnoopFolderRequested;
     public event EventHandler<string>? MapTreeRequested;
+    public event EventHandler<string>? ForceDeleteRequested;
 
     public DualExplorerView()
     {
@@ -51,6 +52,7 @@ public partial class DualExplorerView : UserControl
         pane.OpenInNotesRequested += (_, file) => OpenInNotesRequested?.Invoke(this, file);
         pane.SnoopFolderRequested += (_, dir) => SnoopFolderRequested?.Invoke(this, dir);
         pane.MapTreeRequested += (_, dir) => MapTreeRequested?.Invoke(this, dir);
+        pane.ForceDeleteRequested += (_, path) => ForceDeleteRequested?.Invoke(this, path);
     }
 
     public void AttachDatabase(MothershipDatabase db)
