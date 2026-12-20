@@ -65,7 +65,7 @@
             <!-- Row 0: Cockpit Header + Link Health Pill + Target Beacon + Controls -->
             <DockPanel Grid.Row="0" Margin="0,0,0,8">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="📡 STELLAR VISOR"
+                    <TextBlock Text="📡 SWEEPER"
                                FontFamily="{DynamicResource FontMono}"
                                FontSize="12"
                                FontWeight="Bold"

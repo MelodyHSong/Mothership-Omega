@@ -169,7 +169,7 @@ public sealed class LauncherCatalog
         // 1. Quick Shell Launchers & Stellar Bays
         if (_openStellarNotes is not null)
         {
-            entries.Add(new("bay:stellar-notes", "Bay", "☆ Stellar Notes", "Open Stellar Notes Bay (catalog, pins, Talking Notes audio)",
+            entries.Add(new("bay:stellar-notes", "Bay", "☆ Journal", "Notes catalog, pins, & voice read-aloud",
                 () => _openStellarNotes(null)));
 
             try
@@ -192,7 +192,7 @@ public sealed class LauncherCatalog
 
         if (_openStellarSnooper is not null)
         {
-            entries.Add(new("bay:stellar-snooper", "Bay", "🔍 Stellar Snooper", "Storage analyzer, relevance file searcher, & ASCII tree mapper",
+            entries.Add(new("bay:stellar-snooper", "Bay", "🔍 Snooper", "Storage analyzer, relevance file search, & ASCII tree mapper",
                 () => _openStellarSnooper(null, false)));
             entries.Add(new("bay:stellar-mapper", "Bay", "🗺 Map Directory Tree (Snooper)", "Generate a visual ASCII directory map (├──, └──)",
                 () => _openStellarSnooper(MothershipPaths.Root, true)));
@@ -200,7 +200,7 @@ public sealed class LauncherCatalog
 
         if (_openStellarVisor is not null)
         {
-            entries.Add(new("bay:stellar-visor", "Bay", "📡 Stellar Visor", "Live network bandwidth hologram, latency radar, & alien co-pilot",
+            entries.Add(new("bay:stellar-visor", "Bay", "📡 Sweeper", "Network monitor, bandwidth hologram, latency radar, & cache cleanup",
                 () => _openStellarVisor()));
         }
 
@@ -212,31 +212,31 @@ public sealed class LauncherCatalog
 
         if (_openStellarJiggler is not null)
         {
-            entries.Add(new("bay:stellar-jiggler", "Bay", "🖱️ Stellar Jiggler", "Native Windows wake-lock, 4 mouse trajectories, & Smart Activity Guard",
+            entries.Add(new("bay:stellar-jiggler", "Bay", "🖱️ Jiggler", "Keep awake, native Windows wake-lock, 4 mouse trajectories, & activity guard",
                 () => _openStellarJiggler()));
         }
 
         if (_openForceDeleter is not null)
         {
-            entries.Add(new("bay:force-deleter", "Bay", "🔥 Force Deleter", "Windows Restart Manager lock scanner, Robocopy nuke, & Delete-on-Reboot",
+            entries.Add(new("bay:force-deleter", "Bay", "🔥 Purge", "Force delete locked files, Restart Manager lock scanner, Robocopy wipe, & reboot erase",
                 () => _openForceDeleter()));
         }
 
         if (_openNetworkCleanup is not null)
         {
-            entries.Add(new("bay:net-cleanup", "Bay", "🧹 Network Cache Cleanup (Visor)", "Flush DNS, release/renew IP, reset Winsock & TCP/IP stack, clear ARP",
+            entries.Add(new("bay:net-cleanup", "Bay", "🧹 Network Cache Cleanup (Sweeper)", "Flush DNS, release/renew IP, reset Winsock & TCP/IP stack, clear ARP",
                 () => _openNetworkCleanup()));
         }
 
         if (_openUniTranslator is not null)
         {
-            entries.Add(new("bay:uni-translator", "Bay", "🌐 UniTranslator", "Bulk translate file & folder names with dry-run preview, inline edit & undo",
+            entries.Add(new("bay:uni-translator", "Bay", "🌐 Lexicon", "Bulk translate file & folder names with dry-run preview, inline edit & undo",
                 () => _openUniTranslator()));
         }
 
         if (_openStellarViewer is not null)
         {
-            entries.Add(new("bay:stellar-viewer", "Bay", "🧊 Stellar Viewer", "Universal 3D (FBX/OBJ/STL/GLB/PLY), RGBA texture, SFNT font, audio waveform, CSV/ZIP & Hex studio",
+            entries.Add(new("bay:stellar-viewer", "Bay", "🧊 Inspector", "Universal 3D viewer (FBX/OBJ/STL/GLB/PLY), RGBA texture, font, audio waveform, CSV/ZIP & Hex",
                 () => _openStellarViewer()));
         }
 
@@ -244,7 +244,7 @@ public sealed class LauncherCatalog
         {
             var snap = _jiggler.GetSnapshot();
             entries.Add(new("jiggler:toggle", "Bay",
-                snap.IsEngaged ? "⏸ Disengage Stellar Jiggler" : "✦ Engage Stellar Jiggler (Keep Awake)",
+                snap.IsEngaged ? "⏸ Disengage Jiggler" : "✦ Engage Jiggler (Keep Awake)",
                 snap.IsEngaged ? $"Currently ENGAGED ({snap.Mode}, {snap.IntervalSeconds}s)" : "Start wake-lock & idle prevention immediately",
                 () => _jiggler.Toggle()));
         }

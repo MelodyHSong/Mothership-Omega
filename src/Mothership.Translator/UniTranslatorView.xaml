@@ -83,7 +83,7 @@
             </Border>
 
             <StackPanel>
-                <TextBlock Text="🌐 UniTranslator — Bulk File &amp; Folder Name Translator"
+                <TextBlock Text="🌐 Lexicon — Bulk File &amp; Folder Name Translator"
                            FontFamily="{DynamicResource FontUi}"
                            FontSize="15"
                            FontWeight="SemiBold"

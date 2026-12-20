@@ -106,7 +106,7 @@
                 </Border>
 
                 <StackPanel>
-                    <TextBlock Text="🖱️ Stellar Jiggler — Celestial Idle Prevention &amp; Wake-Lock"
+                    <TextBlock Text="🖱️ Jiggler — Idle Prevention &amp; Wake-Lock"
                                FontFamily="{DynamicResource FontUi}"
                                FontSize="15.5"
                                FontWeight="SemiBold"

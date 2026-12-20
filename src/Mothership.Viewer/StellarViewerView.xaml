@@ -86,7 +86,7 @@
             <!-- Row 0: Studio Top Bar -->
             <DockPanel Grid.Row="0" Margin="0,0,0,8">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="🧊 STELLAR VIEWER"
+                    <TextBlock Text="🧊 INSPECTOR"
                                FontFamily="{DynamicResource FontMono}"
                                FontSize="12"
                                FontWeight="Bold"
@@ -147,13 +147,13 @@
                     <Grid>
                         <!-- 0. WELCOME / DROP ZONE -->
                         <StackPanel x:Name="PanelWelcome" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24">
-                            <TextBlock Text="🧊  Stellar Viewer Workstation"
+                            <TextBlock Text="🧊  Inspector Workstation"
                                        FontSize="18"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource BrushAccentPrimary}"
                                        HorizontalAlignment="Center"
                                        Margin="0,0,0,6" />
-                            <TextBlock Text="Drag &amp; drop any asset here, click Open…, or right-click any file in Explorer → Preview in Stellar Viewer"
+                            <TextBlock Text="Drag &amp; drop any asset here, click Open…, or right-click any file in Explorer → Preview in Inspector"
                                        FontSize="11.5"
                                        Foreground="{DynamicResource BrushTextSecondary}"
                                        HorizontalAlignment="Center"

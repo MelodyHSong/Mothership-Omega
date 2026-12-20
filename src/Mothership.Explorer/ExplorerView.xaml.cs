@@ -642,9 +642,9 @@ public partial class ExplorerView : UserControl
         {
             var ext = primary.Extension.ToLowerInvariant();
             AddMenuItem("Open", OpenSelectedEntry);
-            AddMenuItem("🧊 Preview in Stellar Viewer", () => PreviewInViewerRequested?.Invoke(this, primary.FullPath));
+            AddMenuItem("🧊 Preview in Inspector", () => PreviewInViewerRequested?.Invoke(this, primary.FullPath));
             if (ext is ".md" or ".markdown" or ".txt" or ".note")
-                AddMenuItem("☆ Open in Stellar Notes", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
+                AddMenuItem("☆ Open in Journal", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("⚒ Open in Forge", () => OpenInEditorRequested?.Invoke(this, primary.FullPath));
             ItemContextMenu.Items.Add(new Separator());
 

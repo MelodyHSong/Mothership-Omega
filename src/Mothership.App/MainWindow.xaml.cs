@@ -656,14 +656,14 @@ public partial class MainWindow : Window
         BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "impact" ? accent : cozy;
         BtnBays.Content = _layoutMode switch
         {
-            "notes" => "☆ Notes ▾",
+            "notes" => "☆ Journal ▾",
             "snooper" => "🔍 Snooper ▾",
-            "visor" => "📡 Visor ▾",
+            "visor" => "📡 Sweeper ▾",
             "audio" => "♫ Audio ▾",
             "jiggler" => "🖱️ Jiggler ▾",
             "purge" => "🔥 Purge ▾",
-            "translator" => "🌐 Translate ▾",
-            "viewer" => "🧊 Viewer ▾",
+            "translator" => "🌐 Lexicon ▾",
+            "viewer" => "🧊 Inspector ▾",
             "impact" => "📊 Impact ▾",
             _ => "✦ Bays ▾",
         };
@@ -994,19 +994,23 @@ public partial class MainWindow : Window
                         break;
                     case "translator":
                     case "translate":
+                    case "lexicon":
                         OpenUniTranslator();
                         break;
                     case "viewer":
                     case "preview":
+                    case "inspector":
                         OpenStellarViewer();
                         break;
                     case "notes":
+                    case "journal":
                         OpenStellarNotes();
                         break;
                     case "snooper":
                         OpenStellarSnooper();
                         break;
                     case "visor":
+                    case "sweeper":
                         OpenStellarVisor();
                         break;
                     case "impact":
@@ -1236,7 +1240,7 @@ public partial class MainWindow : Window
         if (e.ChangedButton is MouseButton.Right or MouseButton.Middle)
         {
             _jiggler.Stop();
-            UpdateStatusBar("🖱️ Stellar Jiggler disengaged");
+            UpdateStatusBar("🖱️ Jiggler disengaged");
             e.Handled = true;
         }
     }

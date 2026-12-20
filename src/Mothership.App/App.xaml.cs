@@ -75,11 +75,11 @@ public partial class App : Application
             string cmd = "activate";
             if (e.Args.Any(a => a.Equals("--launcher", StringComparison.OrdinalIgnoreCase)))
                 cmd = "launcher";
-            else if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase)))
+            else if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase) || a.Equals("--journal", StringComparison.OrdinalIgnoreCase)))
                 cmd = "notes";
             else if (e.Args.Any(a => a.Equals("--snooper", StringComparison.OrdinalIgnoreCase)))
                 cmd = "snooper";
-            else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase)))
+            else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase) || a.Equals("--sweeper", StringComparison.OrdinalIgnoreCase)))
                 cmd = "visor";
             else if (e.Args.Any(a => a.Equals("--audio", StringComparison.OrdinalIgnoreCase)))
                 cmd = "audio";
@@ -89,9 +89,9 @@ public partial class App : Application
                 cmd = "purge";
             else if (e.Args.Any(a => a.Equals("--net-clean", StringComparison.OrdinalIgnoreCase)))
                 cmd = "net-clean";
-            else if (e.Args.Any(a => a.Equals("--translator", StringComparison.OrdinalIgnoreCase) || a.Equals("--translate", StringComparison.OrdinalIgnoreCase)))
+            else if (e.Args.Any(a => a.Equals("--translator", StringComparison.OrdinalIgnoreCase) || a.Equals("--translate", StringComparison.OrdinalIgnoreCase) || a.Equals("--lexicon", StringComparison.OrdinalIgnoreCase)))
                 cmd = "translator";
-            else if (e.Args.Any(a => a.Equals("--viewer", StringComparison.OrdinalIgnoreCase) || a.Equals("--preview", StringComparison.OrdinalIgnoreCase)))
+            else if (e.Args.Any(a => a.Equals("--viewer", StringComparison.OrdinalIgnoreCase) || a.Equals("--preview", StringComparison.OrdinalIgnoreCase) || a.Equals("--inspector", StringComparison.OrdinalIgnoreCase)))
             {
                 var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith('-') && File.Exists(a));
                 cmd = fileArg is not null ? $"viewer:{Path.GetFullPath(fileArg)}" : "viewer";
@@ -275,12 +275,12 @@ public partial class App : Application
         if (_db.GetSetting("floating_start_pill_enabled", "false").Equals("true", StringComparison.OrdinalIgnoreCase))
             _floatingStartPill.Show();
 
-        // If launched directly with --notes, --snooper, --visor, or a file argument
-        if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase)))
+        // If launched directly with a Bay flag or file/folder argument
+        if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase) || a.Equals("--journal", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarNotes();
         else if (e.Args.Any(a => a.Equals("--snooper", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarSnooper(MothershipPaths.Root, mapTree: false);
-        else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase)))
+        else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase) || a.Equals("--sweeper", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarVisor();
         else if (e.Args.Any(a => a.Equals("--audio", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenAudioDeck();
@@ -290,9 +290,9 @@ public partial class App : Application
             _mainWindow.OpenForceDeleter();
         else if (e.Args.Any(a => a.Equals("--net-clean", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarVisor(openNetworkCleanup: true);
-        else if (e.Args.Any(a => a.Equals("--translator", StringComparison.OrdinalIgnoreCase) || a.Equals("--translate", StringComparison.OrdinalIgnoreCase)))
+        else if (e.Args.Any(a => a.Equals("--translator", StringComparison.OrdinalIgnoreCase) || a.Equals("--translate", StringComparison.OrdinalIgnoreCase) || a.Equals("--lexicon", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenUniTranslator();
-        else if (e.Args.Any(a => a.Equals("--viewer", StringComparison.OrdinalIgnoreCase) || a.Equals("--preview", StringComparison.OrdinalIgnoreCase)))
+        else if (e.Args.Any(a => a.Equals("--viewer", StringComparison.OrdinalIgnoreCase) || a.Equals("--preview", StringComparison.OrdinalIgnoreCase) || a.Equals("--inspector", StringComparison.OrdinalIgnoreCase)))
         {
             var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith('-') && File.Exists(a));
             _mainWindow.OpenStellarViewer(fileArg is not null ? Path.GetFullPath(fileArg) : null);
@@ -399,7 +399,7 @@ public partial class App : Application
         miDrag.Click += (_, _) => _widgets?.ToggleHudClickThrough();
         menu.Items.Add(miDrag);
 
-        var miJig = new MenuItem { Header = "🖱️ Toggle Stellar Jiggler (Wake-Lock)" };
+        var miJig = new MenuItem { Header = "🖱️ Toggle Jiggler (Keep Awake)" };
         miJig.Click += (_, _) => _jiggler?.Toggle();
         menu.Items.Add(miJig);
 
