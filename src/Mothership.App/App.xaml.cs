@@ -578,8 +578,12 @@ public partial class App : Application
 
             var catalog = new LauncherCatalog(themes, db, fileSearch, (_, _, _) => { }, _ => { });
             await catalog.PreloadWindowsAppsAsync();
-            var matches = catalog.Search("biolum");
-            lines.Add($"Fuzzy search 'biolum': {matches.Count} hit(s), top='{matches.FirstOrDefault()?.Title}'");
+            var swSearch = System.Diagnostics.Stopwatch.StartNew();
+            List<LauncherEntry> matches = [];
+            for (int k = 0; k < 20; k++)
+                matches = catalog.Search("biolum", includeFileSearch: false);
+            swSearch.Stop();
+            lines.Add($"Fuzzy search 'biolum': {matches.Count} hit(s), top='{matches.FirstOrDefault()?.Title}', avgKeystroke={swSearch.Elapsed.TotalMilliseconds / 20.0:0.00}ms");
 
             // Milestone 2 & 3 Explorer + SQLite Tags & Notes checks
             var readmePath = Path.Combine(MothershipPaths.Root, "README.md");

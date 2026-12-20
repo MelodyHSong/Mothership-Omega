@@ -51,7 +51,11 @@ public sealed class LauncherCatalog
     private readonly Lock _sync = new();
 
     private List<InstalledWindowsApp> _windowsApps = [];
+    private List<LauncherEntry> _cachedEntries = [];
+    private Dictionary<string, double> _cachedBoosts = new(StringComparer.OrdinalIgnoreCase);
     private bool _appsLoaded;
+    private bool _snapshotBuilt;
+    private int _refreshInFlight;
 
     public LauncherCatalog(
         ThemeService themes,
@@ -113,10 +117,45 @@ public sealed class LauncherCatalog
                 _windowsApps = apps;
                 _appsLoaded = true;
             }
+            RebuildSnapshotInternal();
         });
     }
 
-    public List<LauncherEntry> Search(string query, int limit = 24)
+    /// <summary>
+    /// Rebuilds the in-memory catalog snapshot (apps, audio devices, notes, routines, docked projects,
+    /// tools, modules, themes, pinned snippets, launch boosts) off the UI thread so typing is &lt; 1ms.
+    /// </summary>
+    public Task RefreshSnapshotAsync()
+    {
+        if (Interlocked.CompareExchange(ref _refreshInFlight, 1, 0) != 0)
+            return Task.CompletedTask;
+
+        return Task.Run(() =>
+        {
+            try
+            {
+                RebuildSnapshotInternal();
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _refreshInFlight, 0);
+            }
+        });
+    }
+
+    private void RebuildSnapshotInternal()
+    {
+        var entries = BuildAllEntries();
+        var boosts = _db.GetLaunchBoosts();
+        lock (_sync)
+        {
+            _cachedEntries = entries;
+            _cachedBoosts = boosts;
+            _snapshotBuilt = true;
+        }
+    }
+
+    public List<LauncherEntry> Search(string query, int limit = 24, bool includeFileSearch = true)
     {
         var smartHits = new List<LauncherEntry>();
         foreach (var sr in SmartQueryEvaluator.Evaluate(query))
@@ -153,12 +192,24 @@ public sealed class LauncherCatalog
         if (smartHits.Count > 0 && (query.TrimStart().StartsWith('>') || query.TrimStart().StartsWith('=')))
             return smartHits;
 
-        var all = BuildAllEntries();
-        var boosts = _db.GetLaunchBoosts();
+        List<LauncherEntry> all;
+        Dictionary<string, double> boosts;
+        lock (_sync)
+        {
+            if (!_snapshotBuilt)
+            {
+                _cachedEntries = BuildAllEntries();
+                _cachedBoosts = _db.GetLaunchBoosts();
+                _snapshotBuilt = true;
+            }
+            all = _cachedEntries;
+            boosts = _cachedBoosts;
+        }
 
-        var scored = new List<(LauncherEntry Entry, double Score)>(all.Count + smartHits.Count);
+        var scored = new List<(LauncherEntry Entry, double Score)>(Math.Min(all.Count, 64) + smartHits.Count);
         foreach (var sh in smartHits)
             scored.Add((sh, 10_000.0));
+
         foreach (var entry in all)
         {
             var match = FuzzyMatcher.Score(query, entry.Title, entry.Subtitle + " " + entry.Category);
@@ -182,7 +233,7 @@ public sealed class LauncherCatalog
         }
 
         // Instant File Search hits (Everything SDK or local C# index) when query >= 2 chars
-        if (!string.IsNullOrWhiteSpace(query) && query.Trim().Length >= 2)
+        if (includeFileSearch && !string.IsNullOrWhiteSpace(query) && query.Trim().Length >= 2)
         {
             foreach (var hit in _fileSearch.Search(query, limit: 10))
             {
@@ -216,7 +267,16 @@ public sealed class LauncherCatalog
 
     public void ExecuteAndRecord(LauncherEntry entry)
     {
-        _db.RecordLaunch(entry.Key, entry.Category, entry.Title);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _db.RecordLaunch(entry.Key, entry.Category, entry.Title);
+                var freshBoosts = _db.GetLaunchBoosts();
+                lock (_sync) _cachedBoosts = freshBoosts;
+            }
+            catch { }
+        });
         entry.Execute();
     }
 
