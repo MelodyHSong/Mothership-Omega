@@ -751,9 +751,9 @@ public partial class MainWindow : Window
     {
         _monitors = MonitorService.GetMonitors();
 
-        var savedIdxStr = _db.GetSetting("dock_monitor", _monitors.Count > 1 ? "1" : "0");
+        var savedIdxStr = _db.GetSetting("dock_monitor", "0");
         if (!int.TryParse(savedIdxStr, out var monIdx) || monIdx < 0 || monIdx >= _monitors.Count)
-            monIdx = _monitors.Count > 1 ? 1 : 0;
+            monIdx = 0;
 
         _selectedMonitorIndex = monIdx;
         SnapToMonitor(monIdx);
@@ -774,8 +774,10 @@ public partial class MainWindow : Window
 
     private void LoadDockedProjects()
     {
+        var projects = WorkspaceDataLoader.LoadDockedProjects();
         DockItemsList.ItemsSource = null;
-        DockItemsList.ItemsSource = WorkspaceDataLoader.LoadDockedProjects();
+        DockItemsList.ItemsSource = projects;
+        TxtEmptyDockHint.Visibility = projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         DeckExplorer.RefreshFavorites();
     }
 

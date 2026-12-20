@@ -51,14 +51,14 @@
       "description": "Preview __pycache__ and test cache folders ready to clean."
     },
     {
-      "slug": "codebase-dir",
-      "name": "Cassiopeia Codebase",
+      "slug": "desktop-pad",
+      "name": "Desktop Landing Pad",
       "type": "folder",
       "category": "Projects",
-      "target": "C:\\Users\\Melody\\Desktop\\Cassiopeia Studios\\Codebase",
+      "target": "{HOME}\\Desktop",
       "args": "",
       "cwd": "",
-      "description": "Open the Cassiopeia Studios Codebase root folder in Explorer."
+      "description": "Open your Desktop landing pad folder in Explorer."
     },
     {
       "slug": "task-manager",

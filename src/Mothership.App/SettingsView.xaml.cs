@@ -99,9 +99,9 @@ public partial class SettingsView : UserControl
         var monitors = MonitorService.GetMonitors();
         var monLabels = monitors.Select(m => m.Label).ToList();
         ComboDeckMon.ItemsSource = monLabels;
-        var savedDeckMonStr = _db.GetSetting("dock_monitor", monitors.Count > 1 ? "1" : "0");
+        var savedDeckMonStr = _db.GetSetting("dock_monitor", "0");
         if (!int.TryParse(savedDeckMonStr, out var deckMonIdx) || deckMonIdx < 0 || deckMonIdx >= monitors.Count)
-            deckMonIdx = monitors.Count > 1 ? 1 : 0;
+            deckMonIdx = 0;
         ComboDeckMon.SelectedIndex = deckMonIdx;
 
         ComboWidgetMon.ItemsSource = monLabels;

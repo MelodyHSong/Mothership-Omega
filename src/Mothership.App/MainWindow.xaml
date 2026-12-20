@@ -364,6 +364,13 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <TextBlock x:Name="TxtEmptyDockHint"
+                                               Text="Click + to pin a workspace folder"
+                                               FontFamily="{DynamicResource FontUi}"
+                                               FontSize="10.5"
+                                               Foreground="{DynamicResource BrushTextMuted}"
+                                               Margin="4,2,4,4"
+                                               Visibility="Collapsed" />
                                     <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,6,0,0" />
                                 </StackPanel>
 

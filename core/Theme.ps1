@@ -488,15 +488,18 @@ function Show-MshipHud {
     $u2 = Format-MshipText "   _/_____\_   " "Peach"
     $u3 = Format-MshipText "   '-(---)-'   " "Lavender" -Bold
     $u4 = Format-MshipText "     /   \     " "Mint"
+    $uBlank = "               "
 
     $hello = "$(Format-MshipText $gr.Text 'Fg' -Bold) $(Format-MshipText $gr.Badge 'Gold')"
 
     Write-Host ""
     Write-Host "  $topRule$topTitle$topRight"
+    Write-Host "  $bar"
     Write-Host "  $bar $u1 $hello"
     Write-Host ("  {0} {1} {2} {3}{4}" -f $bar, $u2, (Format-MshipText "Dock  " "Muted"), $ctx.DockLink, $ctx.GitPart)
     Write-Host ("  {0} {1} {2} {3}" -f $bar, $u3, (Format-MshipText "Shell " "Muted"), $ctx.ShellLine)
-    Write-Host "  $bar $u4 $($ctx.ActionStrip)"
+    Write-Host "  $bar $u4"
+    Write-Host "  $bar $uBlank $($ctx.ActionStrip)"
     Write-Host "  $bar"
     Write-Host "  $botRule"
     Write-Host ""
