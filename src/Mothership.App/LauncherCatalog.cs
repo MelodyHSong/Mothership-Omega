@@ -31,6 +31,7 @@ public sealed class LauncherCatalog
     private readonly Action? _openStellarJiggler;
     private readonly Action? _openForceDeleter;
     private readonly Action? _openNetworkCleanup;
+    private readonly Action? _openUniTranslator;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
@@ -56,7 +57,8 @@ public sealed class LauncherCatalog
         Action? openStellarJiggler = null,
         StellarJigglerService? jiggler = null,
         Action? openForceDeleter = null,
-        Action? openNetworkCleanup = null)
+        Action? openNetworkCleanup = null,
+        Action? openUniTranslator = null)
     {
         _themes = themes;
         _db = db;
@@ -74,6 +76,7 @@ public sealed class LauncherCatalog
         _jiggler = jiggler;
         _openForceDeleter = openForceDeleter;
         _openNetworkCleanup = openNetworkCleanup;
+        _openUniTranslator = openUniTranslator;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -220,6 +223,12 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:net-cleanup", "Bay", "🧹 Network Cache Cleanup (Visor)", "Flush DNS, release/renew IP, reset Winsock & TCP/IP stack, clear ARP",
                 () => _openNetworkCleanup()));
+        }
+
+        if (_openUniTranslator is not null)
+        {
+            entries.Add(new("bay:uni-translator", "Bay", "🌐 UniTranslator", "Bulk translate file & folder names with dry-run preview, inline edit & undo",
+                () => _openUniTranslator()));
         }
 
         if (_jiggler is not null)

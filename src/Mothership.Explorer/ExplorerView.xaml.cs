@@ -53,6 +53,7 @@ public partial class ExplorerView : UserControl
     public event EventHandler<string>? SnoopFolderRequested;
     public event EventHandler<string>? MapTreeRequested;
     public event EventHandler<string>? ForceDeleteRequested;
+    public event EventHandler<string>? TranslateFolderRequested;
 
     private ExplorerTabState? ActiveTab =>
         (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
@@ -631,6 +632,7 @@ public partial class ExplorerView : UserControl
             AddMenuItem("⚒ Open Folder in Forge", () => OpenFolderInForgeRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("🔍 Snoop Storage Here", () => SnoopFolderRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("🗺 Map ASCII Tree Here", () => MapTreeRequested?.Invoke(this, primary.FullPath));
+            AddMenuItem("🌐 Bulk Translate Names Here...", () => TranslateFolderRequested?.Invoke(this, primary.FullPath));
             ItemContextMenu.Items.Add(new Separator());
             AddMenuItem("Ω Open PowerShell 7 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell7, primary.FullPath, null, $"Ω {primary.Name}")));
             AddMenuItem("Open Windows PowerShell 5.1 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell51, primary.FullPath, null, $"PS5.1 {primary.Name}")));

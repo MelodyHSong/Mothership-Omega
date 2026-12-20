@@ -14,6 +14,7 @@ using Mothership.PowerShell;
 using Mothership.Search;
 using Mothership.Snooper;
 using Mothership.Telemetry;
+using Mothership.Translator;
 using Mothership.Visor;
 using Mothership.Widgets;
 using Mothership.Win32;
@@ -87,6 +88,8 @@ public partial class App : Application
                 cmd = "purge";
             else if (e.Args.Any(a => a.Equals("--net-clean", StringComparison.OrdinalIgnoreCase)))
                 cmd = "net-clean";
+            else if (e.Args.Any(a => a.Equals("--translator", StringComparison.OrdinalIgnoreCase) || a.Equals("--translate", StringComparison.OrdinalIgnoreCase)))
+                cmd = "translator";
             else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
                 cmd = "forge";
             else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
@@ -170,6 +173,10 @@ public partial class App : Application
             () =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenStellarVisor(openNetworkCleanup: true));
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenUniTranslator());
             });
 
         _ = _catalog.PreloadWindowsAppsAsync();
@@ -234,6 +241,8 @@ public partial class App : Application
                     _mainWindow.OpenForceDeleter();
                 else if (cmd.Equals("net-clean", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenStellarVisor(openNetworkCleanup: true);
+                else if (cmd.Equals("translator", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenUniTranslator();
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -267,6 +276,8 @@ public partial class App : Application
             _mainWindow.OpenForceDeleter();
         else if (e.Args.Any(a => a.Equals("--net-clean", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarVisor(openNetworkCleanup: true);
+        else if (e.Args.Any(a => a.Equals("--translator", StringComparison.OrdinalIgnoreCase) || a.Equals("--translate", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenUniTranslator();
         else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
         {
             _mainWindow.OpenFolderInForge(MothershipPaths.Root);
@@ -652,6 +663,43 @@ public partial class App : Application
             var locksFound = await ForceDeleteService.ScanLocksAsync(tmpPurge);
             var delRes = await ForceDeleteService.ForceDeleteAsync(tmpPurge, killLockingProcesses: false, allowRobocopyFallback: true);
             lines.Add($"ForceDeleter: blocksRoot={!blocksRoot} blocksWin={!blocksWin} locks={locksFound.Count} deleted={delRes.Success} method={delRes.MethodUsed}");
+
+            // Phase 3 Bays Expansion: UniTranslator script detection, sanitizer, rename & undo probe
+            var jaHint = UniTranslatorService.DetectScriptHint("テストフォルダ");
+            var clean = UniTranslatorService.SanitizeBaseName("Hello: World?* ");
+            var tmpTr = Path.Combine(Path.GetTempPath(), $"mship_tr_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpTr);
+            try
+            {
+                var origFile = Path.Combine(tmpTr, "テスト.txt");
+                File.WriteAllText(origFile, "ok");
+                var trItems = new List<TranslationPreviewItem>
+                {
+                    new()
+                    {
+                        IsDirectory = false,
+                        ParentDirectory = tmpTr,
+                        FullPath = origFile,
+                        OriginalName = "テスト.txt",
+                        OriginalBaseName = "テスト",
+                        Extension = ".txt",
+                        DetectedCode = "JA",
+                        DetectedLabel = "Japanese",
+                        ProposedBaseName = "Test",
+                        IsSelected = true,
+                        Status = "Ready",
+                    },
+                };
+                var batch = UniTranslatorService.ApplyRenames(trItems);
+                bool renamedOk = File.Exists(Path.Combine(tmpTr, "Test.txt"));
+                var (restored, undoErrs) = UniTranslatorService.UndoBatch(batch.Applied);
+                bool undoneOk = File.Exists(origFile) && undoErrs == 0;
+                lines.Add($"UniTranslator: jaHint={jaHint} clean='{clean}' renamed={renamedOk} undone={undoneOk} restored={restored}");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpTr)) Directory.Delete(tmpTr, true);
+            }
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }

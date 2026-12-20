@@ -246,6 +246,18 @@
                                         <Button Style="{StaticResource CozyButton}"
                                                 HorizontalAlignment="Stretch"
                                                 HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayTranslator_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="🌐  UniTranslator" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentSecondary}" />
+                                                <TextBlock Text="Bulk translate file &amp; folder names with preview &amp; undo" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
                                                 Padding="10,7"
                                                 Click="BtnBayImpact_Click">
                                             <StackPanel>
@@ -519,6 +531,7 @@
                         <ContentControl x:Name="AudioHost" Visibility="Collapsed" />
                         <ContentControl x:Name="JigglerHost" Visibility="Collapsed" />
                         <ContentControl x:Name="PurgeHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="TranslatorHost" Visibility="Collapsed" />
                         <ContentControl x:Name="ImpactMapHost" Visibility="Collapsed" />
                         <editor:DeckEditorView x:Name="DeckEditor" Visibility="Collapsed" />
                         <ContentControl x:Name="SettingsHost" Visibility="Collapsed" />
