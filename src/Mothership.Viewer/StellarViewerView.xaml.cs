@@ -41,9 +41,15 @@ public partial class StellarViewerView : UserControl, IDisposable
     private int _imgW, _imgH, _imgStride;
     private string _activeChannel = "RGBA";
     private string _lastHexColor = "";
+    private double _imageZoom = 1.0;
+    private bool _imageFitMode = true;
+    private bool _imagePanning;
+    private Point _imagePanStart;
+    private double _imagePanStartH, _imagePanStartV;
 
     // Font studio state
     private FontFamily? _loadedFontFamily;
+    private double _fontZoom = 1.0;
 
     // Audio player state
     private readonly MediaPlayer _audioPlayer = new();
@@ -488,6 +494,7 @@ public partial class StellarViewerView : UserControl, IDisposable
         _sourceBitmap = bmp;
         _activeChannel = "RGBA";
         ApplyImageChannel("RGBA");
+        ResetImageZoomToFit();
 
         TxtModeBadge.Text = "IMAGE";
         PanelImage.Visibility = Visibility.Visible;
@@ -526,8 +533,76 @@ public partial class StellarViewerView : UserControl, IDisposable
         };
     }
 
+    private void ResetImageZoomToFit()
+    {
+        _imageFitMode = true;
+        _imageZoom = 1.0;
+        ImgPreview.Stretch = Stretch.Uniform;
+        ImgPreview.Width = double.NaN;
+        ImgPreview.Height = double.NaN;
+        ImgZoomScale.ScaleX = 1.0;
+        ImgZoomScale.ScaleY = 1.0;
+        RenderOptions.SetBitmapScalingMode(ImgPreview, BitmapScalingMode.HighQuality);
+        TxtImgZoom.Text = "Fit";
+    }
+
+    private void ApplyImageZoom(double zoom)
+    {
+        if (_sourceBitmap is null) return;
+        _imageFitMode = false;
+        _imageZoom = Math.Clamp(zoom, 0.15, 16.0);
+        ImgPreview.Stretch = Stretch.Fill;
+        ImgPreview.Width = _imgW;
+        ImgPreview.Height = _imgH;
+        ImgZoomScale.ScaleX = _imageZoom;
+        ImgZoomScale.ScaleY = _imageZoom;
+        RenderOptions.SetBitmapScalingMode(ImgPreview, _imageZoom >= 2.5 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+        TxtImgZoom.Text = $"{Math.Round(_imageZoom * 100)}%";
+    }
+
+    private void BtnImgZoomFit_Click(object sender, RoutedEventArgs e) => ResetImageZoomToFit();
+
+    private void BtnImgZoom100_Click(object sender, RoutedEventArgs e) => ApplyImageZoom(1.0);
+
+    private void ImgScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0 || _sourceBitmap is null)
+            return;
+
+        if (_imageFitMode && _imgW > 0 && ImgPreview.ActualWidth > 0)
+            _imageZoom = ImgPreview.ActualWidth / _imgW;
+
+        double factor = e.Delta > 0 ? 1.18 : (1.0 / 1.18);
+        ApplyImageZoom(_imageZoom * factor);
+        e.Handled = true;
+    }
+
+    private void ImgPreview_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_imageFitMode) return;
+        _imagePanning = true;
+        _imagePanStart = e.GetPosition(ImgScrollViewer);
+        _imagePanStartH = ImgScrollViewer.HorizontalOffset;
+        _imagePanStartV = ImgScrollViewer.VerticalOffset;
+        ImgPreview.CaptureMouse();
+    }
+
+    private void ImgPreview_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_imagePanning) return;
+        _imagePanning = false;
+        ImgPreview.ReleaseMouseCapture();
+    }
+
     private void ImgPreview_MouseMove(object sender, MouseEventArgs e)
     {
+        if (_imagePanning && e.LeftButton == MouseButtonState.Pressed)
+        {
+            var cur = e.GetPosition(ImgScrollViewer);
+            ImgScrollViewer.ScrollToHorizontalOffset(_imagePanStartH - (cur.X - _imagePanStart.X));
+            ImgScrollViewer.ScrollToVerticalOffset(_imagePanStartV - (cur.Y - _imagePanStart.Y));
+        }
+
         if (_rawBgra is null || ImgPreview.ActualWidth <= 0 || ImgPreview.ActualHeight <= 0) return;
         var pt = e.GetPosition(ImgPreview);
         int px = Math.Clamp((int)(pt.X / ImgPreview.ActualWidth * _imgW), 0, _imgW - 1);
@@ -538,7 +613,7 @@ public partial class StellarViewerView : UserControl, IDisposable
         byte b = _rawBgra[off], g = _rawBgra[off + 1], r = _rawBgra[off + 2], a = _rawBgra[off + 3];
         _lastHexColor = $"#{r:X2}{g:X2}{b:X2}";
         SwatchPixel.Background = new SolidColorBrush(Color.FromArgb(a, r, g, b));
-        TxtEyedropper.Text = $"({px}, {py})   {_lastHexColor}   RGBA({r}, {g}, {b}, {a})   [{_activeChannel}]  •  Right-click copies HEX";
+        TxtEyedropper.Text = $"({px}, {py})   {_lastHexColor}   RGBA({r}, {g}, {b}, {a})   [{_activeChannel}]  •  Ctrl+Wheel: Zoom  •  Right-click copies HEX";
     }
 
     private void ImgPreview_RightClick(object sender, MouseButtonEventArgs e)
@@ -560,6 +635,7 @@ public partial class StellarViewerView : UserControl, IDisposable
         PanelFont.Visibility = Visibility.Visible;
 
         _loadedFontFamily = null;
+        _fontZoom = 1.0;
         try
         {
             var dirUri = new Uri(Path.GetDirectoryName(filePath)!.TrimEnd('\\') + "\\", UriKind.Absolute);
@@ -602,13 +678,14 @@ public partial class StellarViewerView : UserControl, IDisposable
             ? "The quick brown fox jumps over the lazy dog 0123456789"
             : TxtFontSpecimen.Text;
 
-        foreach (int sz in new[] { 12, 18, 26, 36, 52 })
+        foreach (int baseSz in new[] { 12, 18, 26, 36, 52 })
         {
+            double sz = Math.Round(baseSz * _fontZoom, 1);
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
             var lbl = new TextBlock
             {
-                Text = $"{sz}pt",
-                Width = 38,
+                Text = $"{sz:0}pt",
+                Width = 42,
                 FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
                 FontSize = 10,
                 Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
@@ -627,6 +704,21 @@ public partial class StellarViewerView : UserControl, IDisposable
             });
             FontWaterfallPanel.Children.Add(row);
         }
+    }
+
+    private void FontScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+        _fontZoom = Math.Clamp(_fontZoom * (e.Delta > 0 ? 1.12 : (1.0 / 1.12)), 0.5, 2.5);
+        RenderFontWaterfall();
+        e.Handled = true;
+    }
+
+    private void TxtCodeHex_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+        TxtCodeHex.FontSize = Math.Clamp(TxtCodeHex.FontSize + (e.Delta > 0 ? 1.0 : -1.0), 8.0, 28.0);
+        e.Handled = true;
     }
 
     private void RenderFontGlyphGrid()

@@ -213,14 +213,14 @@
                                   MouseRightButtonDown="Viewport3D_MouseDown"
                                   MouseRightButtonUp="Viewport3D_MouseUp"
                                   MouseMove="Viewport3D_MouseMove"
-                                  MouseWheel="Viewport3D_MouseWheel">
+                                  PreviewMouseWheel="Viewport3D_MouseWheel">
                                 <Viewport3D x:Name="MeshViewport" ClipToBounds="True">
                                     <Viewport3D.Camera>
                                         <PerspectiveCamera x:Name="Cam3D" Position="2.4,1.8,2.8" LookDirection="-2.4,-1.8,-2.8" UpDirection="0,1,0" FieldOfView="45" NearPlaneDistance="0.05" FarPlaneDistance="200" />
                                     </Viewport3D.Camera>
                                     <ModelVisual3D x:Name="SceneRoot3D" />
                                 </Viewport3D>
-                                <TextBlock Text="Left-Drag: Orbit  •  Right-Drag / Shift+Drag: Pan  •  Wheel: Zoom"
+                                <TextBlock Text="Left-Drag: Orbit  •  Right-Drag / Shift+Drag: Pan  •  Wheel / Ctrl+Wheel: Zoom"
                                            FontFamily="{DynamicResource FontMono}"
                                            FontSize="9.5"
                                            Foreground="{DynamicResource BrushTextMuted}"
@@ -250,6 +250,15 @@
                                         <Button Content="Alpha" Style="{StaticResource VwBtn}" Padding="7,2" Margin="0,0,12,0" Tag="A" Click="BtnChannel_Click" />
                                     </StackPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <TextBlock x:Name="TxtImgZoom"
+                                                   Text="Fit"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="10.5"
+                                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,6,0" />
+                                        <Button Content="Fit" Style="{StaticResource VwBtn}" Padding="7,2" Margin="0,0,3,0" Click="BtnImgZoomFit_Click" ToolTip="Fit image to viewport (Ctrl+0)" />
+                                        <Button Content="1:1" Style="{StaticResource VwBtn}" Padding="7,2" Margin="0,0,10,0" Click="BtnImgZoom100_Click" ToolTip="Actual pixel size (100%)" />
                                         <Button Content="🏁" Style="{StaticResource VwBtn}" Padding="6,2" Margin="0,0,3,0" Tag="checker" Click="BtnImgBg_Click" ToolTip="Alpha Checkerboard" />
                                         <Button Content="🌑" Style="{StaticResource VwBtn}" Padding="6,2" Margin="0,0,3,0" Tag="obsidian" Click="BtnImgBg_Click" ToolTip="Obsidian Glass" />
                                         <Button Content="⬛" Style="{StaticResource VwBtn}" Padding="6,2" Margin="0,0,3,0" Tag="black" Click="BtnImgBg_Click" ToolTip="Pure Black" />
@@ -259,14 +268,23 @@
                             </Border>
 
                             <Border x:Name="ImgCanvasBg" Grid.Row="1" Background="{StaticResource CheckerBrush}" ClipToBounds="True">
-                                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                <ScrollViewer x:Name="ImgScrollViewer"
+                                              HorizontalScrollBarVisibility="Auto"
+                                              VerticalScrollBarVisibility="Auto"
+                                              PreviewMouseWheel="ImgScroll_PreviewMouseWheel">
                                     <Image x:Name="ImgPreview"
                                            Stretch="Uniform"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"
                                            RenderOptions.BitmapScalingMode="HighQuality"
+                                           MouseLeftButtonDown="ImgPreview_MouseLeftButtonDown"
+                                           MouseLeftButtonUp="ImgPreview_MouseLeftButtonUp"
                                            MouseMove="ImgPreview_MouseMove"
-                                           MouseRightButtonUp="ImgPreview_RightClick" />
+                                           MouseRightButtonUp="ImgPreview_RightClick">
+                                        <Image.LayoutTransform>
+                                            <ScaleTransform x:Name="ImgZoomScale" ScaleX="1" ScaleY="1" />
+                                        </Image.LayoutTransform>
+                                    </Image>
                                 </ScrollViewer>
                             </Border>
 
@@ -274,7 +292,7 @@
                                 <DockPanel>
                                     <Border x:Name="SwatchPixel" DockPanel.Dock="Left" Width="16" Height="16" CornerRadius="3" BorderBrush="{DynamicResource BrushBorderSubtle}" BorderThickness="1" Margin="0,0,8,0" Background="Transparent" />
                                     <TextBlock x:Name="TxtEyedropper"
-                                               Text="Hover any pixel to inspect (X, Y), HEX, &amp; RGBA  •  Right-click to copy HEX"
+                                               Text="Ctrl+Wheel: Zoom  •  Drag: Pan  •  Hover pixel for (X, Y) / HEX  •  Right-click copies HEX"
                                                FontFamily="{DynamicResource FontMono}"
                                                FontSize="10.5"
                                                Foreground="{DynamicResource BrushTextSecondary}"
@@ -308,7 +326,7 @@
                                 </DockPanel>
                             </Border>
 
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="14">
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="14" PreviewMouseWheel="FontScroll_PreviewMouseWheel">
                                 <StackPanel>
                                     <StackPanel x:Name="FontWaterfallPanel" Margin="0,0,0,14" />
                                     <TextBlock Text="GLYPH MAP (CLICK ANY GLYPH TO COPY)" FontFamily="{DynamicResource FontMono}" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource BrushAccentSecondary}" Margin="0,0,0,6" />
@@ -407,7 +425,8 @@
                                      FontSize="11.5"
                                      VerticalScrollBarVisibility="Auto"
                                      HorizontalScrollBarVisibility="Auto"
-                                     AcceptsReturn="True" />
+                                     AcceptsReturn="True"
+                                     PreviewMouseWheel="TxtCodeHex_PreviewMouseWheel" />
                         </Grid>
                     </Grid>
                 </Border>
