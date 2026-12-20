@@ -994,6 +994,13 @@ public partial class SettingsView : UserControl
         }
     }
 
+    private void BtnOpenUserDataFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = MothershipPaths.AppDataDir;
+        Directory.CreateDirectory(dir);
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true }); } catch { }
+    }
+
     private void BtnRerunOnboarding_Click(object sender, RoutedEventArgs e)
     {
         ShowOnboardingRequested?.Invoke(this, EventArgs.Empty);

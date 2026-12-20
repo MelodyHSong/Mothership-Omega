@@ -613,7 +613,8 @@
 
                     <WrapPanel Margin="0,0,0,6">
                         <Button Content="📦 Export Ship Profile..." Style="{StaticResource SetAccentBtn}" Margin="0,0,8,4" Click="BtnExportProfile_Click" />
-                        <Button Content="📥 Import Ship Profile..." Style="{StaticResource SetBtn}" Margin="0,0,14,4" Click="BtnImportProfile_Click" />
+                        <Button Content="📥 Import Ship Profile..." Style="{StaticResource SetBtn}" Margin="0,0,8,4" Click="BtnImportProfile_Click" />
+                        <Button Content="📂 Open User Data Folder" Style="{StaticResource SetBtn}" Margin="0,0,14,4" Click="BtnOpenUserDataFolder_Click" ToolTip="Open %LOCALAPPDATA%\MothershipOmega (custom themes, widgets, Journal notes &amp; settings)" />
                         <CheckBox x:Name="ChkProfileIncludeDock" Content="Include Docked Workspaces (dock.json)" VerticalAlignment="Center" />
                     </WrapPanel>
                 </StackPanel>

@@ -1,4 +1,4 @@
-# Møthership Ω Sideloaded Script Widget — outputs JSON rows or plain text
+﻿# Møthership Ω Sideloaded Script Widget — outputs JSON rows or plain text
 $drive = Get-PSDrive C
 $freeGb = [math]::Round($drive.Free / 1GB, 1)
 $usedPct = [math]::Round(($drive.Used / ($drive.Used + $drive.Free)) * 100, 0)

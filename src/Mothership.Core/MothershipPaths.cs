@@ -108,6 +108,10 @@ public static class MothershipPaths
             if (!File.Exists(dst))
                 File.Copy(file, dst, overwrite: false);
         }
+        foreach (var sub in Directory.EnumerateDirectories(srcDir))
+        {
+            SeedDirectoryIfMissing(sub, Path.Combine(dstDir, Path.GetFileName(sub)));
+        }
     }
 
     private static string ResolveRoot()

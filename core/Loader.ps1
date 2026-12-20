@@ -75,12 +75,25 @@ function Load-MshipModules {
         $disabled = @($cfg.modules.disabled)
     }
 
-    $modulesDir = Join-Path $RootPath "modules"
-    if (-not (Test-Path -LiteralPath $modulesDir)) {
+    $moduleRoots = @()
+    $builtInDir = Join-Path $RootPath "modules"
+    if (Test-Path -LiteralPath $builtInDir) { $moduleRoots += $builtInDir }
+
+    if ($env:LOCALAPPDATA) {
+        $userModulesDir = Join-Path (Join-Path $env:LOCALAPPDATA "MothershipOmega") "modules"
+        if ((Test-Path -LiteralPath $userModulesDir) -and ($userModulesDir -ne $builtInDir)) {
+            $moduleRoots += $userModulesDir
+        }
+    }
+
+    if ($moduleRoots.Count -eq 0) {
         return $script:MshipLoadedModules
     }
 
-    $folders = Get-ChildItem -LiteralPath $modulesDir -Directory | Sort-Object Name
+    $folders = @()
+    foreach ($mRoot in $moduleRoots) {
+        $folders += @(Get-ChildItem -LiteralPath $mRoot -Directory | Sort-Object Name)
+    }
     foreach ($folder in $folders) {
         $slug = $folder.Name
         if ($slug.StartsWith("_") -or $slug.StartsWith(".")) { continue }
