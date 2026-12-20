@@ -56,17 +56,67 @@ public sealed class NotesVaultService
         if (!string.IsNullOrWhiteSpace(saved) && Directory.Exists(saved))
             return saved;
 
-        // Auto-discover sibling StellarNotes\notes vault beside MØTHERSHIP Ω
-        var appsParent = Directory.GetParent(MothershipPaths.Root)?.FullName;
-        if (!string.IsNullOrWhiteSpace(appsParent))
-        {
-            var siblingNotes = Path.Combine(appsParent, "StellarNotes", "notes");
-            if (Directory.Exists(siblingNotes))
-                return siblingNotes;
-        }
+        // Default to writable Møthership Ω user notes vault (%LOCALAPPDATA%\MothershipOmega\notes)
+        return Path.Combine(MothershipPaths.AppDataDir, "notes");
+    }
 
-        // Fallback to writable user notes directory (%LOCALAPPDATA%\MothershipOmega\notes in installed mode)
-        return Path.Combine(MothershipPaths.UserConfigRoot, "notes");
+    /// <summary>
+    /// Seeds a clean controls &amp; usage guide on first launch when the Journal vault is empty.
+    /// </summary>
+    public string EnsureDefaultGuideNote()
+    {
+        Directory.CreateDirectory(VaultDirectory);
+        var existing = ListNotes();
+        if (existing.Count > 0)
+            return existing[0].FullPath;
+
+        var guidePath = Path.Combine(VaultDirectory, "Journal_Guide.md");
+        const string guideContent = """
+            # ☆ Journal — Controls & Quick Guide
+
+            Welcome to **Journal**, your built-in Markdown & plain-text notebook inside **Møthership Ω**.
+            Every edit auto-saves smoothly as you type, and every note in your vault is instantly searchable from the `Alt + Space` Launcher.
+
+            ---
+
+            ## Keyboard Shortcuts
+
+            | Shortcut | Action |
+            | :--- | :--- |
+            | `Ctrl + N` | Create a new Journal entry |
+            | `Ctrl + S` | Save current entry immediately |
+            | `Ctrl + F` | Focus the real-time note search box |
+            | `Ctrl + P` | Pin or unpin the current entry to the top |
+            | `Ctrl + D` | Delete the current entry |
+            | `Ctrl + Space` | Start or stop **Read Aloud** voice narration |
+
+            ---
+
+            ## Toolbar & Controls
+
+            - **`+ New`** — Creates a timestamped `.md` entry inside your active vault folder.
+            - **`Save`** — Forces an immediate write to disk (auto-save also runs automatically ~0.6s after you pause typing).
+            - **`☆ Pin`** — Stars important notes so they always stay pinned at the top of the left list. Toggle **`☆ Pinned`** beside the search box to filter pinned notes only.
+            - **`🔊 Read Aloud`** — Narrates the current entry (or highlighted selection) using Windows voices. Pick your voice and playback speed (`0.7×`–`1.6×`) in the bottom bar.
+            - **`Open...` / `Export...`** — Open any external `.md`, `.markdown`, `.txt`, or `.note` file without moving it, or export a copy anywhere.
+            - **`📁 Vault`** *(top-right)* — Switch which folder Journal reads and saves notes from (for example, an Obsidian, OneDrive, or cloud-synced folder).
+
+            ---
+
+            ## Explorer & Command Tips
+
+            - Right-click any `.md`, `.txt`, or `.note` file in **Explorer** → **☆ Open in Journal**.
+            - Open Journal anytime from the terminal with `mship journal` or `mship notes`.
+            - Feel free to edit or delete this guide once you're comfortable!
+            """;
+
+        File.WriteAllText(guidePath, guideContent.TrimStart() + Environment.NewLine, new UTF8Encoding(false));
+        if (!_metadata.Pinned.Contains("Journal_Guide.md", StringComparer.OrdinalIgnoreCase))
+        {
+            _metadata.Pinned.Add("Journal_Guide.md");
+            SaveMetadata();
+        }
+        return guidePath;
     }
 
     public void SetVaultDirectory(string path)
@@ -211,7 +261,7 @@ public sealed class NotesVaultService
             path = Path.Combine(VaultDirectory, $"Note_{stamp}_{suffix++}.md");
         }
 
-        var content = $"# New Transmission\n\nRecorded on {DateTime.Now:MMMM dd, yyyy 'at' HH:mm}\n\n";
+        var content = $"# Untitled Entry\n\n{DateTime.Now:MMMM dd, yyyy 'at' HH:mm}\n\n";
         File.WriteAllText(path, content, new UTF8Encoding(false));
         return path;
     }
