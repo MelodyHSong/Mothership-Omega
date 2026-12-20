@@ -490,6 +490,26 @@
 
                     <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,2,0,10" />
 
+                    <!-- Sideloaded Hybrid Custom Widgets (Web HTML/CSS/JS + PowerShell/Python Script) -->
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="🧩 Sideloaded Custom Widgets (widgets/custom/ — Web HTML &amp; Script)"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10.5"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource BrushAccentSecondary}"
+                                   VerticalAlignment="Center" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="+ Web Widget" Style="{StaticResource SetAccentBtn}" Padding="9,3" FontSize="11" Margin="0,0,5,0" Click="BtnNewWebWidget_Click" ToolTip="Scaffold a new HTML/CSS/JS ClearGlass widget and open it in Forge" />
+                            <Button Content="+ Script Widget" Style="{StaticResource SetBtn}" Padding="9,3" FontSize="11" Margin="0,0,5,0" Click="BtnNewScriptWidget_Click" ToolTip="Scaffold a new PowerShell native ClearGlass widget and open it in Forge" />
+                            <Button Content="📂 Folder" Style="{StaticResource SetBtn}" Padding="8,3" FontSize="11" Margin="0,0,5,0" Click="BtnOpenCustomWidgetsFolder_Click" ToolTip="Open widgets/custom/ to drop in third-party widgets" />
+                            <Button Content="↻" Style="{StaticResource SetBtn}" Padding="7,3" FontSize="11" Click="BtnRescanCustomWidgets_Click" ToolTip="Rescan widgets/custom/" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <StackPanel x:Name="CustomWidgetsPanel" Margin="0,0,0,10" />
+
+                    <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,2,0,10" />
+
                     <CheckBox x:Name="ChkDeckStartup"
                               Content="⚡ Run Møthership Ω Command Deck automatically at Windows Login (HKCU Run)"
                               FontWeight="SemiBold"

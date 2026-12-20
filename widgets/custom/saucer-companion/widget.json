@@ -1,0 +1,20 @@
+{
+  "id": "saucer-companion",
+  "name": "Saucer Companion",
+  "author": "Paper Saucer Softworks",
+  "description": "Animated HTML/CSS ClearGlass saucer with live CPU, RAM \u0026 clock",
+  "kind": "web",
+  "entry": "index.html",
+  "runtime": "powershell",
+  "enabled": false,
+  "monitor": 0,
+  "x": 60,
+  "y": 60,
+  "width": 260,
+  "height": 148,
+  "opacity": 0.94,
+  "clickThrough": false,
+  "pinToDesktop": true,
+  "refreshMs": 2000,
+  "showFrame": true
+}

@@ -672,6 +672,7 @@ public partial class MainWindow : Window
         }
 
         _crtOverlay?.ApplySettings(_appearance, effectiveTheme);
+        _widgets.NotifyThemeChanged();
         SyncCrtOverlay();
         UpdateStatusClock();
         UpdateStatusBar();

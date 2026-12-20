@@ -1,0 +1,53 @@
+<Window x:Class="Mothership.Widgets.CustomScriptWidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Møthership Ω — Script Widget"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        SizeToContent="Height"
+        Loaded="Window_Loaded"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown"
+        MouseMove="Window_MouseMove"
+        MouseLeftButtonUp="Window_MouseLeftButtonUp">
+    <Border x:Name="CardBorder"
+            Margin="8"
+            Background="{DynamicResource BrushPanel}"
+            BorderBrush="{DynamicResource BrushBorderSubtle}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="12,10">
+        <StackPanel>
+            <DockPanel Margin="0,0,0,6">
+                <TextBlock x:Name="TxtTitle"
+                           Text="SCRIPT WIDGET"
+                           FontFamily="{DynamicResource FontMono}"
+                           FontSize="10"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource BrushAccentPrimary}"
+                           VerticalAlignment="Center" />
+                <TextBlock x:Name="TxtDragBadge"
+                           DockPanel.Dock="Right"
+                           Text="✥ Drag"
+                           FontFamily="{DynamicResource FontMono}"
+                           FontSize="9"
+                           Foreground="{DynamicResource BrushWarmAlert}"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center" />
+            </DockPanel>
+
+            <TextBlock x:Name="TxtSubtitle"
+                       Text=""
+                       FontFamily="{DynamicResource FontUi}"
+                       FontSize="10.5"
+                       Foreground="{DynamicResource BrushTextMuted}"
+                       Margin="0,0,0,6"
+                       Visibility="Collapsed" />
+
+            <StackPanel x:Name="RowsPanel" />
+        </StackPanel>
+    </Border>
+</Window>

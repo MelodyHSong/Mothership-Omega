@@ -52,6 +52,7 @@ public static class MothershipPaths
 
     public static string ThemesDir => Path.Combine(UserConfigRoot, "themes");
     public static string WidgetsDir => Path.Combine(UserConfigRoot, "widgets");
+    public static string CustomWidgetsDir => Path.Combine(WidgetsDir, "custom");
     public static string DockJson => Path.Combine(UserConfigRoot, "dock.json");
     public static string ToolsJson => Path.Combine(UserConfigRoot, "tools.json");
     public static string ConfigJson => Path.Combine(UserConfigRoot, "config.json");

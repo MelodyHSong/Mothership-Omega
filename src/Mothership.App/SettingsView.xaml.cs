@@ -142,6 +142,7 @@ public partial class SettingsView : UserControl
 
         ChkDeckStartup.IsChecked = StartupRegistryService.IsDeckStartupEnabled();
         TxtAppVersionBadge.Text = $"v{UpdateCheckService.GetCurrentVersionString()}  •  .NET 10 LTS";
+        RenderCustomWidgetsList();
 
         _loading = false;
     }
@@ -781,6 +782,146 @@ public partial class SettingsView : UserControl
 
     private void FocusSetting_Changed(object sender, SelectionChangedEventArgs e) => CommitFocusSettings();
     private void FocusCheck_Changed(object sender, RoutedEventArgs e) => CommitFocusSettings();
+
+    private void RenderCustomWidgetsList()
+    {
+        CustomWidgetsPanel.Children.Clear();
+        var list = _widgets.GetCustomWidgets();
+        if (list.Count == 0)
+        {
+            CustomWidgetsPanel.Children.Add(new TextBlock
+            {
+                Text = "No sideloaded widgets in widgets/custom/ yet. Click '+ Web Widget' or '+ Script Widget' to create one!",
+                FontSize = 11,
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                Margin = new Thickness(2, 2, 0, 4),
+            });
+            return;
+        }
+
+        foreach (var cw in list)
+        {
+            var w = cw;
+            bool running = _widgets.IsCustomWidgetRunning(w.Id) || w.Enabled;
+
+            var row = new Border
+            {
+                Background = (Brush)Application.Current.Resources["BrushPanelElevated"],
+                BorderBrush = (Brush)Application.Current.Resources[running ? "BrushAccentPrimary" : "BrushBorderSubtle"],
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(0, 0, 0, 6),
+            };
+
+            var dp = new DockPanel();
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(actions, Dock.Right);
+
+            var btnShow = new Button
+            {
+                Content = running ? "■ Hide" : "▶ Show",
+                Style = (Style)Resources[running ? "SetAccentBtn" : "SetBtn"],
+                Padding = new Thickness(9, 2, 9, 2),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 4, 0),
+            };
+            btnShow.Click += (_, _) => { _widgets.ToggleCustomWidget(w.Id); RenderCustomWidgetsList(); };
+
+            var btnLock = new Button
+            {
+                Content = w.ClickThrough ? "🔒 Locked" : "✥ Drag",
+                Style = (Style)Resources["SetBtn"],
+                Padding = new Thickness(8, 2, 8, 2),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 4, 0),
+            };
+            btnLock.Click += (_, _) => { _widgets.ToggleCustomWidgetClickThrough(w.Id); RenderCustomWidgetsList(); };
+
+            var btnPin = new Button
+            {
+                Content = w.PinToDesktop ? "📌 Desk" : "Top",
+                Style = (Style)Resources["SetBtn"],
+                Padding = new Thickness(8, 2, 8, 2),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 4, 0),
+            };
+            btnPin.Click += (_, _) => { _widgets.ToggleCustomWidgetPin(w.Id); RenderCustomWidgetsList(); };
+
+            var btnEdit = new Button
+            {
+                Content = "⚒ Forge",
+                Style = (Style)Resources["SetBtn"],
+                Padding = new Thickness(8, 2, 8, 2),
+                FontSize = 10.5,
+                ToolTip = $"Edit {w.Entry} live in Forge IDE",
+            };
+            btnEdit.Click += (_, _) =>
+            {
+                if (File.Exists(w.EntryFullPath))
+                    OpenFileInEditorRequested?.Invoke(this, w.EntryFullPath);
+            };
+
+            actions.Children.Add(btnShow);
+            actions.Children.Add(btnLock);
+            actions.Children.Add(btnPin);
+            actions.Children.Add(btnEdit);
+            dp.Children.Add(actions);
+
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var kindTag = w.IsWeb ? "[WEB]" : "[SCRIPT]";
+            info.Children.Add(new TextBlock
+            {
+                Text = $"{kindTag}  {w.Name}",
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)Application.Current.Resources["BrushTextPrimary"],
+            });
+            info.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(w.Description) ? w.Entry : $"{w.Description}  •  {w.Entry}",
+                FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
+                FontSize = 9.5,
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            dp.Children.Add(info);
+
+            row.Child = dp;
+            CustomWidgetsPanel.Children.Add(row);
+        }
+    }
+
+    private void BtnNewWebWidget_Click(object sender, RoutedEventArgs e)
+    {
+        var created = _widgets.ScaffoldCustomWidget($"Web Widget {DateTime.Now:HHmm}", isWeb: true);
+        RenderCustomWidgetsList();
+        FlashStatus($"🧩 Created Web Widget '{created.Name}' — editing in Forge!");
+        if (File.Exists(created.EntryFullPath))
+            OpenFileInEditorRequested?.Invoke(this, created.EntryFullPath);
+    }
+
+    private void BtnNewScriptWidget_Click(object sender, RoutedEventArgs e)
+    {
+        var created = _widgets.ScaffoldCustomWidget($"Script Widget {DateTime.Now:HHmm}", isWeb: false);
+        RenderCustomWidgetsList();
+        FlashStatus($"🧩 Created Script Widget '{created.Name}' — editing in Forge!");
+        if (File.Exists(created.EntryFullPath))
+            OpenFileInEditorRequested?.Invoke(this, created.EntryFullPath);
+    }
+
+    private void BtnOpenCustomWidgetsFolder_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(_widgets.CustomWidgetsDir);
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{_widgets.CustomWidgetsDir}\"") { UseShellExecute = true }); } catch { }
+    }
+
+    private void BtnRescanCustomWidgets_Click(object sender, RoutedEventArgs e)
+    {
+        _widgets.ReloadCustomWidgetConfigs();
+        RenderCustomWidgetsList();
+        FlashStatus($"↻ Rescanned {_widgets.GetCustomWidgets().Count} sideloaded custom widget(s)");
+    }
 
     private void BtnSettingsToggleFocus_Click(object sender, RoutedEventArgs e)
     {

@@ -601,7 +601,8 @@ public partial class App : Application
             lines.Add($"Telemetry: RAM {sysSnap.RamUsedGb:0.0}/{sysSnap.RamTotalGb:0}GB ({sysSnap.RamPercent:0}%), Disk {sysSnap.DiskFreeGb:0}GB free, AppGroups={impactGroups.Count}");
 
             using var widgetHost = new WidgetHostService(telemetry);
-            lines.Add($"WidgetHost: loaded '{widgetHost.CurrentHudConfig.Name}' (net={widgetHost.CurrentHudConfig.ShowNetwork}) & '{widgetHost.CurrentFocusConfig.Name}' ({widgetHost.CurrentFocusConfig.FocusMinutes}/{widgetHost.CurrentFocusConfig.BreakMinutes}m)");
+            var customWidgets = widgetHost.GetCustomWidgets();
+            lines.Add($"WidgetHost: loaded '{widgetHost.CurrentHudConfig.Name}' (net={widgetHost.CurrentHudConfig.ShowNetwork}) & '{widgetHost.CurrentFocusConfig.Name}' ({widgetHost.CurrentFocusConfig.FocusMinutes}/{widgetHost.CurrentFocusConfig.BreakMinutes}m), sideloaded={customWidgets.Count} [{string.Join(", ", customWidgets.Select(c => $"{c.Id}:{c.Kind}"))}]");
 
             using (var media = new MediaNowPlayingService())
             {

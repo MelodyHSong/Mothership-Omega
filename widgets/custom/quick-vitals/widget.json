@@ -1,0 +1,20 @@
+{
+  "id": "quick-vitals",
+  "name": "Quick Vitals (Script)",
+  "author": "Paper Saucer Softworks",
+  "description": "Native WPF ClearGlass card powered by a tiny PowerShell script",
+  "kind": "script",
+  "entry": "widget.ps1",
+  "runtime": "powershell",
+  "enabled": false,
+  "monitor": 0,
+  "x": 60,
+  "y": 230,
+  "width": 250,
+  "height": 140,
+  "opacity": 0.94,
+  "clickThrough": false,
+  "pinToDesktop": true,
+  "refreshMs": 5000,
+  "showFrame": true
+}

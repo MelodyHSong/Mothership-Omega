@@ -85,13 +85,24 @@ public static class ShipProfileService
                 }
             }
 
-            // 3. Export widgets/*.json
+            // 3. Export widgets/*.json and sideloaded widgets/custom/**/*
             if (Directory.Exists(MothershipPaths.WidgetsDir))
             {
                 foreach (var file in Directory.EnumerateFiles(MothershipPaths.WidgetsDir, "*.json"))
                 {
                     zip.CreateEntryFromFile(file, $"widgets/{Path.GetFileName(file)}", CompressionLevel.Optimal);
                     widgets++;
+                }
+
+                if (Directory.Exists(MothershipPaths.CustomWidgetsDir))
+                {
+                    foreach (var file in Directory.EnumerateFiles(MothershipPaths.CustomWidgetsDir, "*", SearchOption.AllDirectories))
+                    {
+                        var rel = Path.GetRelativePath(MothershipPaths.CustomWidgetsDir, file).Replace('\\', '/');
+                        zip.CreateEntryFromFile(file, $"widgets/custom/{rel}", CompressionLevel.Optimal);
+                        if (Path.GetFileName(file).Equals("widget.json", StringComparison.OrdinalIgnoreCase))
+                            widgets++;
+                    }
                 }
             }
 
@@ -168,6 +179,17 @@ public static class ShipProfileService
                     var dest = Path.Combine(targetThemesDir, Path.GetFileName(entry.Name));
                     entry.ExtractToFile(dest, overwrite: true);
                     themes++;
+                }
+                else if (norm.StartsWith("widgets/custom/", StringComparison.OrdinalIgnoreCase))
+                {
+                    var rel = norm["widgets/custom/".Length..];
+                    if (rel.Contains("..", StringComparison.Ordinal)) continue;
+                    var dest = Path.Combine(targetWidgetsDir, "custom", rel.Replace('/', Path.DirectorySeparatorChar));
+                    var parent = Path.GetDirectoryName(dest);
+                    if (!string.IsNullOrWhiteSpace(parent)) Directory.CreateDirectory(parent);
+                    entry.ExtractToFile(dest, overwrite: true);
+                    if (Path.GetFileName(dest).Equals("widget.json", StringComparison.OrdinalIgnoreCase))
+                        widgets++;
                 }
                 else if (norm.StartsWith("widgets/", StringComparison.OrdinalIgnoreCase) && norm.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                 {
