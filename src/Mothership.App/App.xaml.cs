@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Hardcodet.Wpf.TaskbarNotification;
 using Mothership.Audio;
+using Mothership.Capture;
 using Mothership.Core;
 using Mothership.Editor;
 using Mothership.Explorer;
@@ -96,6 +97,16 @@ public partial class App : Application
                 var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith('-') && File.Exists(a));
                 cmd = fileArg is not null ? $"viewer:{Path.GetFullPath(fileArg)}" : "viewer";
             }
+            else if (e.Args.Any(a => a.Equals("--capture", StringComparison.OrdinalIgnoreCase) || a.Equals("--snapshot", StringComparison.OrdinalIgnoreCase)))
+                cmd = "capture";
+            else if (e.Args.Any(a => a.Equals("--color", StringComparison.OrdinalIgnoreCase) || a.Equals("--palette", StringComparison.OrdinalIgnoreCase)))
+                cmd = "color";
+            else if (e.Args.Any(a => a.Equals("--eyedropper", StringComparison.OrdinalIgnoreCase)))
+                cmd = "eyedropper";
+            else if (e.Args.Any(a => a.Equals("--routines", StringComparison.OrdinalIgnoreCase) || a.Equals("--scenes", StringComparison.OrdinalIgnoreCase)))
+                cmd = "routines";
+            else if (e.Args.Any(a => a.Equals("--ports", StringComparison.OrdinalIgnoreCase)))
+                cmd = "ports";
             else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
                 cmd = "forge";
             else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
@@ -191,6 +202,22 @@ public partial class App : Application
             cmd =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.RunCommandInDeckTerminal(cmd));
+            },
+            (mode, snip, eye) =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenSnapshotBay(mode, snip, eye));
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenRoutinesBay());
+            },
+            routine =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.ExecuteWorkspaceRoutine(routine));
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenStellarVisor(openPortRadar: true));
             });
 
         _ = _catalog.PreloadWindowsAppsAsync();
@@ -261,6 +288,16 @@ public partial class App : Application
                     _mainWindow.OpenStellarViewer();
                 else if (cmd.StartsWith("viewer:", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenStellarViewer(cmd["viewer:".Length..]);
+                else if (cmd.Equals("capture", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenSnapshotBay("snap");
+                else if (cmd.Equals("color", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenSnapshotBay("color");
+                else if (cmd.Equals("eyedropper", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenSnapshotBay("color", triggerEyedropper: true);
+                else if (cmd.Equals("routines", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenRoutinesBay();
+                else if (cmd.Equals("ports", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarVisor(openPortRadar: true);
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -301,6 +338,16 @@ public partial class App : Application
             var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith('-') && File.Exists(a));
             _mainWindow.OpenStellarViewer(fileArg is not null ? Path.GetFullPath(fileArg) : null);
         }
+        else if (e.Args.Any(a => a.Equals("--capture", StringComparison.OrdinalIgnoreCase) || a.Equals("--snapshot", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenSnapshotBay("snap");
+        else if (e.Args.Any(a => a.Equals("--color", StringComparison.OrdinalIgnoreCase) || a.Equals("--palette", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenSnapshotBay("color");
+        else if (e.Args.Any(a => a.Equals("--eyedropper", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenSnapshotBay("color", triggerEyedropper: true);
+        else if (e.Args.Any(a => a.Equals("--routines", StringComparison.OrdinalIgnoreCase) || a.Equals("--scenes", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenRoutinesBay();
+        else if (e.Args.Any(a => a.Equals("--ports", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenStellarVisor(openPortRadar: true);
         else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
         {
             _mainWindow.OpenFolderInForge(MothershipPaths.Root);
@@ -760,6 +807,15 @@ public partial class App : Application
             var qUnit = SmartQueryEvaluator.Evaluate("4.2 gb to mb");
             var qShell = SmartQueryEvaluator.Evaluate("> echo ok");
             lines.Add($"SmartLauncher: calc='{qCalc.FirstOrDefault()?.CopyValue}' colors={qColor.Count} unit='{qUnit.FirstOrDefault()?.CopyValue}' shell='{qShell.FirstOrDefault()?.ShellCommand}'");
+
+            // v1.3 Phase B: Port Radar + PaletteAnalyzer Theme Forge + Workspace Routines probe
+            var listeningPorts = PortRadarService.ScanListeningPorts();
+            var sw1 = PaletteAnalyzer.CreateSwatch(94, 214, 198, "Primary");
+            var sw2 = PaletteAnalyzer.CreateSwatch(167, 155, 255, "Secondary");
+            var forgedTheme = PaletteAnalyzer.BuildClearGlassThemeFromPalette("Smoke Horizon", [sw1, sw2]);
+            var routinesList = RoutineStore.Load(db);
+            RoutineStore.Save(db, routinesList);
+            lines.Add($"PhaseB: listeningPorts={listeningPorts.Count} forgedTheme='{forgedTheme.Id}' ({forgedTheme.Accents.Primary}) wcag={sw1.WcagDarkBadge} routines={routinesList.Count}");
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }

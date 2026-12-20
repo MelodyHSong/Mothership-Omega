@@ -1,0 +1,51 @@
+<Window x:Class="Mothership.Capture.RegionSnipWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Møthership Ω — Region Snip"
+        WindowStyle="None"
+        AllowsTransparency="False"
+        ResizeMode="NoResize"
+        Topmost="True"
+        ShowInTaskbar="False"
+        Cursor="Cross"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Grid x:Name="RootGrid"
+          MouseLeftButtonDown="RootGrid_MouseLeftButtonDown"
+          MouseMove="RootGrid_MouseMove"
+          MouseLeftButtonUp="RootGrid_MouseLeftButtonUp"
+          MouseRightButtonDown="RootGrid_MouseRightButtonDown">
+        <Image x:Name="BackdropImage" Stretch="Fill" />
+        <Rectangle Fill="#66080D12" />
+        <Canvas x:Name="OverlayCanvas">
+            <Rectangle x:Name="SelectionRect"
+                       Stroke="#5ED6C6"
+                       StrokeThickness="2"
+                       Fill="#185ED6C6"
+                       Visibility="Collapsed" />
+            <Border x:Name="DimPill"
+                    Background="#E6101820"
+                    BorderBrush="#5ED6C6"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="8,3"
+                    Visibility="Collapsed">
+                <TextBlock x:Name="TxtDims"
+                           FontFamily="Cascadia Code"
+                           FontSize="11"
+                           Foreground="#E2F1EF" />
+            </Border>
+            <Border Canvas.Left="24"
+                    Canvas.Top="24"
+                    Background="#E6101820"
+                    BorderBrush="#5ED6C6"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12,6">
+                <TextBlock Text="✂ Drag to capture region  •  Right-click or Esc to cancel"
+                           FontFamily="Segoe UI Variable"
+                           FontSize="12"
+                           Foreground="#E2F1EF" />
+            </Border>
+        </Canvas>
+    </Grid>
+</Window>

@@ -35,6 +35,7 @@
     <ProjectReference Include="..\Mothership.Maintenance\Mothership.Maintenance.csproj" />
     <ProjectReference Include="..\Mothership.Translator\Mothership.Translator.csproj" />
     <ProjectReference Include="..\Mothership.Viewer\Mothership.Viewer.csproj" />
+    <ProjectReference Include="..\Mothership.Capture\Mothership.Capture.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="EasyWindowsTerminalControl" Version="1.0.38" />

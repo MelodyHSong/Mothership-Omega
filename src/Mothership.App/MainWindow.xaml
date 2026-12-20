@@ -271,6 +271,30 @@
                                         <Button Style="{StaticResource CozyButton}"
                                                 HorizontalAlignment="Stretch"
                                                 HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayCapture_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="📸  Snapshot &amp; Color Lab" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushWarmAlert}" />
+                                                <TextBlock Text="Region snip, annotate, desktop eyedropper &amp; theme forge" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayRoutines_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="⏱️  Routines" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushSuccess}" />
+                                                <TextBlock Text="1-click Workspace Scenes (theme, audio, focus, apps)" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
                                                 Padding="10,7"
                                                 Click="BtnBayImpact_Click">
                                             <StackPanel>
@@ -547,6 +571,8 @@
                         <ContentControl x:Name="PurgeHost" Visibility="Collapsed" />
                         <ContentControl x:Name="TranslatorHost" Visibility="Collapsed" />
                         <ContentControl x:Name="ViewerHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="CaptureHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="RoutinesHost" Visibility="Collapsed" />
                         <ContentControl x:Name="ImpactMapHost" Visibility="Collapsed" />
                         <editor:DeckEditorView x:Name="DeckEditor" Visibility="Collapsed" />
                         <ContentControl x:Name="SettingsHost" Visibility="Collapsed" />

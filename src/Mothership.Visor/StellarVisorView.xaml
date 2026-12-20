@@ -112,6 +112,7 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BtnPortRadar" Content="🔌 Port Radar" Style="{StaticResource VisBtn}" Margin="0,0,5,0" Click="BtnPortRadar_Click" ToolTip="Inspect listening localhost/TCP ports &amp; terminate stuck dev servers" />
                     <Button x:Name="BtnNetCleanup" Content="🧹 Net Cleanup" Style="{StaticResource VisBtn}" Margin="0,0,5,0" Click="BtnNetCleanup_Click" ToolTip="Flush DNS, release/renew IP, reset Winsock &amp; TCP/IP, clear ARP" />
                     <Button x:Name="BtnPause" Content="⏸ Pause" Style="{StaticResource VisBtn}" Margin="0,0,5,0" Click="BtnPause_Click" ToolTip="Pause / Resume telemetry (Space)" />
                     <Button Content="↺ Reset" Style="{StaticResource VisBtn}" Margin="0,0,5,0" Click="BtnReset_Click" ToolTip="Reset session counters &amp; peaks (Ctrl+R)" />
@@ -232,6 +233,115 @@
                                        Foreground="{DynamicResource BrushTextSecondary}"
                                        TextWrapping="Wrap" />
                         </ScrollViewer>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Row 3b: Collapsible Port & Localhost Radar Drawer -->
+            <Border x:Name="PortRadarPanel"
+                    Grid.Row="3"
+                    Visibility="Collapsed"
+                    Background="{DynamicResource BrushViewport}"
+                    BorderBrush="{DynamicResource BrushAccentSecondary}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12,9"
+                    Margin="0,0,0,8">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBox x:Name="TxtPortFilter"
+                                     Width="160"
+                                     Background="{DynamicResource BrushCanvas}"
+                                     Foreground="{DynamicResource BrushTextPrimary}"
+                                     BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                     Padding="7,2"
+                                     FontFamily="{DynamicResource FontMono}"
+                                     FontSize="10.5"
+                                     Margin="0,0,6,0"
+                                     ToolTip="Filter by port or process name (e.g. 3000, node, python)"
+                                     TextChanged="TxtPortFilter_TextChanged" />
+                            <Button Content="↻ Scan" Style="{StaticResource VisBtn}" Padding="9,3" FontSize="11" Margin="0,0,6,0" Click="BtnRefreshPorts_Click" />
+                            <Button Content="✕" Style="{StaticResource VisBtn}" Padding="6,2" FontSize="10.5" Click="BtnPortRadar_Click" ToolTip="Close Port Radar drawer" />
+                        </StackPanel>
+                        <TextBlock x:Name="TxtPortRadarHeader"
+                                   Text="🔌 PORT &amp; LOCALHOST RADAR (LISTENING TCP)"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource BrushAccentSecondary}"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <Border Background="{DynamicResource BrushCanvas}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            MaxHeight="170">
+                        <ListBox x:Name="PortListBox"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="6,3" />
+                                    <Setter Property="Background" Value="Transparent" />
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="🌐 Open"
+                                                    Style="{StaticResource VisBtn}"
+                                                    Padding="7,1"
+                                                    FontSize="10"
+                                                    Margin="0,0,4,0"
+                                                    Tag="{Binding}"
+                                                    Click="BtnOpenPortUrl_Click" />
+                                            <Button Content="✕ Kill"
+                                                    Style="{StaticResource VisBtn}"
+                                                    Foreground="{DynamicResource BrushDestructive}"
+                                                    Padding="7,1"
+                                                    FontSize="10"
+                                                    IsEnabled="{Binding CanKill}"
+                                                    Tag="{Binding}"
+                                                    Click="BtnKillPortProc_Click" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding PortText}"
+                                                       Width="64"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="11"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource BrushAccentPrimary}" />
+                                            <TextBlock Text="{Binding ProcessName}"
+                                                       Width="150"
+                                                       FontFamily="{DynamicResource FontUi}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource BrushTextPrimary}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding PidText}"
+                                                       Width="78"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="10"
+                                                       Foreground="{DynamicResource BrushTextMuted}" />
+                                            <TextBlock Text="{Binding Category}"
+                                                       Width="80"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="10"
+                                                       Foreground="{DynamicResource BrushAccentSecondary}" />
+                                            <TextBlock Text="{Binding LocalAddress}"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="10"
+                                                       Foreground="{DynamicResource BrushTextMuted}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </Border>
                 </StackPanel>
             </Border>

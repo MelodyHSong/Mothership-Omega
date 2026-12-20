@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using EasyWindowsTerminalControl;
 using Microsoft.Win32;
 using Mothership.Audio;
+using Mothership.Capture;
 using Mothership.Core;
 using Mothership.Explorer;
 using Mothership.Jiggler;
@@ -60,6 +61,8 @@ public partial class MainWindow : Window
     private ForceDeleteView? _purgeView;
     private UniTranslatorView? _translatorView;
     private StellarViewerView? _viewerView;
+    private SnapshotBayView? _captureView;
+    private RoutinesView? _routinesView;
     private QuickLookWindow? _quickLookWindow;
     private ImpactMapView? _impactMapView;
     private SettingsView? _settingsView;
@@ -247,13 +250,15 @@ public partial class MainWindow : Window
         }
     }
 
-    public void OpenStellarVisor(bool openNetworkCleanup = false)
+    public void OpenStellarVisor(bool openNetworkCleanup = false, bool openPortRadar = false)
     {
         ShowAndFocus();
         var view = EnsureVisorView();
         ApplyLayoutMode("visor");
         if (openNetworkCleanup)
             view.OpenNetworkCleanupPanel();
+        else if (openPortRadar)
+            view.OpenPortRadarPanel();
     }
 
     public void OpenAudioDeck()
@@ -295,6 +300,82 @@ public partial class MainWindow : Window
         ApplyLayoutMode("viewer");
         if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
             view.OpenFile(filePath);
+    }
+
+    public void OpenSnapshotBay(string mode = "snap", bool triggerSnip = false, bool triggerEyedropper = false)
+    {
+        ShowAndFocus();
+        var view = EnsureCaptureView();
+        ApplyLayoutMode("capture");
+        view.SelectMode(mode);
+        if (triggerSnip) view.TriggerRegionSnip();
+        else if (triggerEyedropper) view.TriggerDesktopEyedropper();
+    }
+
+    public void OpenRoutinesBay()
+    {
+        ShowAndFocus();
+        EnsureRoutinesView().RefreshAll();
+        ApplyLayoutMode("routines");
+    }
+
+    public void ExecuteWorkspaceRoutine(WorkspaceRoutine routine)
+    {
+        ShowAndFocus();
+        var done = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(routine.ThemeId) && _themes.SelectTheme(routine.ThemeId))
+        {
+            _db.SetSetting("theme", routine.ThemeId);
+            done.Add($"theme={routine.ThemeId}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(routine.AudioProfile))
+        {
+            var prof = _audio.LoadProfiles().FirstOrDefault(p => p.Name.Equals(routine.AudioProfile, StringComparison.OrdinalIgnoreCase));
+            if (prof is not null)
+            {
+                _ = Task.Run(() => _audio.ApplyProfile(prof));
+                done.Add($"audio={prof.Name}");
+            }
+        }
+
+        var expDir = MothershipPaths.ExpandTokens(routine.ExplorerFolder);
+        if (!string.IsNullOrWhiteSpace(expDir) && Directory.Exists(expDir))
+        {
+            OpenDirectoryInExplorer(expDir);
+            done.Add("explorer");
+        }
+
+        var forgeDir = MothershipPaths.ExpandTokens(routine.ForgeFolder);
+        if (!string.IsNullOrWhiteSpace(forgeDir) && Directory.Exists(forgeDir))
+        {
+            OpenFolderInForge(forgeDir);
+            done.Add("forge");
+        }
+
+        if (routine.EngageJiggler)
+        {
+            _jiggler.Start();
+            done.Add("jiggler");
+        }
+
+        if (routine.StartFocusTimer)
+        {
+            if (!_widgets.IsFocusRunning) _widgets.ToggleFocusWidget();
+            if (!_widgets.IsFocusTimerActive) _widgets.StartOrPauseFocus();
+            RefreshWidgetControls();
+            done.Add("focus");
+        }
+
+        foreach (var rawTarget in routine.LaunchTargets)
+        {
+            var target = MothershipPaths.ExpandTokens(rawTarget).Trim();
+            if (string.IsNullOrWhiteSpace(target)) continue;
+            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { }
+        }
+
+        UpdateStatusBar($"✦ Scene '{routine.Name}' engaged ({string.Join(", ", done)})");
     }
 
     public void QuickPeekFile(string filePath)
@@ -631,6 +712,38 @@ public partial class MainWindow : Window
         return _viewerView;
     }
 
+    private SnapshotBayView EnsureCaptureView()
+    {
+        if (_captureView is null)
+        {
+            _captureView = new SnapshotBayView
+            {
+                HideHostWindowForCapture = () => Hide(),
+                RestoreHostWindowAfterCapture = () => ShowAndFocus(),
+            };
+            _captureView.OpenInInspectorRequested += (_, path) => OpenStellarViewer(path);
+            _captureView.GeneratedThemeRequested += (_, theme) =>
+            {
+                _themes.ReloadAll(theme.Id, notify: true);
+                _db.SetSetting("theme", theme.Id);
+                UpdateStatusBar($"✨ Forged & applied '{theme.Name}' ClearGlass theme");
+            };
+            CaptureHost.Content = _captureView;
+        }
+        return _captureView;
+    }
+
+    private RoutinesView EnsureRoutinesView()
+    {
+        if (_routinesView is null)
+        {
+            _routinesView = new RoutinesView(_db, _themes, _audio);
+            _routinesView.RunRoutineRequested += (_, routine) => ExecuteWorkspaceRoutine(routine);
+            RoutinesHost.Content = _routinesView;
+        }
+        return _routinesView;
+    }
+
     private ImpactMapView EnsureImpactMap()
     {
         if (_impactMapView is null)
@@ -685,6 +798,8 @@ public partial class MainWindow : Window
             "purge" => "purge",
             "translator" => "translator",
             "viewer" => "viewer",
+            "capture" => "capture",
+            "routines" => "routines",
             "impact" => "impact",
             "editor" => "editor",
             "settings" => "settings",
@@ -698,7 +813,7 @@ public partial class MainWindow : Window
         BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
         BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
-        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "impact" ? accent : cozy;
+        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "routines" or "impact" ? accent : cozy;
         BtnBays.Content = _layoutMode switch
         {
             "notes" => "☆ Journal ▾",
@@ -709,6 +824,8 @@ public partial class MainWindow : Window
             "purge" => "🔥 Purge ▾",
             "translator" => "🌐 Lexicon ▾",
             "viewer" => "🧊 Inspector ▾",
+            "capture" => "📸 Snapshot ▾",
+            "routines" => "⏱️ Routines ▾",
             "impact" => "📊 Impact ▾",
             _ => "✦ Bays ▾",
         };
@@ -724,6 +841,8 @@ public partial class MainWindow : Window
         PurgeHost.Visibility = _layoutMode == "purge" ? Visibility.Visible : Visibility.Collapsed;
         TranslatorHost.Visibility = _layoutMode == "translator" ? Visibility.Visible : Visibility.Collapsed;
         ViewerHost.Visibility = _layoutMode == "viewer" ? Visibility.Visible : Visibility.Collapsed;
+        CaptureHost.Visibility = _layoutMode == "capture" ? Visibility.Visible : Visibility.Collapsed;
+        RoutinesHost.Visibility = _layoutMode == "routines" ? Visibility.Visible : Visibility.Collapsed;
         ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
         DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = _layoutMode == "settings" ? Visibility.Visible : Visibility.Collapsed;
@@ -744,6 +863,10 @@ public partial class MainWindow : Window
             EnsureTranslatorView();
         else if (_layoutMode == "viewer")
             EnsureViewerView();
+        else if (_layoutMode == "capture")
+            EnsureCaptureView();
+        else if (_layoutMode == "routines")
+            EnsureRoutinesView().RefreshAll();
         else if (_layoutMode == "impact")
             _ = EnsureImpactMap().RefreshAsync();
         else if (_layoutMode == "settings")
@@ -772,7 +895,7 @@ public partial class MainWindow : Window
             TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Visible;
             TerminalPanel.Visibility = Visibility.Visible;
-            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" ? 1.50 : 1.18, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "routines" ? 1.50 : 1.18, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(8);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
@@ -790,7 +913,7 @@ public partial class MainWindow : Window
     {
         DeckExplorer.SetDualPane(enabled);
         BtnToggleDual.Style = (Style)Resources[enabled ? "AccentButton" : "CozyButton"];
-        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "impact" or "editor" or "settings")
+        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "routines" or "impact" or "editor" or "settings")
             ApplyLayoutMode("split");
         if (!_isInitializing)
         {
@@ -1058,6 +1181,21 @@ public partial class MainWindow : Window
                     case "sweeper":
                         OpenStellarVisor();
                         break;
+                    case "ports":
+                        OpenStellarVisor(openPortRadar: true);
+                        break;
+                    case "capture":
+                    case "snapshot":
+                        OpenSnapshotBay("snap");
+                        break;
+                    case "color":
+                    case "palette":
+                        OpenSnapshotBay("color");
+                        break;
+                    case "routines":
+                    case "scenes":
+                        OpenRoutinesBay();
+                        break;
                     case "impact":
                         ApplyLayoutMode("impact");
                         break;
@@ -1249,6 +1387,8 @@ public partial class MainWindow : Window
     private void BtnBayPurge_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("purge"); }
     private void BtnBayTranslator_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("translator"); }
     private void BtnBayViewer_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("viewer"); }
+    private void BtnBayCapture_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenSnapshotBay("snap"); }
+    private void BtnBayRoutines_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenRoutinesBay(); }
     private void BtnBayImpact_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("impact"); }
 
     private void OnJigglerStatusChanged(object? sender, JigglerStatusSnapshot snap)

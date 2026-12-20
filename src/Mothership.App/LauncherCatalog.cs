@@ -40,6 +40,10 @@ public sealed class LauncherCatalog
     private readonly Action? _openUniTranslator;
     private readonly Action? _openStellarViewer;
     private readonly Action<string>? _runShellCommand;
+    private readonly Action<string, bool, bool>? _openSnapshotBay;
+    private readonly Action? _openRoutinesBay;
+    private readonly Action<WorkspaceRoutine>? _runRoutine;
+    private readonly Action? _openPortRadar;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
@@ -68,7 +72,11 @@ public sealed class LauncherCatalog
         Action? openNetworkCleanup = null,
         Action? openUniTranslator = null,
         Action? openStellarViewer = null,
-        Action<string>? runShellCommand = null)
+        Action<string>? runShellCommand = null,
+        Action<string, bool, bool>? openSnapshotBay = null,
+        Action? openRoutinesBay = null,
+        Action<WorkspaceRoutine>? runRoutine = null,
+        Action? openPortRadar = null)
     {
         _themes = themes;
         _db = db;
@@ -89,6 +97,10 @@ public sealed class LauncherCatalog
         _openUniTranslator = openUniTranslator;
         _openStellarViewer = openStellarViewer;
         _runShellCommand = runShellCommand;
+        _openSnapshotBay = openSnapshotBay;
+        _openRoutinesBay = openRoutinesBay;
+        _runRoutine = runRoutine;
+        _openPortRadar = openPortRadar;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -284,6 +296,44 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:stellar-viewer", "Bay", "🧊 Inspector", "Universal 3D viewer (FBX/OBJ/STL/GLB/PLY), RGBA texture, font, audio waveform, CSV/ZIP & Hex",
                 () => _openStellarViewer()));
+        }
+
+        if (_openSnapshotBay is not null)
+        {
+            entries.Add(new("bay:snapshot", "Bay", "📸 Snapshot & Color Lab", "Region snip, full-screen capture, annotate, desktop eyedropper & ClearGlass theme generator",
+                () => _openSnapshotBay("snap", false, false)));
+            entries.Add(new("capture:snip", "Tool", "✂ Region Snip (Snapshot)", "Capture any screen region across monitors with quick annotations",
+                () => _openSnapshotBay("snap", true, false)));
+            entries.Add(new("bay:color-lab", "Bay", "🎨 Color Lab", "Extract 6-color harmony palette from image/wallpaper, WCAG contrast & forge theme",
+                () => _openSnapshotBay("color", false, false)));
+            entries.Add(new("capture:eyedropper", "Tool", "💧 Pick Desktop Pixel (Eyedropper)", "Sample any pixel across monitors with magnified 9x9 loupe & copy HEX",
+                () => _openSnapshotBay("color", false, true)));
+        }
+
+        if (_openPortRadar is not null)
+        {
+            entries.Add(new("bay:port-radar", "Bay", "🔌 Port & Localhost Radar (Sweeper)", "Inspect listening TCP ports, open http://localhost:PORT, or kill stuck dev servers",
+                () => _openPortRadar()));
+        }
+
+        if (_openRoutinesBay is not null)
+        {
+            entries.Add(new("bay:routines", "Bay", "⏱️ Routines (Workspace Scenes)", "Create & trigger 1-click workspace scenes (theme, audio, folders, Jiggler, Focus, apps)",
+                () => _openRoutinesBay()));
+        }
+
+        if (_runRoutine is not null)
+        {
+            try
+            {
+                foreach (var routine in RoutineStore.Load(_db))
+                {
+                    var r = routine;
+                    entries.Add(new($"routine:{r.Id}", "Scene", $"▶ {r.Icon} {r.Name}", string.IsNullOrWhiteSpace(r.Description) ? "Run Workspace Scene" : r.Description,
+                        () => _runRoutine(r)));
+                }
+            }
+            catch { }
         }
 
         if (_jiggler is not null)
