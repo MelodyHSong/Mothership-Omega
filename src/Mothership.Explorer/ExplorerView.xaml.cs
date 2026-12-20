@@ -54,6 +54,7 @@ public partial class ExplorerView : UserControl
     public event EventHandler<string>? MapTreeRequested;
     public event EventHandler<string>? ForceDeleteRequested;
     public event EventHandler<string>? TranslateFolderRequested;
+    public event EventHandler<string>? PreviewInViewerRequested;
 
     private ExplorerTabState? ActiveTab =>
         (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
@@ -641,6 +642,7 @@ public partial class ExplorerView : UserControl
         {
             var ext = primary.Extension.ToLowerInvariant();
             AddMenuItem("Open", OpenSelectedEntry);
+            AddMenuItem("🧊 Preview in Stellar Viewer", () => PreviewInViewerRequested?.Invoke(this, primary.FullPath));
             if (ext is ".md" or ".markdown" or ".txt" or ".note")
                 AddMenuItem("☆ Open in Stellar Notes", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("⚒ Open in Forge", () => OpenInEditorRequested?.Invoke(this, primary.FullPath));

@@ -15,6 +15,7 @@ using Mothership.Search;
 using Mothership.Snooper;
 using Mothership.Telemetry;
 using Mothership.Translator;
+using Mothership.Viewer;
 using Mothership.Visor;
 using Mothership.Widgets;
 using Mothership.Win32;
@@ -90,6 +91,11 @@ public partial class App : Application
                 cmd = "net-clean";
             else if (e.Args.Any(a => a.Equals("--translator", StringComparison.OrdinalIgnoreCase) || a.Equals("--translate", StringComparison.OrdinalIgnoreCase)))
                 cmd = "translator";
+            else if (e.Args.Any(a => a.Equals("--viewer", StringComparison.OrdinalIgnoreCase) || a.Equals("--preview", StringComparison.OrdinalIgnoreCase)))
+            {
+                var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith('-') && File.Exists(a));
+                cmd = fileArg is not null ? $"viewer:{Path.GetFullPath(fileArg)}" : "viewer";
+            }
             else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
                 cmd = "forge";
             else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
@@ -177,6 +183,10 @@ public partial class App : Application
             () =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenUniTranslator());
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenStellarViewer());
             });
 
         _ = _catalog.PreloadWindowsAppsAsync();
@@ -243,6 +253,10 @@ public partial class App : Application
                     _mainWindow.OpenStellarVisor(openNetworkCleanup: true);
                 else if (cmd.Equals("translator", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenUniTranslator();
+                else if (cmd.Equals("viewer", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarViewer();
+                else if (cmd.StartsWith("viewer:", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarViewer(cmd["viewer:".Length..]);
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -278,6 +292,11 @@ public partial class App : Application
             _mainWindow.OpenStellarVisor(openNetworkCleanup: true);
         else if (e.Args.Any(a => a.Equals("--translator", StringComparison.OrdinalIgnoreCase) || a.Equals("--translate", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenUniTranslator();
+        else if (e.Args.Any(a => a.Equals("--viewer", StringComparison.OrdinalIgnoreCase) || a.Equals("--preview", StringComparison.OrdinalIgnoreCase)))
+        {
+            var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith('-') && File.Exists(a));
+            _mainWindow.OpenStellarViewer(fileArg is not null ? Path.GetFullPath(fileArg) : null);
+        }
         else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
         {
             _mainWindow.OpenFolderInForge(MothershipPaths.Root);
@@ -699,6 +718,36 @@ public partial class App : Application
             finally
             {
                 if (Directory.Exists(tmpTr)) Directory.Delete(tmpTr, true);
+            }
+
+            // Phase 4 Bays Expansion: Stellar Viewer 3D/CSV/ZIP/Hex/Classifier probe
+            var tmpVw = Path.Combine(Path.GetTempPath(), $"mship_vw_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpVw);
+            try
+            {
+                var objPath = Path.Combine(tmpVw, "probe.obj");
+                File.WriteAllText(objPath, "o ProbeTri\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n");
+                var mesh = Mesh3DParser.Load(objPath);
+
+                var csvPath = Path.Combine(tmpVw, "probe.csv");
+                File.WriteAllText(csvPath, "Asset,Type,Size\nStarfighter,FBX,128KB\nCrystal,PNG,64KB\n");
+                var csv = AssetInspectors.ParseCsv(csvPath);
+
+                var zipPath = Path.Combine(tmpVw, "probe.zip");
+                using (var z = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    var ze = z.CreateEntry("manifest.txt");
+                    using var sw = new StreamWriter(ze.Open());
+                    sw.Write("Mothership Viewer Probe");
+                }
+                var zipEntries = AssetInspectors.InspectZip(zipPath);
+                var hex = AssetInspectors.BuildHexDump(objPath, 64);
+
+                lines.Add($"StellarViewer: mode={AssetInspectors.ClassifyFile(objPath)} objVerts={mesh.Vertices.Count} objTris={mesh.Triangles.Count} csvRows={csv.Rows.Count} zipEntries={zipEntries.Count} hexOk={hex.Contains("00000000")}");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpVw)) Directory.Delete(tmpVw, true);
             }
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");

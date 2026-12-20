@@ -52,6 +52,7 @@ function Show-MshipHelp {
             (Format-MshipBayAction -Text "[Jiggler]"             -Bay "jiggler"   -Color "Mint"),
             (Format-MshipBayAction -Text "[Purge]"               -Bay "purge"     -Color "Coral"),
             (Format-MshipBayAction -Text "[Translate]"           -Bay "translator"-Color "Sky"),
+            (Format-MshipBayAction -Text "[Viewer]"              -Bay "viewer"    -Color "Mint"),
             (Format-MshipBayAction -Text "[$($g.Diamond) Notes]" -Bay "notes"     -Color "Sky"),
             (Format-MshipBayAction -Text "[Snooper]"             -Bay "snooper"   -Color "Peach"),
             (Format-MshipBayAction -Text "[Visor]"               -Bay "visor"     -Color "Gold"),
@@ -290,6 +291,15 @@ function Invoke-MshipCli {
         "net-clean" { Start-MshipDeckGui -DeckArgs @("--net-clean") }
         "translate" { Start-MshipDeckGui -DeckArgs @("--translator") }
         "translator"{ Start-MshipDeckGui -DeckArgs @("--translator") }
+        "viewer"    {
+            if ($Rest -and $Rest.Count -gt 0) {
+                $targetPath = [string]$Rest[0]
+                try { $targetPath = (Resolve-Path -LiteralPath $targetPath -ErrorAction Stop).Path } catch {}
+                Start-MshipDeckGui -DeckArgs @("--viewer", $targetPath)
+            } else {
+                Start-MshipDeckGui -DeckArgs @("--viewer")
+            }
+        }
         "settings"  { Start-MshipDeckGui -DeckArgs @("--settings") }
         "forge"     { Start-MshipDeckGui -DeckArgs @("--forge") }
         "clip"      { Start-MshipDeckGui -DeckArgs @("--clipboard") }

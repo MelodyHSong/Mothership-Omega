@@ -32,6 +32,7 @@ public sealed class LauncherCatalog
     private readonly Action? _openForceDeleter;
     private readonly Action? _openNetworkCleanup;
     private readonly Action? _openUniTranslator;
+    private readonly Action? _openStellarViewer;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
@@ -58,7 +59,8 @@ public sealed class LauncherCatalog
         StellarJigglerService? jiggler = null,
         Action? openForceDeleter = null,
         Action? openNetworkCleanup = null,
-        Action? openUniTranslator = null)
+        Action? openUniTranslator = null,
+        Action? openStellarViewer = null)
     {
         _themes = themes;
         _db = db;
@@ -77,6 +79,7 @@ public sealed class LauncherCatalog
         _openForceDeleter = openForceDeleter;
         _openNetworkCleanup = openNetworkCleanup;
         _openUniTranslator = openUniTranslator;
+        _openStellarViewer = openStellarViewer;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -229,6 +232,12 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:uni-translator", "Bay", "🌐 UniTranslator", "Bulk translate file & folder names with dry-run preview, inline edit & undo",
                 () => _openUniTranslator()));
+        }
+
+        if (_openStellarViewer is not null)
+        {
+            entries.Add(new("bay:stellar-viewer", "Bay", "🧊 Stellar Viewer", "Universal 3D (FBX/OBJ/STL/GLB/PLY), RGBA texture, SFNT font, audio waveform, CSV/ZIP & Hex studio",
+                () => _openStellarViewer()));
         }
 
         if (_jiggler is not null)

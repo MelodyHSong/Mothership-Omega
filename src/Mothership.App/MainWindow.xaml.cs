@@ -17,6 +17,7 @@ using Mothership.PowerShell;
 using Mothership.Snooper;
 using Mothership.Telemetry;
 using Mothership.Translator;
+using Mothership.Viewer;
 using Mothership.Visor;
 using Mothership.Widgets;
 using Mothership.Win32;
@@ -58,6 +59,7 @@ public partial class MainWindow : Window
     private StellarJigglerView? _jigglerView;
     private ForceDeleteView? _purgeView;
     private UniTranslatorView? _translatorView;
+    private StellarViewerView? _viewerView;
     private ImpactMapView? _impactMapView;
     private SettingsView? _settingsView;
     private TerminalCrtOverlay? _crtOverlay;
@@ -175,6 +177,7 @@ public partial class MainWindow : Window
         DeckExplorer.MapTreeRequested += (_, dir) => OpenStellarSnooper(dir, mapTree: true);
         DeckExplorer.ForceDeleteRequested += (_, path) => OpenForceDeleter(path);
         DeckExplorer.TranslateFolderRequested += (_, dir) => OpenUniTranslator(dir);
+        DeckExplorer.PreviewInViewerRequested += (_, file) => OpenStellarViewer(file);
         DeckExplorer.CurrentDirectoryChanged += (_, _) =>
         {
             UpdateStatusBar();
@@ -279,6 +282,15 @@ public partial class MainWindow : Window
         ApplyLayoutMode("translator");
         if (!string.IsNullOrWhiteSpace(folderPath))
             view.LoadFolder(folderPath, autoPreview: false);
+    }
+
+    public void OpenStellarViewer(string? filePath = null)
+    {
+        ShowAndFocus();
+        var view = EnsureViewerView();
+        ApplyLayoutMode("viewer");
+        if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+            view.OpenFile(filePath);
     }
 
     public void OpenDirectoryInExplorer(string path)
@@ -563,6 +575,17 @@ public partial class MainWindow : Window
         return _translatorView;
     }
 
+    private StellarViewerView EnsureViewerView()
+    {
+        if (_viewerView is null)
+        {
+            _viewerView = new StellarViewerView();
+            _viewerView.OpenInForgeRequested += (_, file) => OpenFileInEditor(file);
+            ViewerHost.Content = _viewerView;
+        }
+        return _viewerView;
+    }
+
     private ImpactMapView EnsureImpactMap()
     {
         if (_impactMapView is null)
@@ -616,6 +639,7 @@ public partial class MainWindow : Window
             "jiggler" => "jiggler",
             "purge" => "purge",
             "translator" => "translator",
+            "viewer" => "viewer",
             "impact" => "impact",
             "editor" => "editor",
             "settings" => "settings",
@@ -629,7 +653,7 @@ public partial class MainWindow : Window
         BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
         BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
-        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "impact" ? accent : cozy;
+        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "impact" ? accent : cozy;
         BtnBays.Content = _layoutMode switch
         {
             "notes" => "☆ Notes ▾",
@@ -639,6 +663,7 @@ public partial class MainWindow : Window
             "jiggler" => "🖱️ Jiggler ▾",
             "purge" => "🔥 Purge ▾",
             "translator" => "🌐 Translate ▾",
+            "viewer" => "🧊 Viewer ▾",
             "impact" => "📊 Impact ▾",
             _ => "✦ Bays ▾",
         };
@@ -653,6 +678,7 @@ public partial class MainWindow : Window
         JigglerHost.Visibility = _layoutMode == "jiggler" ? Visibility.Visible : Visibility.Collapsed;
         PurgeHost.Visibility = _layoutMode == "purge" ? Visibility.Visible : Visibility.Collapsed;
         TranslatorHost.Visibility = _layoutMode == "translator" ? Visibility.Visible : Visibility.Collapsed;
+        ViewerHost.Visibility = _layoutMode == "viewer" ? Visibility.Visible : Visibility.Collapsed;
         ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
         DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = _layoutMode == "settings" ? Visibility.Visible : Visibility.Collapsed;
@@ -671,6 +697,8 @@ public partial class MainWindow : Window
             EnsurePurgeView();
         else if (_layoutMode == "translator")
             EnsureTranslatorView();
+        else if (_layoutMode == "viewer")
+            EnsureViewerView();
         else if (_layoutMode == "impact")
             _ = EnsureImpactMap().RefreshAsync();
         else if (_layoutMode == "settings")
@@ -699,7 +727,7 @@ public partial class MainWindow : Window
             TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Visible;
             TerminalPanel.Visibility = Visibility.Visible;
-            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" ? 1.50 : 1.18, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" ? 1.50 : 1.18, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(8);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
@@ -717,7 +745,7 @@ public partial class MainWindow : Window
     {
         DeckExplorer.SetDualPane(enabled);
         BtnToggleDual.Style = (Style)Resources[enabled ? "AccentButton" : "CozyButton"];
-        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "impact" or "editor" or "settings")
+        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "impact" or "editor" or "settings")
             ApplyLayoutMode("split");
         if (!_isInitializing)
         {
@@ -968,6 +996,10 @@ public partial class MainWindow : Window
                     case "translate":
                         OpenUniTranslator();
                         break;
+                    case "viewer":
+                    case "preview":
+                        OpenStellarViewer();
+                        break;
                     case "notes":
                         OpenStellarNotes();
                         break;
@@ -1032,6 +1064,16 @@ public partial class MainWindow : Window
                     OpenFolderInForge(path);
                 else if (File.Exists(path))
                     OpenFileInEditor(path);
+                return;
+            }
+
+            if (uri.StartsWith("mship://viewer/", StringComparison.OrdinalIgnoreCase))
+            {
+                var path = Uri.UnescapeDataString(uri[15..]).Trim();
+                if (File.Exists(path))
+                    OpenStellarViewer(path);
+                else
+                    OpenStellarViewer();
                 return;
             }
 
@@ -1157,6 +1199,7 @@ public partial class MainWindow : Window
     private void BtnBayJiggler_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("jiggler"); }
     private void BtnBayPurge_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("purge"); }
     private void BtnBayTranslator_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("translator"); }
+    private void BtnBayViewer_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("viewer"); }
     private void BtnBayImpact_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("impact"); }
 
     private void OnJigglerStatusChanged(object? sender, JigglerStatusSnapshot snap)
@@ -1508,6 +1551,7 @@ public partial class MainWindow : Window
         try { _notesView?.Dispose(); } catch { }
         try { _snooperView?.Dispose(); } catch { }
         try { _visorView?.Dispose(); } catch { }
+        try { _viewerView?.Dispose(); } catch { }
         try { _crtOverlay?.Close(); } catch { }
 
         foreach (var item in TerminalTabs.Items.OfType<TabItem>().ToList())
