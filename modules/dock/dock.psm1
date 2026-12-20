@@ -104,7 +104,8 @@ function Invoke-MshipDock {
                 foreach ($p in $projects) {
                     $ok = Test-Path -LiteralPath $p.path
                     $mark = if ($ok) { Format-MshipText $g.Check "Mint" } else { Format-MshipText $g.Cross "Coral" }
-                    $nm = Format-MshipAction -Text ($p.name.PadRight(20)) -Command ("dock " + $p.name) -Color "Peach" -Bold
+                    $pad = " " * [Math]::Max(1, 20 - $p.name.Length)
+                    $nm = (Format-MshipAction -Text $p.name -Command ("dock " + $p.name) -Color "Peach" -Bold) + $pad
                     $pt = if ($ok) {
                         Format-MshipPathLink -Text $p.path -Path $p.path -Kind "open" -Color "Muted"
                     } else {

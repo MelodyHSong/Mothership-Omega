@@ -36,9 +36,10 @@ function Show-MshipHelp {
     }
 
     foreach ($row in $coreRows) {
-        $label = $row[0].PadRight(33)
+        $rawLabel = $row[0]
+        $pad = " " * [Math]::Max(1, 33 - $rawLabel.Length)
         $runCmd = $row[1]
-        $cmd  = if ($runCmd) { Format-MshipAction -Text $label -Command $runCmd -Color "Peach" } else { Format-MshipText $label "Peach" }
+        $cmd  = if ($runCmd) { (Format-MshipAction -Text $rawLabel -Command $runCmd -Color "Peach") + $pad } else { (Format-MshipText $rawLabel "Peach") + $pad }
         $desc = Format-MshipText $row[2] "Fg"
         Write-Host "  $cmd $desc"
     }
@@ -54,7 +55,7 @@ function Show-MshipHelp {
             (Format-MshipBayAction -Text "[Clipboard]"           -Bay "clipboard" -Color "Sky"),
             (Format-MshipBayAction -Text "[Settings]"            -Bay "settings"  -Color "Muted")
         ) -join "  "
-        Write-Host ("  " + (Format-MshipText "$($g.Sparkle) ClearGlass Bays  " "Gold" -Bold) + $bays)
+        Write-Host ("  " + (Format-MshipText "$($g.Sparkle) Bays  " "Gold" -Bold) + $bays)
     }
 
     Write-Host ""

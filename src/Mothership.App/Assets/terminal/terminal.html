@@ -89,6 +89,12 @@
     background: rgba(180, 200, 220, 0.42);
   }
 
+  /* Remove underlines on OSC 8 terminal links (keep pointer cursor + cozy floating hover tooltip) */
+  .xterm-underline-5,
+  .xterm-underline-4 {
+    text-decoration: none !important;
+  }
+
   /* Cozy floating tooltip for clickable OSC 8 terminal actions & links */
   #link-tip {
     position: absolute;
@@ -253,6 +259,10 @@
               range: {
                 start: { x: m.index + 1, y: bufferLineNumber },
                 end: { x: m.index + url.length, y: bufferLineNumber }
+              },
+              decorations: {
+                pointerCursor: true,
+                underline: false
               },
               activate: () => {
                 hideLinkTip();
