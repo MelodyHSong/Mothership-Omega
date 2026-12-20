@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
+using Mothership.Capture;
 using Mothership.Core;
 using Mothership.PowerShell;
 using Mothership.Widgets;
@@ -29,6 +30,8 @@ public partial class SettingsView : UserControl
     public event EventHandler? DockProjectsChanged;
     public event EventHandler<int>? DeckMonitorSelected;
     public event EventHandler<string>? OpenFileInEditorRequested;
+    public event EventHandler? ResampleWallpaperRequested;
+    public event EventHandler<(string Layout, int Gap)>? PreviewSnapZonesRequested;
 
     public SettingsView(
         ThemeService themes,
@@ -61,6 +64,11 @@ public partial class SettingsView : UserControl
         TxtWinPct.Text = $"{_appearance.WindowOpacity * 100:0}%";
         ChkAmbientStarfield.IsChecked = _appearance.AmbientStarfield;
         ChkShowMediaPill.IsChecked = _appearance.ShowMediaPill;
+        ChkWallpaperAdaptive.IsChecked = _appearance.WallpaperAdaptiveTint;
+        ChkSnapZones.IsChecked = _appearance.SnapZonesEnabled;
+        SelectComboByText(ComboSnapLayout, _appearance.SnapZonesLayout);
+        SliderSnapGap.Value = _appearance.SnapZonesGap;
+        TxtSnapGap.Text = $"{_appearance.SnapZonesGap}px";
         RenderThemeCards();
 
         // 2. Watermark
@@ -242,6 +250,10 @@ public partial class SettingsView : UserControl
         _appearance.WindowOpacity = Math.Round(SliderWindowOpacity.Value, 2);
         _appearance.AmbientStarfield = ChkAmbientStarfield.IsChecked == true;
         _appearance.ShowMediaPill = ChkShowMediaPill.IsChecked == true;
+        _appearance.WallpaperAdaptiveTint = ChkWallpaperAdaptive.IsChecked == true;
+        _appearance.SnapZonesEnabled = ChkSnapZones.IsChecked == true;
+        _appearance.SnapZonesLayout = GetComboText(ComboSnapLayout, "priority");
+        _appearance.SnapZonesGap = (int)Math.Round(SliderSnapGap.Value);
         _appearance.TerminalEngine = "CozyGlass";
 
         _appearance.WatermarkEnabled = ChkWatermark.IsChecked == true;
@@ -265,6 +277,7 @@ public partial class SettingsView : UserControl
         TxtScanPct.Text = $"{_appearance.TerminalScanlineOpacity * 100:0}%";
         TxtGlowPct.Text = $"{_appearance.TerminalPhosphorGlow * 100:0}%";
         TxtFontSz.Text = $"{_appearance.TerminalFontSize}pt";
+        TxtSnapGap.Text = $"{_appearance.SnapZonesGap}px";
         RefreshStartupFolderPreview();
 
         DeckCustomizationStore.SaveAppearance(_db, _appearance);
@@ -300,6 +313,41 @@ public partial class SettingsView : UserControl
             CommitAppearance();
             FlashStatus($"☆ Startup landing pad -> {dlg.FolderName}");
         }
+    }
+
+    private void BtnResampleWallpaper_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_appearance.WallpaperAdaptiveTint)
+        {
+            _appearance.WallpaperAdaptiveTint = true;
+            ChkWallpaperAdaptive.IsChecked = true;
+            DeckCustomizationStore.SaveAppearance(_db, _appearance);
+        }
+        ResampleWallpaperRequested?.Invoke(this, EventArgs.Empty);
+        FlashStatus("🌌 Re-sampled Windows wallpaper palette");
+    }
+
+    private void BtnSaveAdaptedTheme_Click(object sender, RoutedEventArgs e)
+    {
+        var adapted = WallpaperThemeHarmonizer.BuildHarmonizedTheme(_themes.ActiveTheme);
+        if (adapted is null)
+        {
+            FlashStatus("! Could not read active Windows wallpaper");
+            return;
+        }
+        adapted.Id = $"wallpaper-{DateTime.Now:HHmmss}";
+        adapted.Name = $"Wallpaper {DateTime.Now:MMM dd}";
+        PaletteAnalyzer.SaveThemeToDisk(adapted);
+        _themes.ReloadAll(adapted.Id, notify: true);
+        _db.SetSetting("theme", adapted.Id);
+        RenderThemeCards();
+        FlashStatus($"✨ Saved & applied '{adapted.Name}'");
+    }
+
+    private void BtnPreviewSnapZones_Click(object sender, RoutedEventArgs e)
+    {
+        PreviewSnapZonesRequested?.Invoke(this, (_appearance.SnapZonesLayout, _appearance.SnapZonesGap));
+        FlashStatus($"⊞ Previewing '{_appearance.SnapZonesLayout}' snap zones (3s)");
     }
 
     private void LoadShellGreetingConfig()

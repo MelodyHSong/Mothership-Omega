@@ -817,6 +817,13 @@ public partial class App : Application
             RoutineStore.Save(db, routinesList);
             lines.Add($"PhaseB: listeningPorts={listeningPorts.Count} forgedTheme='{forgedTheme.Id}' ({forgedTheme.Accents.Primary}) wcag={sw1.WcagDarkBadge} routines={routinesList.Count}");
 
+            // v1.3 Phase C: Wallpaper-Adaptive ClearGlass + System-Wide Snap Zones layout probe
+            var priMon = monitors.FirstOrDefault();
+            var zPriority = priMon is not null ? WindowSnapHookService.ComputeZones(priMon, "priority", 8) : [];
+            var zQuad = priMon is not null ? WindowSnapHookService.ComputeZones(priMon, "quadrants", 8) : [];
+            var wpHarmonized = WallpaperThemeHarmonizer.BuildHarmonizedTheme(themes.ActiveTheme);
+            lines.Add($"PhaseC: snapPriority={zPriority.Count} snapQuad={zQuad.Count} wpHarmonized={wpHarmonized is not null} ({wpHarmonized?.Accents.Primary ?? "none"})");
+
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }
         catch (Exception ex)

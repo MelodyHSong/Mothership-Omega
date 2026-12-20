@@ -124,6 +124,26 @@
                                   Click="AppearanceCheck_Changed" />
                     </WrapPanel>
 
+                    <!-- Wallpaper-Adaptive ClearGlass Harmonizer -->
+                    <WrapPanel Margin="0,0,0,10">
+                        <CheckBox x:Name="ChkWallpaperAdaptive"
+                                  Content="🌌 Wallpaper-Adaptive ClearGlass Tint (auto-harmonizes with Windows wallpaper)"
+                                  VerticalAlignment="Center"
+                                  Click="AppearanceCheck_Changed" />
+                        <Button Content="↻ Re-Sample Wallpaper"
+                                Style="{StaticResource SetBtn}"
+                                Padding="9,3"
+                                FontSize="11"
+                                Margin="0,0,6,4"
+                                Click="BtnResampleWallpaper_Click" />
+                        <Button Content="✨ Save Adapted as Theme"
+                                Style="{StaticResource SetBtn}"
+                                Padding="9,3"
+                                FontSize="11"
+                                Margin="0,0,0,4"
+                                Click="BtnSaveAdaptedTheme_Click" />
+                    </WrapPanel>
+
                     <!-- Swappable Theme Cards -->
                     <WrapPanel x:Name="ThemeSwatchesPanel" />
                 </StackPanel>
@@ -474,6 +494,50 @@
                               Content="⚡ Run Møthership Ω Command Deck automatically at Windows Login (HKCU Run)"
                               FontWeight="SemiBold"
                               Click="ChkDeckStartup_Click" />
+                </StackPanel>
+            </Border>
+
+            <!-- 5b. SYSTEM-WIDE WINDOW SNAP ZONES (DOCKING) -->
+            <Border Style="{StaticResource SetCard}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <TextBlock Text="⊞ System-Wide Window Snap Zones (Shift + Drag Docking)"
+                                   FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                   VerticalAlignment="Center" />
+                        <Button Content="👁 Preview Zones (3s)"
+                                Style="{StaticResource SetAccentBtn}"
+                                HorizontalAlignment="Right"
+                                Click="BtnPreviewSnapZones_Click"
+                                ToolTip="Preview your ClearGlass Docking Zones on the active monitor" />
+                    </DockPanel>
+
+                    <WrapPanel Margin="0,0,0,6">
+                        <CheckBox x:Name="ChkSnapZones"
+                                  Content="Enable Shift + Drag ClearGlass Snap Zones across all Windows apps (0% idle CPU)"
+                                  VerticalAlignment="Center"
+                                  Click="AppearanceCheck_Changed" />
+                    </WrapPanel>
+
+                    <WrapPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
+                            <TextBlock Text="Zone Layout:" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox x:Name="ComboSnapLayout" Width="175" SelectionChanged="AppearanceControl_Changed">
+                                <ComboBoxItem Content="priority" ToolTip="Ultrawide Priority (25% | 50% | 25%)" />
+                                <ComboBoxItem Content="halves" ToolTip="Two Halves (50% | 50%)" />
+                                <ComboBoxItem Content="thirds" ToolTip="Three Columns (33% | 33% | 33%)" />
+                                <ComboBoxItem Content="command" ToolTip="Main 62% + Split Right (Top / Bottom)" />
+                                <ComboBoxItem Content="focus" ToolTip="Focus Center (20% | 60% | 20%)" />
+                                <ComboBoxItem Content="quadrants" ToolTip="2×2 Quadrants Grid" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
+                            <TextBlock Text="Zone Gap:" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Slider x:Name="SliderSnapGap" Minimum="0" Maximum="20" Value="8" Width="120" VerticalAlignment="Center" ValueChanged="AppearanceSlider_Changed" />
+                            <TextBlock x:Name="TxtSnapGap" Text="8px" FontFamily="{DynamicResource FontMono}" FontSize="11" Foreground="{DynamicResource BrushAccentSecondary}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 

@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     private readonly ClipboardHistoryService _clipboard;
     private readonly AudioControlService _audio;
     private readonly StellarJigglerService _jiggler;
+    private readonly WindowSnapHookService _snapHook = new();
     private readonly MediaNowPlayingService _media = new();
     private readonly Action _summonLauncher;
     private readonly Action _summonClipboard;
@@ -67,6 +68,9 @@ public partial class MainWindow : Window
     private ImpactMapView? _impactMapView;
     private SettingsView? _settingsView;
     private TerminalCrtOverlay? _crtOverlay;
+    private SnapZonesOverlayWindow? _snapOverlay;
+    private ThemeDefinition? _cachedWallpaperTheme;
+    private int _wallpaperSampleInFlight;
 
     private List<MonitorDescriptor> _monitors = [];
     private int _selectedMonitorIndex;
@@ -160,6 +164,11 @@ public partial class MainWindow : Window
         _widgets.FocusTimerTicked += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
         _media.TrackChanged += (_, snap) => Dispatcher.BeginInvoke(() => RenderMediaPill(snap));
         _jiggler.StatusChanged += OnJigglerStatusChanged;
+        _snapHook.DragUpdated += (_, upd) => Dispatcher.BeginInvoke(() =>
+        {
+            EnsureSnapOverlay().ShowZones(upd.Monitor, upd.Zones, upd.HoveredZoneIndex);
+        });
+        _snapHook.DragEnded += (_, _) => Dispatcher.BeginInvoke(() => _snapOverlay?.HideOverlay());
 
         LocationChanged += (_, _) => SyncCrtOverlay();
         SizeChanged += (_, _) => SyncCrtOverlay();
@@ -551,10 +560,54 @@ public partial class MainWindow : Window
         catch { }
     }
 
-    private void ApplyAppearanceLive(AppearanceSettings appearance)
+    private SnapZonesOverlayWindow EnsureSnapOverlay()
+    {
+        return _snapOverlay ??= new SnapZonesOverlayWindow();
+    }
+
+    private void TriggerWallpaperHarmonizeAsync()
+    {
+        if (Interlocked.CompareExchange(ref _wallpaperSampleInFlight, 1, 0) != 0)
+            return;
+
+        var baseTheme = _themes.ActiveTheme;
+        _ = Task.Run(() => WallpaperThemeHarmonizer.BuildHarmonizedTheme(baseTheme))
+            .ContinueWith(t =>
+            {
+                Interlocked.Exchange(ref _wallpaperSampleInFlight, 0);
+                if (t.IsCompletedSuccessfully && t.Result is not null)
+                {
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        _cachedWallpaperTheme = t.Result;
+                        if (_appearance.WallpaperAdaptiveTint)
+                            ApplyAppearanceLive(_appearance, resampleWallpaper: false);
+                    });
+                }
+            });
+    }
+
+    private void ApplyAppearanceLive(AppearanceSettings appearance, bool resampleWallpaper = false)
     {
         _appearance = appearance;
-        ThemeResourceManager.Apply(_themes.ActiveTheme, _appearance);
+
+        if (!_appearance.WallpaperAdaptiveTint)
+        {
+            _cachedWallpaperTheme = null;
+        }
+        else if (resampleWallpaper || _cachedWallpaperTheme is null || _cachedWallpaperTheme.Id != _themes.ActiveTheme.Id)
+        {
+            TriggerWallpaperHarmonizeAsync();
+        }
+
+        var effectiveTheme = (_appearance.WallpaperAdaptiveTint && _cachedWallpaperTheme is not null)
+            ? _cachedWallpaperTheme
+            : _themes.ActiveTheme;
+
+        ThemeResourceManager.Apply(effectiveTheme, _appearance);
+
+        // Configure zero-idle-CPU System-Wide Shift+Drag Snap Zones hook
+        _snapHook.Configure(_appearance.SnapZonesEnabled, _appearance.SnapZonesLayout, _appearance.SnapZonesGap);
 
         // Windows 11 DWM Acrylic / Mica frosted glass backdrop + suppress accent titlebar bleed
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -571,13 +624,13 @@ public partial class MainWindow : Window
                 "Solid" => BackdropKind.Solid,
                 _ => BackdropKind.Acrylic,
             };
-            var bdr = ThemeResourceManager.ParseColor(_themes.ActiveTheme.Surfaces.BorderSubtle, "#2E4A52");
+            var bdr = ThemeResourceManager.ParseColor(effectiveTheme.Surfaces.BorderSubtle, "#2E4A52");
             int bdrRef = (bdr.B << 16) | (bdr.G << 8) | bdr.R;
             DwmBackdropService.ApplyBackdrop(hwnd, kind, bdrRef);
         }
 
         Opacity = Math.Clamp(_appearance.WindowOpacity, 0.70, 1.0);
-        StarfieldLayer.Configure(_appearance.AmbientStarfield, _themes.ActiveTheme);
+        StarfieldLayer.Configure(_appearance.AmbientStarfield, effectiveTheme);
         RenderMediaPill(_media.Current);
         DeckExplorer.ApplyWatermark(_appearance);
 
@@ -586,13 +639,13 @@ public partial class MainWindow : Window
             if (item is TabItem tab)
             {
                 if (tab.Tag is CozyGlassTerminalControl cozy)
-                    cozy.ApplyAppearance(_themes.ActiveTheme, _appearance);
+                    cozy.ApplyAppearance(effectiveTheme, _appearance);
                 else if (tab.Tag is EasyTerminalControl ctrl)
-                    TerminalTabHost.ApplyTheme(ctrl, _themes.ActiveTheme, _appearance);
+                    TerminalTabHost.ApplyTheme(ctrl, effectiveTheme, _appearance);
             }
         }
 
-        _crtOverlay?.ApplySettings(_appearance, _themes.ActiveTheme);
+        _crtOverlay?.ApplySettings(_appearance, effectiveTheme);
         SyncCrtOverlay();
         UpdateStatusClock();
         UpdateStatusBar();
@@ -775,6 +828,18 @@ public partial class MainWindow : Window
                 SnapToMonitor(monIdx);
             };
             _settingsView.OpenFileInEditorRequested += (_, path) => OpenFileInEditor(path);
+            _settingsView.ResampleWallpaperRequested += (_, _) =>
+            {
+                _cachedWallpaperTheme = null;
+                ApplyAppearanceLive(_appearance, resampleWallpaper: true);
+            };
+            _settingsView.PreviewSnapZonesRequested += (_, req) =>
+            {
+                _monitors = MonitorService.GetMonitors();
+                var mon = _monitors.ElementAtOrDefault(_selectedMonitorIndex) ?? _monitors.FirstOrDefault();
+                if (mon is not null)
+                    EnsureSnapOverlay().PreviewOnMonitor(mon, req.Layout, req.Gap);
+            };
             SettingsHost.Content = _settingsView;
         }
         else
@@ -1026,6 +1091,12 @@ public partial class MainWindow : Window
         else if (msg == ClipboardListenerWin32.WmClipboardUpdate)
         {
             _clipboard.OnClipboardUpdated();
+        }
+        else if (msg == 0x001A && wParam.ToInt32() == 0x0014 && _appearance.WallpaperAdaptiveTint)
+        {
+            // WM_SETTINGCHANGE (SPI_SETDESKWALLPAPER) — auto-reharmonize ClearGlass tint!
+            _cachedWallpaperTheme = null;
+            TriggerWallpaperHarmonizeAsync();
         }
         return IntPtr.Zero;
     }
@@ -1742,6 +1813,8 @@ public partial class MainWindow : Window
         try { _visorView?.Dispose(); } catch { }
         try { _viewerView?.Dispose(); } catch { }
         try { _quickLookWindow?.Close(); } catch { }
+        try { _snapHook.Dispose(); } catch { }
+        try { _snapOverlay?.Close(); } catch { }
         try { _crtOverlay?.Close(); } catch { }
 
         foreach (var item in TerminalTabs.Items.OfType<TabItem>().ToList())
