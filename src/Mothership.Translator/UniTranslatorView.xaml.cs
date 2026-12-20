@@ -67,8 +67,9 @@ public partial class UniTranslatorView : UserControl
                 TxtFooterSummary.Text = $"[{p.Done}/{p.Total}] Inspecting {p.CurrentName}...";
             });
 
+            bool skipAscii = ChkSkipAscii.IsChecked == true;
             var results = await UniTranslatorService.BuildPreviewAsync(
-                dir, scope, ext, sourceFilter, targetLang, progress, _cts.Token);
+                dir, scope, ext, sourceFilter, targetLang, skipAscii, progress, _cts.Token);
 
             foreach (var r in results)
                 _items.Add(r);
@@ -174,6 +175,17 @@ public partial class UniTranslatorView : UserControl
         ExtInputPanel.Visibility = scope.Equals("Custom Ext", StringComparison.OrdinalIgnoreCase)
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private void ComboSourceLang_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ChkSkipAscii is null) return;
+        var tag = (ComboSourceLang.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "all";
+        // Automatically uncheck Skip pure-ASCII when targeting Latin-script languages like Spanish/German/French
+        if (tag is "spanish" or "german" or "french" or "italian" or "portuguese")
+            ChkSkipAscii.IsChecked = false;
+        else if (tag is "japanese" or "chinese" or "korean" or "russian")
+            ChkSkipAscii.IsChecked = true;
     }
 
     private void Root_DragOver(object sender, DragEventArgs e)

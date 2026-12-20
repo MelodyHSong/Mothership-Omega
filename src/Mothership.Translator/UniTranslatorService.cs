@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -64,12 +65,13 @@ public sealed record TranslationBatchResult(int Renamed, int Skipped, int Confli
 
 /// <summary>
 /// Native .NET 10 port of Melody's UniTranslator with Unicode script heuristics,
-/// Google Translate auto-detection, filename sanitization, Dry-Run preview,
-/// conflict checking, and 1-click batch undo.
+/// batched Google Translate with automatic HTTP 429 circuit-breaker, automatic MyMemory API fallback,
+/// filename sanitization, Dry-Run preview, conflict checking, and 1-click batch undo.
 /// </summary>
 public static class UniTranslatorService
 {
     private static readonly HttpClient Http = CreateClient();
+    private static DateTime _googleCooldownUntilUtc = DateTime.MinValue;
 
     private static readonly HashSet<string> ReservedWindowsNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -100,10 +102,23 @@ public static class UniTranslatorService
         ["auto"] = "Auto",
     };
 
+    private static readonly Dictionary<string, string> FilterNameToIso = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["japanese"] = "ja",
+        ["chinese"] = "zh-CN",
+        ["korean"] = "ko",
+        ["spanish"] = "es",
+        ["german"] = "de",
+        ["french"] = "fr",
+        ["russian"] = "ru",
+        ["italian"] = "it",
+        ["portuguese"] = "pt",
+    };
+
     private static HttpClient CreateClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) MothershipOmega/1.1");
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
         return client;
     }
 
@@ -113,7 +128,16 @@ public static class UniTranslatorService
         return LangLabels.TryGetValue(code.Trim(), out var label) ? label : code.ToUpperInvariant();
     }
 
-    /// <summary>Fast offline Unicode script heuristic for instant filtering before/alongside remote detection.</summary>
+    public static bool IsPureAscii(string text)
+    {
+        foreach (char c in text)
+        {
+            if (c > 0x7F) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Fast offline Unicode script heuristic for instant filtering & MyMemory langpair accuracy.</summary>
     public static string? DetectScriptHint(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
@@ -132,7 +156,7 @@ public static class UniTranslatorService
 
         if (hasKana) return "ja";
         if (hasHangul) return "ko";
-        if (hasCjk) return "zh-cn";
+        if (hasCjk) return "zh-CN";
         if (hasCyrillic) return "ru";
         if (hasArabic) return "ar";
         if (hasThai) return "th";
@@ -143,9 +167,10 @@ public static class UniTranslatorService
     public static string SanitizeBaseName(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return "";
+        var decoded = WebUtility.HtmlDecode(raw);
         var invalid = Path.GetInvalidFileNameChars();
-        var sb = new StringBuilder(raw.Length);
-        foreach (char c in raw)
+        var sb = new StringBuilder(decoded.Length);
+        foreach (char c in decoded)
         {
             if (Array.IndexOf(invalid, c) >= 0) continue;
             if (char.IsControl(c)) continue;
@@ -158,19 +183,77 @@ public static class UniTranslatorService
         return cleaned;
     }
 
+    /// <summary>
+    /// Resilient translation: tries Google Translate (unless on 429 cooldown), and seamlessly
+    /// falls back to MyMemory API when Google throttles.
+    /// </summary>
     public static async Task<(string TranslatedText, string DetectedCode)> TranslateTextAsync(
         string text,
         string targetLangCode,
+        string? sourceHintIso = null,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(text))
             return ("", "unknown");
 
-        var url = $"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={Uri.EscapeDataString(targetLangCode)}&dt=t&q={Uri.EscapeDataString(text)}";
-        using var resp = await Http.GetAsync(url, ct);
-        resp.EnsureSuccessStatusCode();
-        var json = await resp.Content.ReadAsStringAsync(ct);
+        var scriptHint = DetectScriptHint(text);
+        string srcIso = !string.IsNullOrWhiteSpace(sourceHintIso) ? sourceHintIso : (scriptHint ?? "auto");
 
+        // Tier 1: Google Translate (if not currently in 429 cooldown)
+        if (DateTime.UtcNow >= _googleCooldownUntilUtc)
+        {
+            try
+            {
+                var gUrl = $"https://translate.googleapis.com/translate_a/single?client=gtx&sl={Uri.EscapeDataString(srcIso)}&tl={Uri.EscapeDataString(targetLangCode)}&dt=t&q={Uri.EscapeDataString(text)}";
+                using var resp = await Http.GetAsync(gUrl, ct);
+                if (resp.StatusCode == HttpStatusCode.TooManyRequests || resp.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    // Trip circuit breaker for 10 minutes so we immediately switch to MyMemory without stalling
+                    _googleCooldownUntilUtc = DateTime.UtcNow.AddMinutes(10);
+                }
+                else if (resp.IsSuccessStatusCode)
+                {
+                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    var (tr, det) = ParseGoogleSingleJson(json, scriptHint);
+                    if (!string.IsNullOrWhiteSpace(tr))
+                        return (tr, det);
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch
+            {
+                // Fall through cleanly to MyMemory
+            }
+        }
+
+        // Tier 2: MyMemory REST API (supports explicit ISO hints like ja|en or autodetect|en)
+        string mmSource = srcIso.Equals("auto", StringComparison.OrdinalIgnoreCase) ? "autodetect" : srcIso;
+        if (mmSource.Equals(targetLangCode, StringComparison.OrdinalIgnoreCase))
+            return (text, mmSource);
+
+        var mmUrl = $"https://api.mymemory.translated.net/get?q={Uri.EscapeDataString(text)}&langpair={Uri.EscapeDataString(mmSource)}|{Uri.EscapeDataString(targetLangCode)}";
+        using var mmResp = await Http.GetAsync(mmUrl, ct);
+        mmResp.EnsureSuccessStatusCode();
+        var mmJson = await mmResp.Content.ReadAsStringAsync(ct);
+
+        using var doc = JsonDocument.Parse(mmJson);
+        var root = doc.RootElement;
+        string translated = text;
+        string detected = mmSource == "autodetect" ? (scriptHint ?? "auto") : mmSource;
+
+        if (root.TryGetProperty("responseData", out var data) && data.ValueKind == JsonValueKind.Object)
+        {
+            if (data.TryGetProperty("translatedText", out var tt) && tt.ValueKind == JsonValueKind.String)
+                translated = WebUtility.HtmlDecode(tt.GetString() ?? text).Trim();
+            if (data.TryGetProperty("detectedLanguage", out var dl) && dl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(dl.GetString()))
+                detected = dl.GetString()!;
+        }
+
+        return (translated, detected);
+    }
+
+    private static (string Translated, string Detected) ParseGoogleSingleJson(string json, string? scriptHint)
+    {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         var sb = new StringBuilder();
@@ -183,15 +266,15 @@ public static class UniTranslatorService
             }
         }
 
-        string detected = "unknown";
+        string detected = scriptHint ?? "unknown";
         if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 2 && root[2].ValueKind == JsonValueKind.String)
-            detected = root[2].GetString() ?? "unknown";
+        {
+            var gDet = root[2].GetString();
+            if (!string.IsNullOrWhiteSpace(gDet))
+                detected = gDet;
+        }
 
-        var hint = DetectScriptHint(text);
-        if (detected == "unknown" && hint is not null)
-            detected = hint;
-
-        return (sb.ToString().Trim(), detected);
+        return (WebUtility.HtmlDecode(sb.ToString()).Trim(), detected);
     }
 
     public static List<(string FullPath, bool IsDirectory)> DiscoverTargets(
@@ -223,7 +306,6 @@ public static class UniTranslatorService
         }
         else
         {
-            // Custom extension list e.g. "zip" or "zip, png, mp3"
             var exts = (customExtensions ?? "")
                 .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries)
                 .Select(e => "." + e.Trim().TrimStart('.').ToLowerInvariant())
@@ -245,6 +327,7 @@ public static class UniTranslatorService
         string customExtensions,
         string sourceFilter,
         string targetLangCode,
+        bool skipPureAscii = true,
         IProgress<(int Done, int Total, string CurrentName)>? progress = null,
         CancellationToken ct = default)
     {
@@ -252,28 +335,28 @@ public static class UniTranslatorService
         var results = new List<TranslationPreviewItem>(targets.Count);
         var filterNorm = (sourceFilter ?? "all").Trim().ToLowerInvariant();
         bool filterAll = string.IsNullOrWhiteSpace(filterNorm) || filterNorm.StartsWith("all");
+        FilterNameToIso.TryGetValue(filterNorm, out var explicitIso);
 
-        int done = 0;
+        // Pre-filter items so we never waste API calls on pure-ASCII names when skipping ASCII
+        var workList = new List<(string FullPath, bool IsDirectory, string OriginalName, string BaseName, string Ext, string ParentDir, string? ScriptHint)>();
+
         foreach (var (fullPath, isDir) in targets)
         {
-            if (ct.IsCancellationRequested) break;
-
             string originalName = Path.GetFileName(fullPath);
             string ext = isDir ? "" : Path.GetExtension(originalName);
             string baseName = isDir ? originalName : Path.GetFileNameWithoutExtension(originalName);
             string parentDir = Path.GetDirectoryName(fullPath) ?? rootDir;
-
-            done++;
-            progress?.Report((done, targets.Count, originalName));
-
-            // Fast script skip when user explicitly filters for a non-Latin script (e.g. Japanese/Chinese/Korean/Russian)
             var scriptHint = DetectScriptHint(baseName);
+
+            if (skipPureAscii && IsPureAscii(baseName))
+                continue;
+
             if (!filterAll && filterNorm is "japanese" or "chinese" or "korean" or "russian" or "arabic" or "thai")
             {
                 bool matchesScript = filterNorm switch
                 {
-                    "japanese" => scriptHint is "ja" or "zh-cn", // Kanji-only Japanese titles share CJK range
-                    "chinese" => scriptHint is "zh-cn",
+                    "japanese" => scriptHint is "ja" or "zh-CN",
+                    "chinese" => scriptHint is "zh-CN",
                     "korean" => scriptHint is "ko",
                     "russian" => scriptHint is "ru",
                     "arabic" => scriptHint is "ar",
@@ -284,47 +367,57 @@ public static class UniTranslatorService
                     continue;
             }
 
+            workList.Add((fullPath, isDir, originalName, baseName, ext, parentDir, scriptHint));
+        }
+
+        int done = 0;
+        foreach (var entry in workList)
+        {
+            if (ct.IsCancellationRequested) break;
+            done++;
+            progress?.Report((done, workList.Count, entry.OriginalName));
+
             try
             {
-                var (translated, detectedCode) = await TranslateTextAsync(baseName, targetLangCode, ct);
+                string? sourceHint = explicitIso ?? entry.ScriptHint;
+                var (translated, detectedCode) = await TranslateTextAsync(entry.BaseName, targetLangCode, sourceHint, ct);
                 string detectedLabel = GetLanguageLabel(detectedCode);
 
                 if (!filterAll &&
                     !detectedLabel.Contains(filterNorm, StringComparison.OrdinalIgnoreCase) &&
-                    !detectedCode.Equals(filterNorm, StringComparison.OrdinalIgnoreCase))
+                    !detectedCode.Equals(filterNorm, StringComparison.OrdinalIgnoreCase) &&
+                    !(explicitIso is not null && detectedCode.StartsWith(explicitIso, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
                 }
 
                 string cleanBase = SanitizeBaseName(translated);
                 if (string.IsNullOrWhiteSpace(cleanBase))
-                    cleanBase = baseName;
+                    cleanBase = entry.BaseName;
 
-                string proposedFull = isDir ? cleanBase : $"{cleanBase}{ext}";
-                bool unchanged = string.Equals(originalName, proposedFull, StringComparison.OrdinalIgnoreCase);
+                string proposedFull = entry.IsDirectory ? cleanBase : $"{cleanBase}{entry.Ext}";
+                bool unchanged = string.Equals(entry.OriginalName, proposedFull, StringComparison.OrdinalIgnoreCase);
 
-                string candidatePath = Path.Combine(parentDir, proposedFull);
+                string candidatePath = Path.Combine(entry.ParentDir, proposedFull);
                 bool conflict = !unchanged && (File.Exists(candidatePath) || Directory.Exists(candidatePath));
 
-                var item = new TranslationPreviewItem
+                results.Add(new TranslationPreviewItem
                 {
-                    IsDirectory = isDir,
-                    ParentDirectory = parentDir,
-                    FullPath = fullPath,
-                    OriginalName = originalName,
-                    OriginalBaseName = baseName,
-                    Extension = ext,
+                    IsDirectory = entry.IsDirectory,
+                    ParentDirectory = entry.ParentDir,
+                    FullPath = entry.FullPath,
+                    OriginalName = entry.OriginalName,
+                    OriginalBaseName = entry.BaseName,
+                    Extension = entry.Ext,
                     DetectedCode = detectedCode.ToUpperInvariant(),
                     DetectedLabel = detectedLabel,
                     ProposedBaseName = cleanBase,
                     IsSelected = !unchanged && !conflict,
                     Status = unchanged ? "Unchanged" : (conflict ? "Conflict" : "Ready"),
-                };
-                results.Add(item);
+                });
 
-                // Gentle rate-limit politeness for large folders
-                if (done < targets.Count)
-                    await Task.Delay(90, ct);
+                if (done < workList.Count)
+                    await Task.Delay(120, ct);
             }
             catch (OperationCanceledException)
             {
@@ -334,22 +427,26 @@ public static class UniTranslatorService
             {
                 results.Add(new TranslationPreviewItem
                 {
-                    IsDirectory = isDir,
-                    ParentDirectory = parentDir,
-                    FullPath = fullPath,
-                    OriginalName = originalName,
-                    OriginalBaseName = baseName,
-                    Extension = ext,
+                    IsDirectory = entry.IsDirectory,
+                    ParentDirectory = entry.ParentDir,
+                    FullPath = entry.FullPath,
+                    OriginalName = entry.OriginalName,
+                    OriginalBaseName = entry.BaseName,
+                    Extension = entry.Ext,
                     DetectedCode = "ERR",
                     DetectedLabel = "Error",
-                    ProposedBaseName = baseName,
+                    ProposedBaseName = entry.BaseName,
                     IsSelected = false,
                     Status = $"Error: {ex.Message}",
                 });
             }
         }
 
-        return results;
+        // Surface Ready items first so translations are immediately visible at the top
+        return results
+            .OrderByDescending(r => r.IsSelected)
+            .ThenBy(r => r.Status == "Unchanged" ? 1 : 0)
+            .ToList();
     }
 
     public static TranslationBatchResult ApplyRenames(IEnumerable<TranslationPreviewItem> items)
