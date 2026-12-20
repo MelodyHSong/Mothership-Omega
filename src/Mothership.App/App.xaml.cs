@@ -7,6 +7,7 @@ using Mothership.Audio;
 using Mothership.Core;
 using Mothership.Editor;
 using Mothership.Explorer;
+using Mothership.Jiggler;
 using Mothership.Notes;
 using Mothership.PowerShell;
 using Mothership.Search;
@@ -29,6 +30,7 @@ public partial class App : Application
     private WidgetHostService? _widgets;
     private ClipboardHistoryService? _clipboard;
     private AudioControlService? _audio;
+    private StellarJigglerService? _jiggler;
     private LauncherCatalog? _catalog;
     private MainWindow? _mainWindow;
     private LauncherWindow? _launcherWindow;
@@ -78,6 +80,8 @@ public partial class App : Application
                 cmd = "visor";
             else if (e.Args.Any(a => a.Equals("--audio", StringComparison.OrdinalIgnoreCase)))
                 cmd = "audio";
+            else if (e.Args.Any(a => a.Equals("--jiggler", StringComparison.OrdinalIgnoreCase)))
+                cmd = "jiggler";
             else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
                 cmd = "forge";
             else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
@@ -109,6 +113,7 @@ public partial class App : Application
         _widgets = new WidgetHostService(_telemetry);
         _clipboard = new ClipboardHistoryService(_db);
         _audio = new AudioControlService(_db);
+        _jiggler = new StellarJigglerService(_db);
 
         _catalog = new LauncherCatalog(
             _themes,
@@ -147,7 +152,12 @@ public partial class App : Application
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenAudioDeck());
             },
-            _audio);
+            _audio,
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenStellarJiggler());
+            },
+            _jiggler);
 
         _ = _catalog.PreloadWindowsAppsAsync();
         _ = _fileSearch.WarmupIndexAsync();
@@ -179,6 +189,7 @@ public partial class App : Application
             _widgets,
             _clipboard,
             _audio,
+            _jiggler,
             appearance,
             () => _launcherWindow.Summon(),
             () => _clipboardWindow.Summon(),
@@ -204,6 +215,8 @@ public partial class App : Application
                     _mainWindow.OpenStellarVisor();
                 else if (cmd.Equals("audio", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenAudioDeck();
+                else if (cmd.Equals("jiggler", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarJiggler();
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -218,6 +231,7 @@ public partial class App : Application
         SetupTrayIcon();
         _mainWindow.Show();
         _widgets.ApplyOnStartupIfEnabled();
+        _jiggler.ApplyAutoEngageOnStartup();
         if (_db.GetSetting("floating_start_pill_enabled", "false").Equals("true", StringComparison.OrdinalIgnoreCase))
             _floatingStartPill.Show();
 
@@ -230,6 +244,8 @@ public partial class App : Application
             _mainWindow.OpenStellarVisor();
         else if (e.Args.Any(a => a.Equals("--audio", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenAudioDeck();
+        else if (e.Args.Any(a => a.Equals("--jiggler", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenStellarJiggler();
         else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
         {
             _mainWindow.OpenFolderInForge(MothershipPaths.Root);
@@ -332,6 +348,10 @@ public partial class App : Application
         miDrag.Click += (_, _) => _widgets?.ToggleHudClickThrough();
         menu.Items.Add(miDrag);
 
+        var miJig = new MenuItem { Header = "🖱️ Toggle Stellar Jiggler (Wake-Lock)" };
+        miJig.Click += (_, _) => _jiggler?.Toggle();
+        menu.Items.Add(miJig);
+
         menu.Items.Add(new Separator());
 
         var miExit = new MenuItem { Header = "✕ Exit Møthership Ω" };
@@ -379,6 +399,7 @@ public partial class App : Application
         _widgets?.Dispose();
         _clipboard?.Dispose();
         _audio?.Dispose();
+        _jiggler?.Dispose();
         _floatingStartPill?.Dispose();
         _floatingStartPill?.Close();
         _startMenuWindow?.Close();
@@ -585,6 +606,18 @@ public partial class App : Application
             using (var ico32 = LoadEmbeddedAppIcon(32, 32))
             {
                 lines.Add($"AppIcons: embedded16={ico16 is not null} ({ico16?.Width}x{ico16?.Height}) embedded32={ico32 is not null} ({ico32?.Width}x{ico32?.Height})");
+            }
+
+            // Phase 1 Bays Expansion: Native Stellar Jiggler config & lifecycle probe
+            using (var jig = new StellarJigglerService(db))
+            {
+                jig.UpdateConfig(c => { c.Mode = "zen"; c.IntervalSeconds = 45; });
+                var cfg = jig.GetConfig();
+                jig.Start();
+                var snapOn = jig.GetSnapshot();
+                jig.Stop();
+                var snapOff = jig.GetSnapshot();
+                lines.Add($"StellarJiggler: mode={cfg.Mode} interval={cfg.IntervalSeconds}s engaged={snapOn.IsEngaged} stopped={!snapOff.IsEngaged}");
             }
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");

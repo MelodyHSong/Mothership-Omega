@@ -222,6 +222,18 @@
                                         <Button Style="{StaticResource CozyButton}"
                                                 HorizontalAlignment="Stretch"
                                                 HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayJiggler_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="🖱️  Stellar Jiggler" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushSuccess}" />
+                                                <TextBlock Text="Native wake-lock, 4 mouse trajectories, &amp; activity guard" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
                                                 Padding="10,7"
                                                 Click="BtnBayImpact_Click">
                                             <StackPanel>
@@ -493,6 +505,7 @@
                         <ContentControl x:Name="SnooperHost" Visibility="Collapsed" />
                         <ContentControl x:Name="VisorHost" Visibility="Collapsed" />
                         <ContentControl x:Name="AudioHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="JigglerHost" Visibility="Collapsed" />
                         <ContentControl x:Name="ImpactMapHost" Visibility="Collapsed" />
                         <editor:DeckEditorView x:Name="DeckEditor" Visibility="Collapsed" />
                         <ContentControl x:Name="SettingsHost" Visibility="Collapsed" />
@@ -664,6 +677,37 @@
                                            Foreground="{DynamicResource BrushWarmAlert}"
                                            VerticalAlignment="Center"
                                            Margin="5,0,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Subtle Auto-Hiding Awake Pill (visible only while Stellar Jiggler is engaged) -->
+                        <Border x:Name="JigglerPillBorder"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource BrushPanelElevated}"
+                                BorderBrush="{DynamicResource BrushSuccess}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="8,1"
+                                Margin="6,0,0,0"
+                                Cursor="Hand"
+                                VerticalAlignment="Center"
+                                MouseLeftButtonUp="JigglerPill_Click"
+                                MouseDown="JigglerPill_MouseDown"
+                                ToolTip="Stellar Jiggler Engaged  •  Click: Open Jiggler Bay  •  Right/Middle-click: Disengage">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtJigglerPillDot"
+                                           Text="●"
+                                           FontSize="9.5"
+                                           Foreground="{DynamicResource BrushSuccess}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,4,0" />
+                                <TextBlock x:Name="TxtJigglerPillText"
+                                           Text="Awake 30s"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource BrushTextPrimary}"
+                                           VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
 

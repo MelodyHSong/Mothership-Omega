@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using Mothership.Audio;
 using Mothership.Core;
 using Mothership.Explorer;
+using Mothership.Jiggler;
 using Mothership.Notes;
 using Mothership.PowerShell;
 using Mothership.Snooper;
@@ -29,6 +30,7 @@ public partial class MainWindow : Window
     private readonly WidgetHostService _widgets;
     private readonly ClipboardHistoryService _clipboard;
     private readonly AudioControlService _audio;
+    private readonly StellarJigglerService _jiggler;
     private readonly MediaNowPlayingService _media = new();
     private readonly Action _summonLauncher;
     private readonly Action _summonClipboard;
@@ -51,6 +53,7 @@ public partial class MainWindow : Window
     private VisorTelemetryService? _visorService;
     private StellarVisorView? _visorView;
     private AudioDeckView? _audioView;
+    private StellarJigglerView? _jigglerView;
     private ImpactMapView? _impactMapView;
     private SettingsView? _settingsView;
     private TerminalCrtOverlay? _crtOverlay;
@@ -74,6 +77,7 @@ public partial class MainWindow : Window
         WidgetHostService widgets,
         ClipboardHistoryService clipboard,
         AudioControlService audio,
+        StellarJigglerService jiggler,
         AppearanceSettings appearance,
         Action summonLauncher,
         Action summonClipboard,
@@ -89,6 +93,7 @@ public partial class MainWindow : Window
         _widgets = widgets;
         _clipboard = clipboard;
         _audio = audio;
+        _jiggler = jiggler;
         _appearance = appearance;
         _sidebar = DeckCustomizationStore.LoadSidebar(_db);
         _notesVault = new NotesVaultService(_db);
@@ -144,6 +149,7 @@ public partial class MainWindow : Window
         _widgets.FocusConfigChanged += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
         _widgets.FocusTimerTicked += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
         _media.TrackChanged += (_, snap) => Dispatcher.BeginInvoke(() => RenderMediaPill(snap));
+        _jiggler.StatusChanged += OnJigglerStatusChanged;
 
         LocationChanged += (_, _) => SyncCrtOverlay();
         SizeChanged += (_, _) => SyncCrtOverlay();
@@ -242,6 +248,13 @@ public partial class MainWindow : Window
         ApplyLayoutMode("audio");
     }
 
+    public void OpenStellarJiggler()
+    {
+        ShowAndFocus();
+        EnsureJigglerView();
+        ApplyLayoutMode("jiggler");
+    }
+
     public void OpenDirectoryInExplorer(string path)
     {
         ShowAndFocus();
@@ -338,6 +351,7 @@ public partial class MainWindow : Window
         _audioPillTimer.Start();
         UpdateStatusClock();
         _clockTimer.Start();
+        RenderJigglerPill(_jiggler.GetSnapshot());
         _isInitializing = false;
         UpdateStatusBar();
         Dispatcher.BeginInvoke(SyncCrtOverlay);
@@ -491,6 +505,16 @@ public partial class MainWindow : Window
         return _audioView;
     }
 
+    private StellarJigglerView EnsureJigglerView()
+    {
+        if (_jigglerView is null)
+        {
+            _jigglerView = new StellarJigglerView(_jiggler);
+            JigglerHost.Content = _jigglerView;
+        }
+        return _jigglerView;
+    }
+
     private ImpactMapView EnsureImpactMap()
     {
         if (_impactMapView is null)
@@ -541,6 +565,7 @@ public partial class MainWindow : Window
             "snooper" => "snooper",
             "visor" => "visor",
             "audio" => "audio",
+            "jiggler" => "jiggler",
             "impact" => "impact",
             "editor" => "editor",
             "settings" => "settings",
@@ -554,13 +579,14 @@ public partial class MainWindow : Window
         BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
         BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
-        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "impact" ? accent : cozy;
+        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "impact" ? accent : cozy;
         BtnBays.Content = _layoutMode switch
         {
             "notes" => "☆ Notes ▾",
             "snooper" => "🔍 Snooper ▾",
             "visor" => "📡 Visor ▾",
             "audio" => "♫ Audio ▾",
+            "jiggler" => "🖱️ Jiggler ▾",
             "impact" => "📊 Impact ▾",
             _ => "✦ Bays ▾",
         };
@@ -572,6 +598,7 @@ public partial class MainWindow : Window
         SnooperHost.Visibility = _layoutMode == "snooper" ? Visibility.Visible : Visibility.Collapsed;
         VisorHost.Visibility = _layoutMode == "visor" ? Visibility.Visible : Visibility.Collapsed;
         AudioHost.Visibility = _layoutMode == "audio" ? Visibility.Visible : Visibility.Collapsed;
+        JigglerHost.Visibility = _layoutMode == "jiggler" ? Visibility.Visible : Visibility.Collapsed;
         ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
         DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = _layoutMode == "settings" ? Visibility.Visible : Visibility.Collapsed;
@@ -584,6 +611,8 @@ public partial class MainWindow : Window
             EnsureVisorView();
         else if (_layoutMode == "audio")
             EnsureAudioView();
+        else if (_layoutMode == "jiggler")
+            EnsureJigglerView();
         else if (_layoutMode == "impact")
             _ = EnsureImpactMap().RefreshAsync();
         else if (_layoutMode == "settings")
@@ -612,7 +641,7 @@ public partial class MainWindow : Window
             TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Visible;
             TerminalPanel.Visibility = Visibility.Visible;
-            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" ? 1.50 : 1.18, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" ? 1.50 : 1.18, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(8);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
@@ -867,6 +896,9 @@ public partial class MainWindow : Window
                     case "audio":
                         OpenAudioDeck();
                         break;
+                    case "jiggler":
+                        OpenStellarJiggler();
+                        break;
                     case "notes":
                         OpenStellarNotes();
                         break;
@@ -1053,7 +1085,47 @@ public partial class MainWindow : Window
     private void BtnBaySnooper_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("snooper"); }
     private void BtnBayVisor_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("visor"); }
     private void BtnBayAudio_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("audio"); }
+    private void BtnBayJiggler_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("jiggler"); }
     private void BtnBayImpact_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("impact"); }
+
+    private void OnJigglerStatusChanged(object? sender, JigglerStatusSnapshot snap)
+    {
+        Dispatcher.BeginInvoke(() => RenderJigglerPill(snap));
+    }
+
+    private void RenderJigglerPill(JigglerStatusSnapshot snap)
+    {
+        if (!snap.IsEngaged)
+        {
+            if (JigglerPillBorder.Visibility != Visibility.Collapsed)
+                JigglerPillBorder.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (JigglerPillBorder.Visibility != Visibility.Visible)
+            JigglerPillBorder.Visibility = Visibility.Visible;
+
+        string label = snap.IsPulsing ? "Pulsing" : (snap.IsGuardActive ? "Active" : $"Awake {snap.RemainingSeconds}s");
+        if (TxtJigglerPillText.Text != label)
+            TxtJigglerPillText.Text = label;
+
+        var brushKey = (snap.IsPulsing || snap.IsGuardActive) ? "BrushWarmAlert" : "BrushSuccess";
+        var brush = (System.Windows.Media.Brush)Application.Current.Resources[brushKey];
+        TxtJigglerPillDot.Foreground = brush;
+        JigglerPillBorder.BorderBrush = brush;
+    }
+
+    private void JigglerPill_Click(object sender, MouseButtonEventArgs e) => OpenStellarJiggler();
+
+    private void JigglerPill_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton is MouseButton.Right or MouseButton.Middle)
+        {
+            _jiggler.Stop();
+            UpdateStatusBar("🖱️ Stellar Jiggler disengaged");
+            e.Handled = true;
+        }
+    }
     private void BtnModeEditor_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("editor");
     private void BtnModeSettings_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("settings");
     private void BtnEditSidebar_Click(object sender, RoutedEventArgs e) => ApplyLayoutMode("settings");
@@ -1352,6 +1424,7 @@ public partial class MainWindow : Window
         }
 
         _themes.ThemeChanged -= OnThemeChanged;
+        _jiggler.StatusChanged -= OnJigglerStatusChanged;
         _audioPillTimer.Stop();
         _clockTimer.Stop();
         _transientStatusTimer.Stop();
@@ -1360,6 +1433,7 @@ public partial class MainWindow : Window
         _micMuteHotkey?.Dispose();
         try { _media.Dispose(); } catch { }
         try { _audioView?.Dispose(); } catch { }
+        try { _jigglerView?.Dispose(); } catch { }
         try { _notesView?.Dispose(); } catch { }
         try { _snooperView?.Dispose(); } catch { }
         try { _visorView?.Dispose(); } catch { }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using Mothership.Audio;
 using Mothership.Core;
+using Mothership.Jiggler;
 using Mothership.Notes;
 using Mothership.PowerShell;
 using Mothership.Search;
@@ -27,9 +28,11 @@ public sealed class LauncherCatalog
     private readonly Action<string?, bool>? _openStellarSnooper;
     private readonly Action? _openStellarVisor;
     private readonly Action? _openAudioDeck;
+    private readonly Action? _openStellarJiggler;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
+    private readonly StellarJigglerService? _jiggler;
     private readonly Lock _sync = new();
 
     private List<InstalledWindowsApp> _windowsApps = [];
@@ -47,7 +50,9 @@ public sealed class LauncherCatalog
         Action? openClipboardVault = null,
         ClipboardHistoryService? clipboard = null,
         Action? openAudioDeck = null,
-        AudioControlService? audio = null)
+        AudioControlService? audio = null,
+        Action? openStellarJiggler = null,
+        StellarJigglerService? jiggler = null)
     {
         _themes = themes;
         _db = db;
@@ -61,6 +66,8 @@ public sealed class LauncherCatalog
         _clipboard = clipboard;
         _openAudioDeck = openAudioDeck;
         _audio = audio;
+        _openStellarJiggler = openStellarJiggler;
+        _jiggler = jiggler;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -189,6 +196,21 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:audio-deck", "Audio", "♫ Audio Deck", "Master volume, output/input device switcher, per-app mixer & Cozy profiles",
                 () => _openAudioDeck()));
+        }
+
+        if (_openStellarJiggler is not null)
+        {
+            entries.Add(new("bay:stellar-jiggler", "Bay", "🖱️ Stellar Jiggler", "Native Windows wake-lock, 4 mouse trajectories, & Smart Activity Guard",
+                () => _openStellarJiggler()));
+        }
+
+        if (_jiggler is not null)
+        {
+            var snap = _jiggler.GetSnapshot();
+            entries.Add(new("jiggler:toggle", "Bay",
+                snap.IsEngaged ? "⏸ Disengage Stellar Jiggler" : "✦ Engage Stellar Jiggler (Keep Awake)",
+                snap.IsEngaged ? $"Currently ENGAGED ({snap.Mode}, {snap.IntervalSeconds}s)" : "Start wake-lock & idle prevention immediately",
+                () => _jiggler.Toggle()));
         }
 
         if (_audio is not null)
