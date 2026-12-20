@@ -10,47 +10,87 @@ function Show-MshipHelp {
     $brand = Format-MshipText "$($g.Omega) >_" "Gold" -Bold
     $title = Format-MshipText $g.BrandTitle "Fg" -Bold
     $star  = Format-MshipText $g.Star "Gold"
+    $inDeck = ($env:MSHIP_IN_DECK -eq "1")
 
     Write-Host ""
-    Write-Host "  $brand  $title  $star"
-    Write-Host ("  " + (Format-MshipText "Cozy alien PowerShell development workbench" "Muted"))
+    Write-Host "  $brand  $title  $star   $(Format-MshipText '(Click any highlighted command or link!)' 'Muted')"
     Write-Host ""
 
     $coreRows = @(
-        @("mship deck  (or gui)",           "Open the Møthership Ω v1.0 ClearGlass Command Deck"),
-        @("mship notes|snooper|visor",      "Jump straight into Stellar Notes, Snooper, or Visor Bay"),
-        @("mship forge | mship clip",       "Open Forge IDE workbench or Cosmic Clipboard Vault"),
-        @("mship startup [status|on|off]",  "Manage Run-at-Windows-Startup entries"),
-        @("mship launch",                   "Interactive Universal Tool Launchpad (.ps1/.py/.bat/.exe)"),
-        @("mship status",                   "Show the compact Workspace HUD"),
-        @("mship theme [preset]",           "Switch warm-cosmic theme preset & sync Windows Terminal"),
-        @("mship modules",                  "List discovered PowerShell & Python modules"),
-        @("mship reload",                   "Hot-reload config, prompt, theme, and modules"),
-        @("mship prompt [single|two-line]", "Switch prompt layout and save to config.json"),
-        @("mship hud [minimal|hud|off]",    "Choose startup greeting style"),
-        @("mship new-module <slug> [--py]", "Scaffold a drop-in PowerShell or Python module"),
-        @("mship config [edit]",            "Show or open config.json"),
-        @("mship doctor",                   "Run environment & toolchain telemetry check"),
-        @("mship root",                     "Jump to the $($g.BrandTitle) home folder"),
-        @("mship version",                  "Display version and runtime info")
+        @("mship status",                   "mship status",     "Show the cute Paper Saucer HUD"),
+        @("mship modules",                  "mship modules",    "List discovered PowerShell & Python modules"),
+        @("mship doctor",                   "mship doctor",     "Run environment & toolchain telemetry check"),
+        @("mship reload",                   "mship reload",     "Hot-reload config, prompt, theme, and modules"),
+        @("mship hud [saucer|copilot|...]", "mship hud saucer", "Switch greeting: saucer, copilot, sakura, minimal, off"),
+        @("mship prompt [single|two-line]", "mship prompt",     "Switch prompt layout and save to config.json"),
+        @("mship theme [preset]",           "mship theme list", "Switch warm-cosmic theme preset"),
+        @("mship launch",                   "mship launch",     "Interactive Universal Tool Launchpad"),
+        @("mship new-module <slug> [--py]", "",                 "Scaffold a drop-in PowerShell or Python module"),
+        @("mship config [edit]",            "mship config",     "Show or open config.json"),
+        @("mship root",                     "mship root",       "Jump to the $($g.BrandTitle) home folder"),
+        @("mship version",                  "mship version",    "Display version and runtime info")
     )
 
+    if (-not $inDeck) {
+        $coreRows = @(,@("mship deck  (or gui)", "mship deck", "Open the Møthership Ω ClearGlass Command Deck")) + $coreRows
+    }
+
     foreach ($row in $coreRows) {
-        $cmd  = Format-MshipText ($row[0].PadRight(33)) "Peach"
-        $desc = Format-MshipText $row[1] "Fg"
+        $label = $row[0].PadRight(33)
+        $runCmd = $row[1]
+        $cmd  = if ($runCmd) { Format-MshipAction -Text $label -Command $runCmd -Color "Peach" } else { Format-MshipText $label "Peach" }
+        $desc = Format-MshipText $row[2] "Fg"
         Write-Host "  $cmd $desc"
+    }
+
+    if ($inDeck) {
+        Write-Host ""
+        $bays = @(
+            (Format-MshipBayAction -Text "[$($g.Star) Forge]"    -Bay "forge"     -Color "Mint"),
+            (Format-MshipBayAction -Text "[$($g.Note) Audio]"    -Bay "audio"     -Color "Lavender"),
+            (Format-MshipBayAction -Text "[$($g.Diamond) Notes]" -Bay "notes"     -Color "Sky"),
+            (Format-MshipBayAction -Text "[Snooper]"             -Bay "snooper"   -Color "Peach"),
+            (Format-MshipBayAction -Text "[Visor]"               -Bay "visor"     -Color "Gold"),
+            (Format-MshipBayAction -Text "[Clipboard]"           -Bay "clipboard" -Color "Sky"),
+            (Format-MshipBayAction -Text "[Settings]"            -Bay "settings"  -Color "Muted")
+        ) -join "  "
+        Write-Host ("  " + (Format-MshipText "$($g.Sparkle) ClearGlass Bays  " "Gold" -Bold) + $bays)
     }
 
     Write-Host ""
     Write-Host ("  " + (Format-MshipText "$($g.Star) Everyday Utility Bays" "Gold" -Bold))
-    $bayRows = @(
-        @("Utilities", "ports, path-list, sizes, search, clean-cache, open-here, clip-path, myip"),
-        @("Projects",  "dock (menu / jump / add / scan / code / open), forge (template scaffolder)"),
-        @("Git & Py",  "gs, gl, gnew, gquick, gundo  |  vact, vnew, vinfo  |  run-tool, snip")
-    )
-    foreach ($b in $bayRows) {
-        Write-Host ("  {0} {1}" -f (Format-MshipText ($b[0].PadRight(11)) "Sky"), (Format-MshipText $b[1] "Muted"))
-    }
+
+    $utilLinks = @(
+        (Format-MshipAction -Text "ports"      -Command "ports"      -Color "Sky"),
+        (Format-MshipAction -Text "path-list"  -Command "path-list"  -Color "Sky"),
+        (Format-MshipAction -Text "sizes"      -Command "sizes"      -Color "Sky"),
+        (Format-MshipAction -Text "myip"       -Command "myip"       -Color "Sky"),
+        (Format-MshipAction -Text "open-here"  -Command "open-here"  -Color "Sky"),
+        (Format-MshipAction -Text "clip-path"  -Command "clip-path"  -Color "Sky")
+    ) -join (Format-MshipText ", " "Dim")
+
+    $projLinks = @(
+        (Format-MshipAction -Text "dock list"  -Command "dock list"  -Color "Peach"),
+        (Format-MshipAction -Text "dock help"  -Command "dock help"  -Color "Peach")
+    ) -join (Format-MshipText ", " "Dim")
+
+    $gitLinks = @(
+        (Format-MshipAction -Text "gs"         -Command "gs"         -Color "Mint"),
+        (Format-MshipAction -Text "gl"         -Command "gl"         -Color "Mint"),
+        (Format-MshipAction -Text "vinfo"      -Command "vinfo"      -Color "Gold")
+    ) -join (Format-MshipText ", " "Dim")
+
+    Write-Host ("  {0} {1}" -f (Format-MshipText ("Utilities".PadRight(11)) "Muted"), $utilLinks)
+    Write-Host ("  {0} {1}" -f (Format-MshipText ("Projects".PadRight(11))  "Muted"), $projLinks)
+    Write-Host ("  {0} {1}" -f (Format-MshipText ("Git & Py".PadRight(11))  "Muted"), $gitLinks)
+
+    Write-Host ""
+    $studioLinks = @(
+        (Format-MshipLink -Text "papersaucer.com"        -Url "https://papersaucer.com"          -Color "Gold"),
+        (Format-MshipLink -Text "melodyhsong.com"        -Url "https://melodyhsong.com"          -Color "Lavender"),
+        (Format-MshipLink -Text "github.com/melodyhsong" -Url "https://github.com/melodyhsong"   -Color "Sky")
+    ) -join (Format-MshipText "  $($g.Dot)  " "Dim")
+    Write-Host "  $(Format-MshipText $g.Sakura 'Gold') $studioLinks"
     Write-Host ""
 }
 
@@ -84,9 +124,13 @@ function Show-MshipModules {
         }
 
         $slugLabel = Format-MshipText ($m.slug.PadRight(18)) "Peach"
-        $cmds = if ($m.commands -and $m.commands.Count -gt 0) {
-            Format-MshipText ("(" + ($m.commands -join ", ") + ")") "Muted"
-        } else { "" }
+        $cmds = ""
+        if ($m.commands -and $m.commands.Count -gt 0) {
+            $cmdLinks = @($m.commands | ForEach-Object {
+                Format-MshipAction -Text ([string]$_) -Command ([string]$_) -Color "Sky"
+            })
+            $cmds = (Format-MshipText "(" "Dim") + ($cmdLinks -join (Format-MshipText ", " "Dim")) + (Format-MshipText ")" "Dim")
+        }
 
         Write-Host "  $statusMark $rtTag $slugLabel $cmds"
         if ($m.description) {
@@ -235,6 +279,8 @@ function Invoke-MshipCli {
         "notes"     { Start-MshipDeckGui -DeckArgs @("--notes") }
         "snooper"   { Start-MshipDeckGui -DeckArgs @("--snooper") }
         "visor"     { Start-MshipDeckGui -DeckArgs @("--visor") }
+        "audio"     { Start-MshipDeckGui -DeckArgs @("--audio") }
+        "settings"  { Start-MshipDeckGui -DeckArgs @("--settings") }
         "forge"     { Start-MshipDeckGui -DeckArgs @("--forge") }
         "clip"      { Start-MshipDeckGui -DeckArgs @("--clipboard") }
         "clipboard" { Start-MshipDeckGui -DeckArgs @("--clipboard") }
@@ -305,11 +351,13 @@ function Invoke-MshipCli {
         "hud" {
             $mode = if ($Rest -and $Rest.Count -gt 0) { ([string]$Rest[0]).ToLowerInvariant() } else { "" }
             $cfg = Get-MshipActiveConfig
-            if ($mode -in @("minimal", "hud")) {
+            if ($mode -in @("saucer", "copilot", "sakura", "minimal", "hud")) {
+                $normalized = if ($mode -eq "hud") { "saucer" } else { $mode }
                 $cfg.shell.show_greeting = $true
-                $cfg.shell.greeting_style = $mode
+                $cfg.shell.greeting_style = $normalized
                 Save-MshipConfig -Config $cfg
-                Write-MshipLine "Startup greeting set to '$mode'." -Level Ok
+                Write-MshipLine "Startup greeting set to '$normalized'." -Level Ok
+                Show-MshipHud -Style $normalized
             } elseif ($mode -eq "off") {
                 $cfg.shell.show_greeting = $false
                 Save-MshipConfig -Config $cfg

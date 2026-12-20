@@ -1,4 +1,6 @@
 using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -80,6 +82,10 @@ public partial class SettingsView : UserControl
         TxtScanPct.Text = $"{_appearance.TerminalScanlineOpacity * 100:0}%";
         TxtGlowPct.Text = $"{_appearance.TerminalPhosphorGlow * 100:0}%";
         TxtFontSz.Text = $"{_appearance.TerminalFontSize}pt";
+        ChkStatusClock24h.IsChecked = _appearance.StatusClock24h;
+        SelectComboByText(ComboStartupFolder, _appearance.StartupFolderMode);
+        RefreshStartupFolderPreview();
+        LoadShellGreetingConfig();
 
         // 4. Sidebar
         ChkSbShells.IsChecked = _sidebar.ShowShellConsoles;
@@ -249,6 +255,8 @@ public partial class SettingsView : UserControl
         _appearance.TerminalScanlineOpacity = Math.Round(SliderScanlines.Value, 2);
         _appearance.TerminalPhosphorGlow = Math.Round(SliderPhosphor.Value, 2);
         _appearance.TerminalFontSize = (int)Math.Round(SliderFontSize.Value);
+        _appearance.StatusClock24h = ChkStatusClock24h.IsChecked == true;
+        _appearance.StartupFolderMode = GetComboText(ComboStartupFolder, "Desktop");
 
         TxtGlassPct.Text = $"{_appearance.GlassOpacity * 100:0}%";
         TxtWinPct.Text = $"{_appearance.WindowOpacity * 100:0}%";
@@ -257,11 +265,113 @@ public partial class SettingsView : UserControl
         TxtScanPct.Text = $"{_appearance.TerminalScanlineOpacity * 100:0}%";
         TxtGlowPct.Text = $"{_appearance.TerminalPhosphorGlow * 100:0}%";
         TxtFontSz.Text = $"{_appearance.TerminalFontSize}pt";
+        RefreshStartupFolderPreview();
 
         DeckCustomizationStore.SaveAppearance(_db, _appearance);
         AppearanceChanged?.Invoke(this, _appearance);
         FlashStatus("☆ Appearance updated live");
     }
+
+    private void RefreshStartupFolderPreview()
+    {
+        var mode = _appearance.StartupFolderMode ?? "Desktop";
+        BtnBrowseStartupFolder.Visibility = mode.Equals("Custom", StringComparison.OrdinalIgnoreCase)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        TxtStartupFolderPreview.Text = mode.Equals("LastSession", StringComparison.OrdinalIgnoreCase)
+            ? "Restores your last active folder"
+            : _appearance.ResolveStartupFolder();
+    }
+
+    private void BtnBrowseStartupFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = "Choose Startup Landing Pad Folder",
+            InitialDirectory = _appearance.ResolveStartupFolder(),
+        };
+        if (dlg.ShowDialog() == true && Directory.Exists(dlg.FolderName))
+        {
+            _appearance.StartupCustomFolder = dlg.FolderName;
+            _appearance.StartupFolderMode = "Custom";
+            _loading = true;
+            SelectComboByText(ComboStartupFolder, "Custom");
+            _loading = false;
+            CommitAppearance();
+            FlashStatus($"☆ Startup landing pad -> {dlg.FolderName}");
+        }
+    }
+
+    private void LoadShellGreetingConfig()
+    {
+        string style = "saucer";
+        string pilot = "";
+        try
+        {
+            if (File.Exists(MothershipPaths.ConfigJson))
+            {
+                var node = JsonNode.Parse(File.ReadAllText(MothershipPaths.ConfigJson));
+                var shell = node?["shell"] as JsonObject;
+                if (shell is not null)
+                {
+                    bool show = shell["show_greeting"]?.GetValue<bool>() ?? true;
+                    var rawStyle = shell["greeting_style"]?.GetValue<string>() ?? "saucer";
+                    style = !show ? "off" : (rawStyle.Equals("hud", StringComparison.OrdinalIgnoreCase) ? "saucer" : rawStyle);
+                    pilot = shell["pilot_name"]?.GetValue<string>() ?? "";
+                }
+            }
+        }
+        catch { }
+
+        SelectComboByText(ComboGreetingStyle, style);
+        TxtPilotName.Text = pilot;
+    }
+
+    private void SaveShellGreetingConfig()
+    {
+        if (_loading) return;
+        try
+        {
+            JsonObject root;
+            if (File.Exists(MothershipPaths.ConfigJson))
+            {
+                root = JsonNode.Parse(File.ReadAllText(MothershipPaths.ConfigJson)) as JsonObject ?? new JsonObject();
+            }
+            else
+            {
+                root = new JsonObject();
+            }
+
+            if (root["shell"] is not JsonObject shell)
+            {
+                shell = new JsonObject();
+                root["shell"] = shell;
+            }
+
+            var chosen = GetComboText(ComboGreetingStyle, "saucer").ToLowerInvariant();
+            if (chosen == "off")
+            {
+                shell["show_greeting"] = false;
+            }
+            else
+            {
+                shell["show_greeting"] = true;
+                shell["greeting_style"] = chosen;
+            }
+            shell["pilot_name"] = (TxtPilotName.Text ?? "").Trim();
+
+            var opts = new JsonSerializerOptions { WriteIndented = true };
+            File.WriteAllText(MothershipPaths.ConfigJson, root.ToJsonString(opts) + Environment.NewLine, new System.Text.UTF8Encoding(false));
+            FlashStatus($"☆ Greeting set to '{chosen}' (applies to new tabs or 'mship status')");
+        }
+        catch (Exception ex)
+        {
+            FlashStatus($"! Could not save config.json: {ex.Message}");
+        }
+    }
+
+    private void ShellGreeting_Changed(object sender, SelectionChangedEventArgs e) => SaveShellGreetingConfig();
+    private void TxtPilotName_LostFocus(object sender, RoutedEventArgs e) => SaveShellGreetingConfig();
 
     private void AppearanceControl_Changed(object sender, SelectionChangedEventArgs e) => CommitAppearance();
     private void AppearanceSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => CommitAppearance();

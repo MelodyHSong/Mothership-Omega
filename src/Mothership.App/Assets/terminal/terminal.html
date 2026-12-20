@@ -88,6 +88,27 @@
   .xterm-viewport::-webkit-scrollbar-thumb:hover {
     background: rgba(180, 200, 220, 0.42);
   }
+
+  /* Cozy floating tooltip for clickable OSC 8 terminal actions & links */
+  #link-tip {
+    position: absolute;
+    z-index: 40;
+    pointer-events: none;
+    display: none;
+    max-width: 72%;
+    padding: 4px 10px;
+    border-radius: 7px;
+    font-family: 'Segoe UI', 'Cascadia Code', sans-serif;
+    font-size: 11px;
+    line-height: 1.3;
+    color: #EEF7F5;
+    background: rgba(14, 21, 28, 0.92);
+    border: 1px solid rgba(94, 214, 198, 0.48);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 </style>
 </head>
 <body class="crt-on">
@@ -116,6 +137,7 @@
     <div id="terminal"></div>
     <div id="vignette"></div>
     <div id="scanlines"></div>
+    <div id="link-tip"></div>
   </div>
 
   <script src="./xterm.js"></script>
@@ -126,6 +148,56 @@
       const vignetteEl = document.getElementById('vignette');
       const bloomA1 = document.getElementById('bloomA1');
       const bloomA2 = document.getElementById('bloomA2');
+      const linkTipEl = document.getElementById('link-tip');
+      const hostEl = document.getElementById('host');
+
+      function formatLinkTip(uri) {
+        if (!uri) return '';
+        try {
+          if (uri.startsWith('mship://run/')) {
+            return '⚡ Click to run: ' + decodeURIComponent(uri.slice(12));
+          }
+          if (uri.startsWith('mship://bay/')) {
+            const bay = decodeURIComponent(uri.slice(12));
+            return '✦ Click to open ' + bay.charAt(0).toUpperCase() + bay.slice(1) + ' Bay';
+          }
+          if (uri.startsWith('mship://open/')) {
+            return '📁 Open in Explorer: ' + decodeURIComponent(uri.slice(13));
+          }
+          if (uri.startsWith('mship://snoop/')) {
+            return '🔍 Snoop storage: ' + decodeURIComponent(uri.slice(14));
+          }
+          if (uri.startsWith('mship://forge/')) {
+            return '⚒ Open in Forge: ' + decodeURIComponent(uri.slice(14));
+          }
+          if (uri.startsWith('file:///')) {
+            return '📁 Open: ' + decodeURIComponent(uri.slice(8));
+          }
+          return '🌐 Open link: ' + uri;
+        } catch (e) {
+          return uri;
+        }
+      }
+
+      function showLinkTip(ev, uri) {
+        const label = formatLinkTip(uri);
+        if (!label) return;
+        linkTipEl.textContent = label;
+        linkTipEl.style.display = 'block';
+        const rect = hostEl.getBoundingClientRect();
+        let x = (ev ? ev.clientX - rect.left : 16) + 12;
+        let y = (ev ? ev.clientY - rect.top : 16) - 32;
+        if (y < 6) y = (ev ? ev.clientY - rect.top : 16) + 18;
+        const maxLeft = Math.max(8, rect.width - Math.min(rect.width * 0.72, linkTipEl.offsetWidth + 16));
+        if (x > maxLeft) x = maxLeft;
+        if (x < 8) x = 8;
+        linkTipEl.style.left = x + 'px';
+        linkTipEl.style.top = y + 'px';
+      }
+
+      function hideLinkTip() {
+        linkTipEl.style.display = 'none';
+      }
 
       const term = new window.Terminal({
         allowTransparency: true,
@@ -137,6 +209,19 @@
         lineHeight: 1.18,
         scrollback: 5000,
         convertEol: false,
+        linkHandler: {
+          allowNonHttpProtocols: true,
+          activate: (event, uri) => {
+            hideLinkTip();
+            post({ type: 'link', uri });
+          },
+          hover: (event, uri) => {
+            showLinkTip(event, uri);
+          },
+          leave: () => {
+            hideLinkTip();
+          }
+        },
         theme: {
           background: '#00000000',
           foreground: '#E8E4F0',
@@ -148,6 +233,38 @@
       const fitAddon = new window.FitAddon.FitAddon();
       term.loadAddon(fitAddon);
       term.open(document.getElementById('terminal'));
+
+      // Also detect plain https:// and http:// URLs printed by any CLI tool
+      const plainUrlRegex = /https?:\/\/[^\s"'<>)\]]+/g;
+      term.registerLinkProvider({
+        provideLinks(bufferLineNumber, callback) {
+          const line = term.buffer.active.getLine(bufferLineNumber - 1);
+          if (!line) { callback(undefined); return; }
+          const text = line.translateToString(true);
+          if (!text || text.indexOf('http') === -1) { callback(undefined); return; }
+          const links = [];
+          plainUrlRegex.lastIndex = 0;
+          let m;
+          while ((m = plainUrlRegex.exec(text)) !== null) {
+            const url = m[0].replace(/[.,;:!?]+$/, '');
+            if (!url) continue;
+            links.push({
+              text: url,
+              range: {
+                start: { x: m.index + 1, y: bufferLineNumber },
+                end: { x: m.index + url.length, y: bufferLineNumber }
+              },
+              activate: () => {
+                hideLinkTip();
+                post({ type: 'link', uri: url });
+              },
+              hover: (ev, u) => showLinkTip(ev, u),
+              leave: () => hideLinkTip()
+            });
+          }
+          callback(links.length > 0 ? links : undefined);
+        }
+      });
 
       function post(msg) {
         try {

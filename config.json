@@ -6,7 +6,8 @@
     "preferred": "auto",
     "set_tab_title": true,
     "show_greeting": true,
-    "greeting_style": "hud"
+    "greeting_style": "saucer",
+    "pilot_name": ""
   },
   "theme": {
     "palette": "warm_cosmic",

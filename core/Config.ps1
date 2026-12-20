@@ -14,7 +14,8 @@ function Get-MshipDefaultConfig {
             preferred      = "auto"
             set_tab_title  = $true
             show_greeting  = $true
-            greeting_style = "minimal"
+            greeting_style = "saucer"
+            pilot_name     = ""
         }
         theme    = [ordered]@{
             palette          = "warm_cosmic"
@@ -123,13 +124,22 @@ function Merge-MshipConfig {
     return $merged
 }
 
+function Get-MshipConfigRoot {
+    param([string]$RootPath = $script:MshipRoot)
+    if ($env:MSHIP_CONFIG_ROOT -and (Test-Path -LiteralPath $env:MSHIP_CONFIG_ROOT)) {
+        return $env:MSHIP_CONFIG_ROOT
+    }
+    return $RootPath
+}
+
 function Get-MshipConfig {
     param(
         [string]$RootPath = $script:MshipRoot
     )
 
     $defaults = Get-MshipDefaultConfig
-    $configPath = Join-Path $RootPath "config.json"
+    $cfgRoot = Get-MshipConfigRoot -RootPath $RootPath
+    $configPath = Join-Path $cfgRoot "config.json"
 
     if (Test-Path -LiteralPath $configPath) {
         try {
@@ -151,7 +161,8 @@ function Save-MshipConfig {
         [string]$RootPath = $script:MshipRoot
     )
 
-    $configPath = Join-Path $RootPath "config.json"
+    $cfgRoot = Get-MshipConfigRoot -RootPath $RootPath
+    $configPath = Join-Path $cfgRoot "config.json"
     $json = $Config | ConvertTo-Json -Depth 8
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($configPath, $json + [Environment]::NewLine, $utf8NoBom)

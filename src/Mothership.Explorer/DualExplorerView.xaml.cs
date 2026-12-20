@@ -76,6 +76,12 @@ public partial class DualExplorerView : UserControl
         _activePane.NavigateTo(path);
     }
 
+    public void SetDefaultDirectory(string path)
+    {
+        LeftPane.SetDefaultDirectory(path);
+        RightPane.SetDefaultDirectory(path);
+    }
+
     public void ExportSession(WorkspaceSessionState state)
     {
         var (leftPaths, leftIdx) = LeftPane.ExportTabs();
