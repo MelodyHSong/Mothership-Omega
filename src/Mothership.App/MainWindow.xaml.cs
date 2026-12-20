@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using EasyWindowsTerminalControl;
 using Microsoft.Win32;
 using Mothership.Audio;
+using Mothership.Capture;
 using Mothership.Core;
 using Mothership.Explorer;
 using Mothership.Jiggler;
@@ -34,6 +35,7 @@ public partial class MainWindow : Window
     private readonly ClipboardHistoryService _clipboard;
     private readonly AudioControlService _audio;
     private readonly StellarJigglerService _jiggler;
+    private readonly WindowSnapHookService _snapHook = new();
     private readonly MediaNowPlayingService _media = new();
     private readonly Action _summonLauncher;
     private readonly Action _summonClipboard;
@@ -60,9 +62,15 @@ public partial class MainWindow : Window
     private ForceDeleteView? _purgeView;
     private UniTranslatorView? _translatorView;
     private StellarViewerView? _viewerView;
+    private SnapshotBayView? _captureView;
+    private RoutinesView? _routinesView;
+    private QuickLookWindow? _quickLookWindow;
     private ImpactMapView? _impactMapView;
     private SettingsView? _settingsView;
     private TerminalCrtOverlay? _crtOverlay;
+    private SnapZonesOverlayWindow? _snapOverlay;
+    private ThemeDefinition? _cachedWallpaperTheme;
+    private int _wallpaperSampleInFlight;
 
     private List<MonitorDescriptor> _monitors = [];
     private int _selectedMonitorIndex;
@@ -156,6 +164,11 @@ public partial class MainWindow : Window
         _widgets.FocusTimerTicked += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
         _media.TrackChanged += (_, snap) => Dispatcher.BeginInvoke(() => RenderMediaPill(snap));
         _jiggler.StatusChanged += OnJigglerStatusChanged;
+        _snapHook.DragUpdated += (_, upd) => Dispatcher.BeginInvoke(() =>
+        {
+            EnsureSnapOverlay().ShowZones(upd.Monitor, upd.Zones, upd.HoveredZoneIndex);
+        });
+        _snapHook.DragEnded += (_, _) => Dispatcher.BeginInvoke(() => _snapOverlay?.HideOverlay());
 
         LocationChanged += (_, _) => SyncCrtOverlay();
         SizeChanged += (_, _) => SyncCrtOverlay();
@@ -178,6 +191,9 @@ public partial class MainWindow : Window
         DeckExplorer.ForceDeleteRequested += (_, path) => OpenForceDeleter(path);
         DeckExplorer.TranslateFolderRequested += (_, dir) => OpenUniTranslator(dir);
         DeckExplorer.PreviewInViewerRequested += (_, file) => OpenStellarViewer(file);
+        DeckExplorer.QuickPeekRequested += (_, file) => QuickPeekFile(file);
+        DeckExplorer.SelectedFileChanged += (_, file) => _quickLookWindow?.UpdateIfOpen(file);
+        DeckExplorer.BrowseFolderInInspectorRequested += (_, dir) => BrowseFolderInInspector(dir);
         DeckExplorer.CurrentDirectoryChanged += (_, _) =>
         {
             UpdateStatusBar();
@@ -189,6 +205,32 @@ public partial class MainWindow : Window
         DeckEditor.RunScriptRequested += (_, req) => OpenTerminalTab(req.Runtime, req.Directory, req.TabTitle, req.Command);
         DeckEditor.FileSaved += (_, savedPath) => UpdateStatusBar($"Saved {Path.GetFileName(savedPath)} (live hot-reload active)");
         DeckEditor.SessionChanged += (_, _) => SaveWorkspaceSession();
+
+        OnboardingLayer.AppearancePreviewRequested += (_, app) => ApplyAppearanceLive(app, resampleWallpaper: app.WallpaperAdaptiveTint);
+        OnboardingLayer.OnboardingFinished += (_, _) =>
+        {
+            _settingsView?.LoadAllFields();
+            UpdateStatusBar("🚀 Welcome aboard Møthership Ω!");
+        };
+    }
+
+    public void ShowOnboardingWizard()
+    {
+        ShowAndFocus();
+        OnboardingLayer.Begin(_db, _themes, _appearance);
+    }
+
+    private void ReloadAllAfterProfileImport()
+    {
+        var savedTheme = _db.GetSetting("theme", _themes.ActiveTheme.Id);
+        _themes.ReloadAll(savedTheme, notify: false);
+        _appearance = DeckCustomizationStore.LoadAppearance(_db);
+        _sidebar = DeckCustomizationStore.LoadSidebar(_db);
+        ApplySidebarConfig();
+        LoadDockedProjects();
+        ApplyAppearanceLive(_appearance, resampleWallpaper: _appearance.WallpaperAdaptiveTint);
+        _routinesView?.RefreshAll();
+        UpdateStatusBar("📥 Ship Profile imported & hot-reloaded!");
     }
 
     public void ForceClose()
@@ -243,13 +285,15 @@ public partial class MainWindow : Window
         }
     }
 
-    public void OpenStellarVisor(bool openNetworkCleanup = false)
+    public void OpenStellarVisor(bool openNetworkCleanup = false, bool openPortRadar = false)
     {
         ShowAndFocus();
         var view = EnsureVisorView();
         ApplyLayoutMode("visor");
         if (openNetworkCleanup)
             view.OpenNetworkCleanupPanel();
+        else if (openPortRadar)
+            view.OpenPortRadarPanel();
     }
 
     public void OpenAudioDeck()
@@ -291,6 +335,123 @@ public partial class MainWindow : Window
         ApplyLayoutMode("viewer");
         if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
             view.OpenFile(filePath);
+    }
+
+    public void OpenSnapshotBay(string mode = "snap", bool triggerSnip = false, bool triggerEyedropper = false)
+    {
+        ShowAndFocus();
+        var view = EnsureCaptureView();
+        ApplyLayoutMode("capture");
+        view.SelectMode(mode);
+        if (triggerSnip) view.TriggerRegionSnip();
+        else if (triggerEyedropper) view.TriggerDesktopEyedropper();
+    }
+
+    public void OpenRoutinesBay()
+    {
+        ShowAndFocus();
+        EnsureRoutinesView().RefreshAll();
+        ApplyLayoutMode("routines");
+    }
+
+    public void ExecuteWorkspaceRoutine(WorkspaceRoutine routine)
+    {
+        ShowAndFocus();
+        var done = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(routine.ThemeId) && _themes.SelectTheme(routine.ThemeId))
+        {
+            _db.SetSetting("theme", routine.ThemeId);
+            done.Add($"theme={routine.ThemeId}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(routine.AudioProfile))
+        {
+            var prof = _audio.LoadProfiles().FirstOrDefault(p => p.Name.Equals(routine.AudioProfile, StringComparison.OrdinalIgnoreCase));
+            if (prof is not null)
+            {
+                _ = Task.Run(() => _audio.ApplyProfile(prof));
+                done.Add($"audio={prof.Name}");
+            }
+        }
+
+        var expDir = MothershipPaths.ExpandTokens(routine.ExplorerFolder);
+        if (!string.IsNullOrWhiteSpace(expDir) && Directory.Exists(expDir))
+        {
+            OpenDirectoryInExplorer(expDir);
+            done.Add("explorer");
+        }
+
+        var forgeDir = MothershipPaths.ExpandTokens(routine.ForgeFolder);
+        if (!string.IsNullOrWhiteSpace(forgeDir) && Directory.Exists(forgeDir))
+        {
+            OpenFolderInForge(forgeDir);
+            done.Add("forge");
+        }
+
+        if (routine.EngageJiggler)
+        {
+            _jiggler.Start();
+            done.Add("jiggler");
+        }
+
+        if (routine.StartFocusTimer)
+        {
+            if (!_widgets.IsFocusRunning) _widgets.ToggleFocusWidget();
+            if (!_widgets.IsFocusTimerActive) _widgets.StartOrPauseFocus();
+            RefreshWidgetControls();
+            done.Add("focus");
+        }
+
+        foreach (var rawTarget in routine.LaunchTargets)
+        {
+            var target = MothershipPaths.ExpandTokens(rawTarget).Trim();
+            if (string.IsNullOrWhiteSpace(target)) continue;
+            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { }
+        }
+
+        UpdateStatusBar($"✦ Scene '{routine.Name}' engaged ({string.Join(", ", done)})");
+    }
+
+    public void QuickPeekFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
+        _quickLookWindow ??= new QuickLookWindow(
+            file => OpenStellarViewer(file),
+            file => OpenFileInEditor(file));
+        _quickLookWindow.PeekFile(filePath, this);
+    }
+
+    public void BrowseFolderInInspector(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+        {
+            OpenStellarViewer();
+            return;
+        }
+
+        try
+        {
+            var files = Directory.EnumerateFiles(folderPath)
+                .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var preferred = files.FirstOrDefault(f => AssetInspectors.ClassifyFile(f) is "3D" or "IMAGE" or "FONT" or "AUDIO")
+                            ?? files.FirstOrDefault();
+            OpenStellarViewer(preferred);
+        }
+        catch
+        {
+            OpenStellarViewer();
+        }
+    }
+
+    public void RunCommandInDeckTerminal(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return;
+        ShowAndFocus();
+        if (_layoutMode is "explorer" or "settings")
+            ApplyLayoutMode("split");
+        OpenTerminalTab(TerminalProfileKind.PowerShell7, DeckExplorer.CurrentDirectory, "Ω Quick", command);
     }
 
     public void OpenDirectoryInExplorer(string path)
@@ -425,10 +586,54 @@ public partial class MainWindow : Window
         catch { }
     }
 
-    private void ApplyAppearanceLive(AppearanceSettings appearance)
+    private SnapZonesOverlayWindow EnsureSnapOverlay()
+    {
+        return _snapOverlay ??= new SnapZonesOverlayWindow();
+    }
+
+    private void TriggerWallpaperHarmonizeAsync()
+    {
+        if (Interlocked.CompareExchange(ref _wallpaperSampleInFlight, 1, 0) != 0)
+            return;
+
+        var baseTheme = _themes.ActiveTheme;
+        _ = Task.Run(() => WallpaperThemeHarmonizer.BuildHarmonizedTheme(baseTheme))
+            .ContinueWith(t =>
+            {
+                Interlocked.Exchange(ref _wallpaperSampleInFlight, 0);
+                if (t.IsCompletedSuccessfully && t.Result is not null)
+                {
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        _cachedWallpaperTheme = t.Result;
+                        if (_appearance.WallpaperAdaptiveTint)
+                            ApplyAppearanceLive(_appearance, resampleWallpaper: false);
+                    });
+                }
+            });
+    }
+
+    private void ApplyAppearanceLive(AppearanceSettings appearance, bool resampleWallpaper = false)
     {
         _appearance = appearance;
-        ThemeResourceManager.Apply(_themes.ActiveTheme, _appearance);
+
+        if (!_appearance.WallpaperAdaptiveTint)
+        {
+            _cachedWallpaperTheme = null;
+        }
+        else if (resampleWallpaper || _cachedWallpaperTheme is null || _cachedWallpaperTheme.Id != _themes.ActiveTheme.Id)
+        {
+            TriggerWallpaperHarmonizeAsync();
+        }
+
+        var effectiveTheme = (_appearance.WallpaperAdaptiveTint && _cachedWallpaperTheme is not null)
+            ? _cachedWallpaperTheme
+            : _themes.ActiveTheme;
+
+        ThemeResourceManager.Apply(effectiveTheme, _appearance);
+
+        // Configure zero-idle-CPU System-Wide Shift+Drag Snap Zones hook
+        _snapHook.Configure(_appearance.SnapZonesEnabled, _appearance.SnapZonesLayout, _appearance.SnapZonesGap);
 
         // Windows 11 DWM Acrylic / Mica frosted glass backdrop + suppress accent titlebar bleed
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -445,13 +650,13 @@ public partial class MainWindow : Window
                 "Solid" => BackdropKind.Solid,
                 _ => BackdropKind.Acrylic,
             };
-            var bdr = ThemeResourceManager.ParseColor(_themes.ActiveTheme.Surfaces.BorderSubtle, "#2E4A52");
+            var bdr = ThemeResourceManager.ParseColor(effectiveTheme.Surfaces.BorderSubtle, "#2E4A52");
             int bdrRef = (bdr.B << 16) | (bdr.G << 8) | bdr.R;
             DwmBackdropService.ApplyBackdrop(hwnd, kind, bdrRef);
         }
 
         Opacity = Math.Clamp(_appearance.WindowOpacity, 0.70, 1.0);
-        StarfieldLayer.Configure(_appearance.AmbientStarfield, _themes.ActiveTheme);
+        StarfieldLayer.Configure(_appearance.AmbientStarfield, effectiveTheme);
         RenderMediaPill(_media.Current);
         DeckExplorer.ApplyWatermark(_appearance);
 
@@ -460,13 +665,14 @@ public partial class MainWindow : Window
             if (item is TabItem tab)
             {
                 if (tab.Tag is CozyGlassTerminalControl cozy)
-                    cozy.ApplyAppearance(_themes.ActiveTheme, _appearance);
+                    cozy.ApplyAppearance(effectiveTheme, _appearance);
                 else if (tab.Tag is EasyTerminalControl ctrl)
-                    TerminalTabHost.ApplyTheme(ctrl, _themes.ActiveTheme, _appearance);
+                    TerminalTabHost.ApplyTheme(ctrl, effectiveTheme, _appearance);
             }
         }
 
-        _crtOverlay?.ApplySettings(_appearance, _themes.ActiveTheme);
+        _crtOverlay?.ApplySettings(_appearance, effectiveTheme);
+        _widgets.NotifyThemeChanged();
         SyncCrtOverlay();
         UpdateStatusClock();
         UpdateStatusBar();
@@ -586,6 +792,38 @@ public partial class MainWindow : Window
         return _viewerView;
     }
 
+    private SnapshotBayView EnsureCaptureView()
+    {
+        if (_captureView is null)
+        {
+            _captureView = new SnapshotBayView
+            {
+                HideHostWindowForCapture = () => Hide(),
+                RestoreHostWindowAfterCapture = () => ShowAndFocus(),
+            };
+            _captureView.OpenInInspectorRequested += (_, path) => OpenStellarViewer(path);
+            _captureView.GeneratedThemeRequested += (_, theme) =>
+            {
+                _themes.ReloadAll(theme.Id, notify: true);
+                _db.SetSetting("theme", theme.Id);
+                UpdateStatusBar($"✨ Forged & applied '{theme.Name}' ClearGlass theme");
+            };
+            CaptureHost.Content = _captureView;
+        }
+        return _captureView;
+    }
+
+    private RoutinesView EnsureRoutinesView()
+    {
+        if (_routinesView is null)
+        {
+            _routinesView = new RoutinesView(_db, _themes, _audio);
+            _routinesView.RunRoutineRequested += (_, routine) => ExecuteWorkspaceRoutine(routine);
+            RoutinesHost.Content = _routinesView;
+        }
+        return _routinesView;
+    }
+
     private ImpactMapView EnsureImpactMap()
     {
         if (_impactMapView is null)
@@ -617,6 +855,20 @@ public partial class MainWindow : Window
                 SnapToMonitor(monIdx);
             };
             _settingsView.OpenFileInEditorRequested += (_, path) => OpenFileInEditor(path);
+            _settingsView.ResampleWallpaperRequested += (_, _) =>
+            {
+                _cachedWallpaperTheme = null;
+                ApplyAppearanceLive(_appearance, resampleWallpaper: true);
+            };
+            _settingsView.PreviewSnapZonesRequested += (_, req) =>
+            {
+                _monitors = MonitorService.GetMonitors();
+                var mon = _monitors.ElementAtOrDefault(_selectedMonitorIndex) ?? _monitors.FirstOrDefault();
+                if (mon is not null)
+                    EnsureSnapOverlay().PreviewOnMonitor(mon, req.Layout, req.Gap);
+            };
+            _settingsView.ProfileImported += (_, _) => ReloadAllAfterProfileImport();
+            _settingsView.ShowOnboardingRequested += (_, _) => ShowOnboardingWizard();
             SettingsHost.Content = _settingsView;
         }
         else
@@ -640,6 +892,8 @@ public partial class MainWindow : Window
             "purge" => "purge",
             "translator" => "translator",
             "viewer" => "viewer",
+            "capture" => "capture",
+            "routines" => "routines",
             "impact" => "impact",
             "editor" => "editor",
             "settings" => "settings",
@@ -653,7 +907,7 @@ public partial class MainWindow : Window
         BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
         BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
-        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "impact" ? accent : cozy;
+        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "routines" or "impact" ? accent : cozy;
         BtnBays.Content = _layoutMode switch
         {
             "notes" => "☆ Journal ▾",
@@ -664,6 +918,8 @@ public partial class MainWindow : Window
             "purge" => "🔥 Purge ▾",
             "translator" => "🌐 Lexicon ▾",
             "viewer" => "🧊 Inspector ▾",
+            "capture" => "📸 Snapshot ▾",
+            "routines" => "⏱️ Routines ▾",
             "impact" => "📊 Impact ▾",
             _ => "✦ Bays ▾",
         };
@@ -679,6 +935,8 @@ public partial class MainWindow : Window
         PurgeHost.Visibility = _layoutMode == "purge" ? Visibility.Visible : Visibility.Collapsed;
         TranslatorHost.Visibility = _layoutMode == "translator" ? Visibility.Visible : Visibility.Collapsed;
         ViewerHost.Visibility = _layoutMode == "viewer" ? Visibility.Visible : Visibility.Collapsed;
+        CaptureHost.Visibility = _layoutMode == "capture" ? Visibility.Visible : Visibility.Collapsed;
+        RoutinesHost.Visibility = _layoutMode == "routines" ? Visibility.Visible : Visibility.Collapsed;
         ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
         DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = _layoutMode == "settings" ? Visibility.Visible : Visibility.Collapsed;
@@ -699,6 +957,10 @@ public partial class MainWindow : Window
             EnsureTranslatorView();
         else if (_layoutMode == "viewer")
             EnsureViewerView();
+        else if (_layoutMode == "capture")
+            EnsureCaptureView();
+        else if (_layoutMode == "routines")
+            EnsureRoutinesView().RefreshAll();
         else if (_layoutMode == "impact")
             _ = EnsureImpactMap().RefreshAsync();
         else if (_layoutMode == "settings")
@@ -727,7 +989,7 @@ public partial class MainWindow : Window
             TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Visible;
             TerminalPanel.Visibility = Visibility.Visible;
-            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" ? 1.50 : 1.18, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "routines" ? 1.50 : 1.18, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(8);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
@@ -745,7 +1007,7 @@ public partial class MainWindow : Window
     {
         DeckExplorer.SetDualPane(enabled);
         BtnToggleDual.Style = (Style)Resources[enabled ? "AccentButton" : "CozyButton"];
-        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "impact" or "editor" or "settings")
+        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "routines" or "impact" or "editor" or "settings")
             ApplyLayoutMode("split");
         if (!_isInitializing)
         {
@@ -858,6 +1120,12 @@ public partial class MainWindow : Window
         else if (msg == ClipboardListenerWin32.WmClipboardUpdate)
         {
             _clipboard.OnClipboardUpdated();
+        }
+        else if (msg == 0x001A && wParam.ToInt32() == 0x0014 && _appearance.WallpaperAdaptiveTint)
+        {
+            // WM_SETTINGCHANGE (SPI_SETDESKWALLPAPER) — auto-reharmonize ClearGlass tint!
+            _cachedWallpaperTheme = null;
+            TriggerWallpaperHarmonizeAsync();
         }
         return IntPtr.Zero;
     }
@@ -1012,6 +1280,21 @@ public partial class MainWindow : Window
                     case "visor":
                     case "sweeper":
                         OpenStellarVisor();
+                        break;
+                    case "ports":
+                        OpenStellarVisor(openPortRadar: true);
+                        break;
+                    case "capture":
+                    case "snapshot":
+                        OpenSnapshotBay("snap");
+                        break;
+                    case "color":
+                    case "palette":
+                        OpenSnapshotBay("color");
+                        break;
+                    case "routines":
+                    case "scenes":
+                        OpenRoutinesBay();
                         break;
                     case "impact":
                         ApplyLayoutMode("impact");
@@ -1204,6 +1487,8 @@ public partial class MainWindow : Window
     private void BtnBayPurge_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("purge"); }
     private void BtnBayTranslator_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("translator"); }
     private void BtnBayViewer_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("viewer"); }
+    private void BtnBayCapture_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenSnapshotBay("snap"); }
+    private void BtnBayRoutines_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenRoutinesBay(); }
     private void BtnBayImpact_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("impact"); }
 
     private void OnJigglerStatusChanged(object? sender, JigglerStatusSnapshot snap)
@@ -1556,6 +1841,9 @@ public partial class MainWindow : Window
         try { _snooperView?.Dispose(); } catch { }
         try { _visorView?.Dispose(); } catch { }
         try { _viewerView?.Dispose(); } catch { }
+        try { _quickLookWindow?.Close(); } catch { }
+        try { _snapHook.Dispose(); } catch { }
+        try { _snapOverlay?.Close(); } catch { }
         try { _crtOverlay?.Close(); } catch { }
 
         foreach (var item in TerminalTabs.Items.OfType<TabItem>().ToList())

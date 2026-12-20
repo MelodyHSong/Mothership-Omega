@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
+using Mothership.Capture;
 using Mothership.Core;
 using Mothership.PowerShell;
 using Mothership.Widgets;
@@ -29,6 +30,11 @@ public partial class SettingsView : UserControl
     public event EventHandler? DockProjectsChanged;
     public event EventHandler<int>? DeckMonitorSelected;
     public event EventHandler<string>? OpenFileInEditorRequested;
+    public event EventHandler? ResampleWallpaperRequested;
+    public event EventHandler<(string Layout, int Gap)>? PreviewSnapZonesRequested;
+    public event EventHandler? ProfileImported;
+    public event EventHandler? ShowOnboardingRequested;
+    private string _latestReleaseUrl = $"https://github.com/{UpdateCheckService.DefaultRepoSlug}/releases";
 
     public SettingsView(
         ThemeService themes,
@@ -61,6 +67,11 @@ public partial class SettingsView : UserControl
         TxtWinPct.Text = $"{_appearance.WindowOpacity * 100:0}%";
         ChkAmbientStarfield.IsChecked = _appearance.AmbientStarfield;
         ChkShowMediaPill.IsChecked = _appearance.ShowMediaPill;
+        ChkWallpaperAdaptive.IsChecked = _appearance.WallpaperAdaptiveTint;
+        ChkSnapZones.IsChecked = _appearance.SnapZonesEnabled;
+        SelectComboByText(ComboSnapLayout, _appearance.SnapZonesLayout);
+        SliderSnapGap.Value = _appearance.SnapZonesGap;
+        TxtSnapGap.Text = $"{_appearance.SnapZonesGap}px";
         RenderThemeCards();
 
         // 2. Watermark
@@ -130,6 +141,8 @@ public partial class SettingsView : UserControl
         ChkFChime.IsChecked = f.ChimeEnabled;
 
         ChkDeckStartup.IsChecked = StartupRegistryService.IsDeckStartupEnabled();
+        TxtAppVersionBadge.Text = $"v{UpdateCheckService.GetCurrentVersionString()}  •  .NET 10 LTS";
+        RenderCustomWidgetsList();
 
         _loading = false;
     }
@@ -242,6 +255,10 @@ public partial class SettingsView : UserControl
         _appearance.WindowOpacity = Math.Round(SliderWindowOpacity.Value, 2);
         _appearance.AmbientStarfield = ChkAmbientStarfield.IsChecked == true;
         _appearance.ShowMediaPill = ChkShowMediaPill.IsChecked == true;
+        _appearance.WallpaperAdaptiveTint = ChkWallpaperAdaptive.IsChecked == true;
+        _appearance.SnapZonesEnabled = ChkSnapZones.IsChecked == true;
+        _appearance.SnapZonesLayout = GetComboText(ComboSnapLayout, "priority");
+        _appearance.SnapZonesGap = (int)Math.Round(SliderSnapGap.Value);
         _appearance.TerminalEngine = "CozyGlass";
 
         _appearance.WatermarkEnabled = ChkWatermark.IsChecked == true;
@@ -265,6 +282,7 @@ public partial class SettingsView : UserControl
         TxtScanPct.Text = $"{_appearance.TerminalScanlineOpacity * 100:0}%";
         TxtGlowPct.Text = $"{_appearance.TerminalPhosphorGlow * 100:0}%";
         TxtFontSz.Text = $"{_appearance.TerminalFontSize}pt";
+        TxtSnapGap.Text = $"{_appearance.SnapZonesGap}px";
         RefreshStartupFolderPreview();
 
         DeckCustomizationStore.SaveAppearance(_db, _appearance);
@@ -300,6 +318,41 @@ public partial class SettingsView : UserControl
             CommitAppearance();
             FlashStatus($"☆ Startup landing pad -> {dlg.FolderName}");
         }
+    }
+
+    private void BtnResampleWallpaper_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_appearance.WallpaperAdaptiveTint)
+        {
+            _appearance.WallpaperAdaptiveTint = true;
+            ChkWallpaperAdaptive.IsChecked = true;
+            DeckCustomizationStore.SaveAppearance(_db, _appearance);
+        }
+        ResampleWallpaperRequested?.Invoke(this, EventArgs.Empty);
+        FlashStatus("🌌 Re-sampled Windows wallpaper palette");
+    }
+
+    private void BtnSaveAdaptedTheme_Click(object sender, RoutedEventArgs e)
+    {
+        var adapted = WallpaperThemeHarmonizer.BuildHarmonizedTheme(_themes.ActiveTheme);
+        if (adapted is null)
+        {
+            FlashStatus("! Could not read active Windows wallpaper");
+            return;
+        }
+        adapted.Id = $"wallpaper-{DateTime.Now:HHmmss}";
+        adapted.Name = $"Wallpaper {DateTime.Now:MMM dd}";
+        PaletteAnalyzer.SaveThemeToDisk(adapted);
+        _themes.ReloadAll(adapted.Id, notify: true);
+        _db.SetSetting("theme", adapted.Id);
+        RenderThemeCards();
+        FlashStatus($"✨ Saved & applied '{adapted.Name}'");
+    }
+
+    private void BtnPreviewSnapZones_Click(object sender, RoutedEventArgs e)
+    {
+        PreviewSnapZonesRequested?.Invoke(this, (_appearance.SnapZonesLayout, _appearance.SnapZonesGap));
+        FlashStatus($"⊞ Previewing '{_appearance.SnapZonesLayout}' snap zones (3s)");
     }
 
     private void LoadShellGreetingConfig()
@@ -730,6 +783,146 @@ public partial class SettingsView : UserControl
     private void FocusSetting_Changed(object sender, SelectionChangedEventArgs e) => CommitFocusSettings();
     private void FocusCheck_Changed(object sender, RoutedEventArgs e) => CommitFocusSettings();
 
+    private void RenderCustomWidgetsList()
+    {
+        CustomWidgetsPanel.Children.Clear();
+        var list = _widgets.GetCustomWidgets();
+        if (list.Count == 0)
+        {
+            CustomWidgetsPanel.Children.Add(new TextBlock
+            {
+                Text = "No sideloaded widgets in widgets/custom/ yet. Click '+ Web Widget' or '+ Script Widget' to create one!",
+                FontSize = 11,
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                Margin = new Thickness(2, 2, 0, 4),
+            });
+            return;
+        }
+
+        foreach (var cw in list)
+        {
+            var w = cw;
+            bool running = _widgets.IsCustomWidgetRunning(w.Id) || w.Enabled;
+
+            var row = new Border
+            {
+                Background = (Brush)Application.Current.Resources["BrushPanelElevated"],
+                BorderBrush = (Brush)Application.Current.Resources[running ? "BrushAccentPrimary" : "BrushBorderSubtle"],
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(0, 0, 0, 6),
+            };
+
+            var dp = new DockPanel();
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(actions, Dock.Right);
+
+            var btnShow = new Button
+            {
+                Content = running ? "■ Hide" : "▶ Show",
+                Style = (Style)Resources[running ? "SetAccentBtn" : "SetBtn"],
+                Padding = new Thickness(9, 2, 9, 2),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 4, 0),
+            };
+            btnShow.Click += (_, _) => { _widgets.ToggleCustomWidget(w.Id); RenderCustomWidgetsList(); };
+
+            var btnLock = new Button
+            {
+                Content = w.ClickThrough ? "🔒 Locked" : "✥ Drag",
+                Style = (Style)Resources["SetBtn"],
+                Padding = new Thickness(8, 2, 8, 2),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 4, 0),
+            };
+            btnLock.Click += (_, _) => { _widgets.ToggleCustomWidgetClickThrough(w.Id); RenderCustomWidgetsList(); };
+
+            var btnPin = new Button
+            {
+                Content = w.PinToDesktop ? "📌 Desk" : "Top",
+                Style = (Style)Resources["SetBtn"],
+                Padding = new Thickness(8, 2, 8, 2),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 4, 0),
+            };
+            btnPin.Click += (_, _) => { _widgets.ToggleCustomWidgetPin(w.Id); RenderCustomWidgetsList(); };
+
+            var btnEdit = new Button
+            {
+                Content = "⚒ Forge",
+                Style = (Style)Resources["SetBtn"],
+                Padding = new Thickness(8, 2, 8, 2),
+                FontSize = 10.5,
+                ToolTip = $"Edit {w.Entry} live in Forge IDE",
+            };
+            btnEdit.Click += (_, _) =>
+            {
+                if (File.Exists(w.EntryFullPath))
+                    OpenFileInEditorRequested?.Invoke(this, w.EntryFullPath);
+            };
+
+            actions.Children.Add(btnShow);
+            actions.Children.Add(btnLock);
+            actions.Children.Add(btnPin);
+            actions.Children.Add(btnEdit);
+            dp.Children.Add(actions);
+
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var kindTag = w.IsWeb ? "[WEB]" : "[SCRIPT]";
+            info.Children.Add(new TextBlock
+            {
+                Text = $"{kindTag}  {w.Name}",
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)Application.Current.Resources["BrushTextPrimary"],
+            });
+            info.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(w.Description) ? w.Entry : $"{w.Description}  •  {w.Entry}",
+                FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
+                FontSize = 9.5,
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            dp.Children.Add(info);
+
+            row.Child = dp;
+            CustomWidgetsPanel.Children.Add(row);
+        }
+    }
+
+    private void BtnNewWebWidget_Click(object sender, RoutedEventArgs e)
+    {
+        var created = _widgets.ScaffoldCustomWidget($"Web Widget {DateTime.Now:HHmm}", isWeb: true);
+        RenderCustomWidgetsList();
+        FlashStatus($"🧩 Created Web Widget '{created.Name}' — editing in Forge!");
+        if (File.Exists(created.EntryFullPath))
+            OpenFileInEditorRequested?.Invoke(this, created.EntryFullPath);
+    }
+
+    private void BtnNewScriptWidget_Click(object sender, RoutedEventArgs e)
+    {
+        var created = _widgets.ScaffoldCustomWidget($"Script Widget {DateTime.Now:HHmm}", isWeb: false);
+        RenderCustomWidgetsList();
+        FlashStatus($"🧩 Created Script Widget '{created.Name}' — editing in Forge!");
+        if (File.Exists(created.EntryFullPath))
+            OpenFileInEditorRequested?.Invoke(this, created.EntryFullPath);
+    }
+
+    private void BtnOpenCustomWidgetsFolder_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(_widgets.CustomWidgetsDir);
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{_widgets.CustomWidgetsDir}\"") { UseShellExecute = true }); } catch { }
+    }
+
+    private void BtnRescanCustomWidgets_Click(object sender, RoutedEventArgs e)
+    {
+        _widgets.ReloadCustomWidgetConfigs();
+        RenderCustomWidgetsList();
+        FlashStatus($"↻ Rescanned {_widgets.GetCustomWidgets().Count} sideloaded custom widget(s)");
+    }
+
     private void BtnSettingsToggleFocus_Click(object sender, RoutedEventArgs e)
     {
         _widgets.ToggleFocusWidget();
@@ -763,6 +956,78 @@ public partial class SettingsView : UserControl
         {
             BtnSettingsProbePs.IsEnabled = true;
         }
+    }
+
+    private void BtnExportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Export Møthership Ω Ship Profile",
+            Filter = "Møthership Ship Profile (*.mship-profile.zip)|*.mship-profile.zip|ZIP Archive (*.zip)|*.zip",
+            FileName = $"Mothership_Profile_{DateTime.Now:yyyyMMdd}.mship-profile.zip",
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        var res = ShipProfileService.ExportProfile(_db, dlg.FileName, includeDockedWorkspaces: ChkProfileIncludeDock.IsChecked == true);
+        FlashStatus(res.Success ? $"📦 {res.Message}" : $"! {res.Message}");
+    }
+
+    private void BtnImportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Import Møthership Ω Ship Profile",
+            Filter = "Møthership Ship Profile (*.mship-profile.zip;*.zip)|*.mship-profile.zip;*.zip|All Files|*.*",
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        var res = ShipProfileService.ImportProfile(_db, dlg.FileName);
+        if (res.Success)
+        {
+            ProfileImported?.Invoke(this, EventArgs.Empty);
+            LoadAllFields();
+            FlashStatus($"📥 {res.Message}");
+        }
+        else
+        {
+            FlashStatus($"! {res.Message}");
+        }
+    }
+
+    private void BtnOpenUserDataFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = MothershipPaths.AppDataDir;
+        Directory.CreateDirectory(dir);
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true }); } catch { }
+    }
+
+    private void BtnRerunOnboarding_Click(object sender, RoutedEventArgs e)
+    {
+        ShowOnboardingRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async void BtnCheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        BtnCheckUpdates.IsEnabled = false;
+        BtnOpenRelease.Visibility = Visibility.Collapsed;
+        TxtUpdateStatus.Text = "Checking GitHub Releases...";
+        try
+        {
+            var res = await UpdateCheckService.CheckLatestAsync();
+            _latestReleaseUrl = res.ReleaseUrl;
+            TxtUpdateStatus.Text = res.Message;
+            BtnOpenRelease.Visibility = res.UpdateAvailable ? Visibility.Visible : Visibility.Collapsed;
+            FlashStatus(res.Message);
+        }
+        finally
+        {
+            BtnCheckUpdates.IsEnabled = true;
+        }
+    }
+
+    private void BtnOpenRelease_Click(object sender, RoutedEventArgs e)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_latestReleaseUrl) { UseShellExecute = true }); } catch { }
     }
 
     private void FlashStatus(string msg) => TxtSaveFeedback.Text = msg;

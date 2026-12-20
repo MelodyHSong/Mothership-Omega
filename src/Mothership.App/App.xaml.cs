@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Hardcodet.Wpf.TaskbarNotification;
 using Mothership.Audio;
+using Mothership.Capture;
 using Mothership.Core;
 using Mothership.Editor;
 using Mothership.Explorer;
@@ -96,6 +97,18 @@ public partial class App : Application
                 var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith('-') && File.Exists(a));
                 cmd = fileArg is not null ? $"viewer:{Path.GetFullPath(fileArg)}" : "viewer";
             }
+            else if (e.Args.Any(a => a.Equals("--capture", StringComparison.OrdinalIgnoreCase) || a.Equals("--snapshot", StringComparison.OrdinalIgnoreCase)))
+                cmd = "capture";
+            else if (e.Args.Any(a => a.Equals("--color", StringComparison.OrdinalIgnoreCase) || a.Equals("--palette", StringComparison.OrdinalIgnoreCase)))
+                cmd = "color";
+            else if (e.Args.Any(a => a.Equals("--eyedropper", StringComparison.OrdinalIgnoreCase)))
+                cmd = "eyedropper";
+            else if (e.Args.Any(a => a.Equals("--routines", StringComparison.OrdinalIgnoreCase) || a.Equals("--scenes", StringComparison.OrdinalIgnoreCase)))
+                cmd = "routines";
+            else if (e.Args.Any(a => a.Equals("--ports", StringComparison.OrdinalIgnoreCase)))
+                cmd = "ports";
+            else if (e.Args.Any(a => a.Equals("--onboarding", StringComparison.OrdinalIgnoreCase)))
+                cmd = "onboarding";
             else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
                 cmd = "forge";
             else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
@@ -187,6 +200,26 @@ public partial class App : Application
             () =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenStellarViewer());
+            },
+            cmd =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.RunCommandInDeckTerminal(cmd));
+            },
+            (mode, snip, eye) =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenSnapshotBay(mode, snip, eye));
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenRoutinesBay());
+            },
+            routine =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.ExecuteWorkspaceRoutine(routine));
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenStellarVisor(openPortRadar: true));
             });
 
         _ = _catalog.PreloadWindowsAppsAsync();
@@ -257,6 +290,18 @@ public partial class App : Application
                     _mainWindow.OpenStellarViewer();
                 else if (cmd.StartsWith("viewer:", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenStellarViewer(cmd["viewer:".Length..]);
+                else if (cmd.Equals("capture", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenSnapshotBay("snap");
+                else if (cmd.Equals("color", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenSnapshotBay("color");
+                else if (cmd.Equals("eyedropper", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenSnapshotBay("color", triggerEyedropper: true);
+                else if (cmd.Equals("routines", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenRoutinesBay();
+                else if (cmd.Equals("ports", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarVisor(openPortRadar: true);
+                else if (cmd.Equals("onboarding", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.ShowOnboardingWizard();
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -274,6 +319,14 @@ public partial class App : Application
         _jiggler.ApplyAutoEngageOnStartup();
         if (_db.GetSetting("floating_start_pill_enabled", "false").Equals("true", StringComparison.OrdinalIgnoreCase))
             _floatingStartPill.Show();
+
+        // First-Run 3-Step Cozy Onboarding on genuinely brand-new installs (never interrupts existing users)
+        if (string.IsNullOrEmpty(_db.GetSetting("onboarding_completed", "")) &&
+            string.IsNullOrEmpty(_db.GetSetting("appearance_json", "")) &&
+            e.Args.Length == 0)
+        {
+            _mainWindow.ShowOnboardingWizard();
+        }
 
         // If launched directly with a Bay flag or file/folder argument
         if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase) || a.Equals("--journal", StringComparison.OrdinalIgnoreCase)))
@@ -297,6 +350,18 @@ public partial class App : Application
             var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith('-') && File.Exists(a));
             _mainWindow.OpenStellarViewer(fileArg is not null ? Path.GetFullPath(fileArg) : null);
         }
+        else if (e.Args.Any(a => a.Equals("--capture", StringComparison.OrdinalIgnoreCase) || a.Equals("--snapshot", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenSnapshotBay("snap");
+        else if (e.Args.Any(a => a.Equals("--color", StringComparison.OrdinalIgnoreCase) || a.Equals("--palette", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenSnapshotBay("color");
+        else if (e.Args.Any(a => a.Equals("--eyedropper", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenSnapshotBay("color", triggerEyedropper: true);
+        else if (e.Args.Any(a => a.Equals("--routines", StringComparison.OrdinalIgnoreCase) || a.Equals("--scenes", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenRoutinesBay();
+        else if (e.Args.Any(a => a.Equals("--ports", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenStellarVisor(openPortRadar: true);
+        else if (e.Args.Any(a => a.Equals("--onboarding", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.ShowOnboardingWizard();
         else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
         {
             _mainWindow.OpenFolderInForge(MothershipPaths.Root);
@@ -513,8 +578,12 @@ public partial class App : Application
 
             var catalog = new LauncherCatalog(themes, db, fileSearch, (_, _, _) => { }, _ => { });
             await catalog.PreloadWindowsAppsAsync();
-            var matches = catalog.Search("biolum");
-            lines.Add($"Fuzzy search 'biolum': {matches.Count} hit(s), top='{matches.FirstOrDefault()?.Title}'");
+            var swSearch = System.Diagnostics.Stopwatch.StartNew();
+            List<LauncherEntry> matches = [];
+            for (int k = 0; k < 20; k++)
+                matches = catalog.Search("biolum", includeFileSearch: false);
+            swSearch.Stop();
+            lines.Add($"Fuzzy search 'biolum': {matches.Count} hit(s), top='{matches.FirstOrDefault()?.Title}', avgKeystroke={swSearch.Elapsed.TotalMilliseconds / 20.0:0.00}ms");
 
             // Milestone 2 & 3 Explorer + SQLite Tags & Notes checks
             var readmePath = Path.Combine(MothershipPaths.Root, "README.md");
@@ -532,7 +601,8 @@ public partial class App : Application
             lines.Add($"Telemetry: RAM {sysSnap.RamUsedGb:0.0}/{sysSnap.RamTotalGb:0}GB ({sysSnap.RamPercent:0}%), Disk {sysSnap.DiskFreeGb:0}GB free, AppGroups={impactGroups.Count}");
 
             using var widgetHost = new WidgetHostService(telemetry);
-            lines.Add($"WidgetHost: loaded '{widgetHost.CurrentHudConfig.Name}' (net={widgetHost.CurrentHudConfig.ShowNetwork}) & '{widgetHost.CurrentFocusConfig.Name}' ({widgetHost.CurrentFocusConfig.FocusMinutes}/{widgetHost.CurrentFocusConfig.BreakMinutes}m)");
+            var customWidgets = widgetHost.GetCustomWidgets();
+            lines.Add($"WidgetHost: loaded '{widgetHost.CurrentHudConfig.Name}' (net={widgetHost.CurrentHudConfig.ShowNetwork}) & '{widgetHost.CurrentFocusConfig.Name}' ({widgetHost.CurrentFocusConfig.FocusMinutes}/{widgetHost.CurrentFocusConfig.BreakMinutes}m), sideloaded={customWidgets.Count} [{string.Join(", ", customWidgets.Select(c => $"{c.Id}:{c.Kind}"))}]");
 
             using (var media = new MediaNowPlayingService())
             {
@@ -748,6 +818,45 @@ public partial class App : Application
             finally
             {
                 if (Directory.Exists(tmpVw)) Directory.Delete(tmpVw, true);
+            }
+
+            // v1.3 Phase A: SmartQueryEvaluator (Calc, Color, Units, Shell) probe
+            var qCalc = SmartQueryEvaluator.Evaluate("= (1920 * 1080) / 16");
+            var qColor = SmartQueryEvaluator.Evaluate("#5ED6C6");
+            var qUnit = SmartQueryEvaluator.Evaluate("4.2 gb to mb");
+            var qShell = SmartQueryEvaluator.Evaluate("> echo ok");
+            lines.Add($"SmartLauncher: calc='{qCalc.FirstOrDefault()?.CopyValue}' colors={qColor.Count} unit='{qUnit.FirstOrDefault()?.CopyValue}' shell='{qShell.FirstOrDefault()?.ShellCommand}'");
+
+            // v1.3 Phase B: Port Radar + PaletteAnalyzer Theme Forge + Workspace Routines probe
+            var listeningPorts = PortRadarService.ScanListeningPorts();
+            var sw1 = PaletteAnalyzer.CreateSwatch(94, 214, 198, "Primary");
+            var sw2 = PaletteAnalyzer.CreateSwatch(167, 155, 255, "Secondary");
+            var forgedTheme = PaletteAnalyzer.BuildClearGlassThemeFromPalette("Smoke Horizon", [sw1, sw2]);
+            var routinesList = RoutineStore.Load(db);
+            RoutineStore.Save(db, routinesList);
+            lines.Add($"PhaseB: listeningPorts={listeningPorts.Count} forgedTheme='{forgedTheme.Id}' ({forgedTheme.Accents.Primary}) wcag={sw1.WcagDarkBadge} routines={routinesList.Count}");
+
+            // v1.3 Phase C: Wallpaper-Adaptive ClearGlass + System-Wide Snap Zones layout probe
+            var priMon = monitors.FirstOrDefault();
+            var zPriority = priMon is not null ? WindowSnapHookService.ComputeZones(priMon, "priority", 8) : [];
+            var zQuad = priMon is not null ? WindowSnapHookService.ComputeZones(priMon, "quadrants", 8) : [];
+            var wpHarmonized = WallpaperThemeHarmonizer.BuildHarmonizedTheme(themes.ActiveTheme);
+            lines.Add($"PhaseC: snapPriority={zPriority.Count} snapQuad={zQuad.Count} wpHarmonized={wpHarmonized is not null} ({wpHarmonized?.Accents.Primary ?? "none"})");
+
+            // v1.3 Phase D: Ship Profile (.mship-profile.zip) export/import roundtrip & UpdateCheck version probe
+            var tmpProfDir = Path.Combine(Path.GetTempPath(), $"mship_prof_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpProfDir);
+            var tmpProfZip = Path.Combine(tmpProfDir, "probe.mship-profile.zip");
+            var tmpExtract = Path.Combine(tmpProfDir, "imported");
+            try
+            {
+                var exp = ShipProfileService.ExportProfile(db, tmpProfZip, includeDockedWorkspaces: false);
+                var imp = ShipProfileService.ImportProfile(db, tmpProfZip, overrideTargetRoot: tmpExtract);
+                lines.Add($"PhaseD: ver={UpdateCheckService.GetCurrentVersionString()} profExport={exp.Success} (t={exp.ThemeCount},w={exp.WidgetCount},s={exp.SettingCount}) profImport={imp.Success}");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpProfDir)) Directory.Delete(tmpProfDir, recursive: true);
             }
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");

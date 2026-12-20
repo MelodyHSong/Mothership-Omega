@@ -9,9 +9,9 @@
     <ApplicationIcon>..\..\assets\app_icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>MothershipCommandDeck</AssemblyName>
-    <Version>1.1.3</Version>
-    <AssemblyVersion>1.1.3.0</AssemblyVersion>
-    <FileVersion>1.1.3.0</FileVersion>
+    <Version>1.3.0</Version>
+    <AssemblyVersion>1.3.0.0</AssemblyVersion>
+    <FileVersion>1.3.0.0</FileVersion>
     <Product>Møthership Ω</Product>
     <Company>Paper Saucer Softworks, a division of Cassiopeia Studios</Company>
     <Authors>Melody H. Song</Authors>
@@ -35,6 +35,7 @@
     <ProjectReference Include="..\Mothership.Maintenance\Mothership.Maintenance.csproj" />
     <ProjectReference Include="..\Mothership.Translator\Mothership.Translator.csproj" />
     <ProjectReference Include="..\Mothership.Viewer\Mothership.Viewer.csproj" />
+    <ProjectReference Include="..\Mothership.Capture\Mothership.Capture.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="EasyWindowsTerminalControl" Version="1.0.38" />

@@ -124,6 +124,26 @@
                                   Click="AppearanceCheck_Changed" />
                     </WrapPanel>
 
+                    <!-- Wallpaper-Adaptive ClearGlass Harmonizer -->
+                    <WrapPanel Margin="0,0,0,10">
+                        <CheckBox x:Name="ChkWallpaperAdaptive"
+                                  Content="🌌 Wallpaper-Adaptive ClearGlass Tint (auto-harmonizes with Windows wallpaper)"
+                                  VerticalAlignment="Center"
+                                  Click="AppearanceCheck_Changed" />
+                        <Button Content="↻ Re-Sample Wallpaper"
+                                Style="{StaticResource SetBtn}"
+                                Padding="9,3"
+                                FontSize="11"
+                                Margin="0,0,6,4"
+                                Click="BtnResampleWallpaper_Click" />
+                        <Button Content="✨ Save Adapted as Theme"
+                                Style="{StaticResource SetBtn}"
+                                Padding="9,3"
+                                FontSize="11"
+                                Margin="0,0,0,4"
+                                Click="BtnSaveAdaptedTheme_Click" />
+                    </WrapPanel>
+
                     <!-- Swappable Theme Cards -->
                     <WrapPanel x:Name="ThemeSwatchesPanel" />
                 </StackPanel>
@@ -470,10 +490,74 @@
 
                     <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,2,0,10" />
 
+                    <!-- Sideloaded Hybrid Custom Widgets (Web HTML/CSS/JS + PowerShell/Python Script) -->
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="🧩 Sideloaded Custom Widgets (widgets/custom/ — Web HTML &amp; Script)"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10.5"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource BrushAccentSecondary}"
+                                   VerticalAlignment="Center" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="+ Web Widget" Style="{StaticResource SetAccentBtn}" Padding="9,3" FontSize="11" Margin="0,0,5,0" Click="BtnNewWebWidget_Click" ToolTip="Scaffold a new HTML/CSS/JS ClearGlass widget and open it in Forge" />
+                            <Button Content="+ Script Widget" Style="{StaticResource SetBtn}" Padding="9,3" FontSize="11" Margin="0,0,5,0" Click="BtnNewScriptWidget_Click" ToolTip="Scaffold a new PowerShell native ClearGlass widget and open it in Forge" />
+                            <Button Content="📂 Folder" Style="{StaticResource SetBtn}" Padding="8,3" FontSize="11" Margin="0,0,5,0" Click="BtnOpenCustomWidgetsFolder_Click" ToolTip="Open widgets/custom/ to drop in third-party widgets" />
+                            <Button Content="↻" Style="{StaticResource SetBtn}" Padding="7,3" FontSize="11" Click="BtnRescanCustomWidgets_Click" ToolTip="Rescan widgets/custom/" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <StackPanel x:Name="CustomWidgetsPanel" Margin="0,0,0,10" />
+
+                    <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,2,0,10" />
+
                     <CheckBox x:Name="ChkDeckStartup"
                               Content="⚡ Run Møthership Ω Command Deck automatically at Windows Login (HKCU Run)"
                               FontWeight="SemiBold"
                               Click="ChkDeckStartup_Click" />
+                </StackPanel>
+            </Border>
+
+            <!-- 5b. SYSTEM-WIDE WINDOW SNAP ZONES (DOCKING) -->
+            <Border Style="{StaticResource SetCard}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <TextBlock Text="⊞ System-Wide Window Snap Zones (Shift + Drag Docking)"
+                                   FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                   VerticalAlignment="Center" />
+                        <Button Content="👁 Preview Zones (3s)"
+                                Style="{StaticResource SetAccentBtn}"
+                                HorizontalAlignment="Right"
+                                Click="BtnPreviewSnapZones_Click"
+                                ToolTip="Preview your ClearGlass Docking Zones on the active monitor" />
+                    </DockPanel>
+
+                    <WrapPanel Margin="0,0,0,6">
+                        <CheckBox x:Name="ChkSnapZones"
+                                  Content="Enable Shift + Drag ClearGlass Snap Zones across all Windows apps (0% idle CPU)"
+                                  VerticalAlignment="Center"
+                                  Click="AppearanceCheck_Changed" />
+                    </WrapPanel>
+
+                    <WrapPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
+                            <TextBlock Text="Zone Layout:" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox x:Name="ComboSnapLayout" Width="175" SelectionChanged="AppearanceControl_Changed">
+                                <ComboBoxItem Content="priority" ToolTip="Ultrawide Priority (25% | 50% | 25%)" />
+                                <ComboBoxItem Content="halves" ToolTip="Two Halves (50% | 50%)" />
+                                <ComboBoxItem Content="thirds" ToolTip="Three Columns (33% | 33% | 33%)" />
+                                <ComboBoxItem Content="command" ToolTip="Main 62% + Split Right (Top / Bottom)" />
+                                <ComboBoxItem Content="focus" ToolTip="Focus Center (20% | 60% | 20%)" />
+                                <ComboBoxItem Content="quadrants" ToolTip="2×2 Quadrants Grid" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
+                            <TextBlock Text="Zone Gap:" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Slider x:Name="SliderSnapGap" Minimum="0" Maximum="20" Value="8" Width="120" VerticalAlignment="Center" ValueChanged="AppearanceSlider_Changed" />
+                            <TextBlock x:Name="TxtSnapGap" Text="8px" FontFamily="{DynamicResource FontMono}" FontSize="11" Foreground="{DynamicResource BrushAccentSecondary}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
@@ -506,21 +590,86 @@
                 </StackPanel>
             </Border>
 
+            <!-- 6b. SHIP PROFILE BACKUP & FIRST-RUN GUIDE -->
+            <Border Style="{StaticResource SetCard}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <TextBlock Text="📦 Ship Profile Backup &amp; Welcome Guide (.mship-profile.zip)"
+                                   FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                   VerticalAlignment="Center" />
+                        <Button Content="✨ Re-Run Welcome Guide"
+                                Style="{StaticResource SetBtn}"
+                                HorizontalAlignment="Right"
+                                Click="BtnRerunOnboarding_Click"
+                                ToolTip="Preview or re-run the 3-step cozy onboarding wizard" />
+                    </DockPanel>
+
+                    <TextBlock Text="Bundle your custom ClearGlass themes, watermarks, sidebar shortcuts, audio profiles, routines, and desktop widget configs into a single portable archive."
+                               FontSize="11.5"
+                               Foreground="{DynamicResource BrushTextSecondary}"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,10" />
+
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button Content="📦 Export Ship Profile..." Style="{StaticResource SetAccentBtn}" Margin="0,0,8,4" Click="BtnExportProfile_Click" />
+                        <Button Content="📥 Import Ship Profile..." Style="{StaticResource SetBtn}" Margin="0,0,8,4" Click="BtnImportProfile_Click" />
+                        <Button Content="📂 Open User Data Folder" Style="{StaticResource SetBtn}" Margin="0,0,14,4" Click="BtnOpenUserDataFolder_Click" ToolTip="Open %LOCALAPPDATA%\MothershipOmega (custom themes, widgets, Journal notes &amp; settings)" />
+                        <CheckBox x:Name="ChkProfileIncludeDock" Content="Include Docked Workspaces (dock.json)" VerticalAlignment="Center" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
             <!-- 7. ABOUT, STUDIO BRANDING & LICENSE / COPYRIGHT -->
             <Border Style="{StaticResource SetCard}">
                 <StackPanel>
-                    <DockPanel Margin="0,0,0,12">
+                    <DockPanel Margin="0,0,0,10">
                         <TextBlock Text="☆ About Møthership Ω — Studio &amp; License"
                                    FontSize="13.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource BrushAccentPrimary}"
                                    VerticalAlignment="Center" />
-                        <TextBlock Text="v1.1.3  •  .NET 10 LTS"
+                        <TextBlock x:Name="TxtAppVersionBadge"
+                                   Text="v1.3.0  •  .NET 10 LTS"
                                    FontFamily="{DynamicResource FontMono}"
                                    FontSize="10.5"
                                    Foreground="{DynamicResource BrushTextMuted}"
                                    HorizontalAlignment="Right"
                                    VerticalAlignment="Center" />
                     </DockPanel>
+
+                    <!-- Quiet Update Checker Bar -->
+                    <Border Background="{DynamicResource BrushCanvas}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10,7"
+                            Margin="0,0,0,12">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="BtnOpenRelease"
+                                        Content="✦ Open Release →"
+                                        Style="{StaticResource SetAccentBtn}"
+                                        Padding="9,3"
+                                        FontSize="11"
+                                        Margin="0,0,6,0"
+                                        Visibility="Collapsed"
+                                        Click="BtnOpenRelease_Click" />
+                                <Button x:Name="BtnCheckUpdates"
+                                        Content="↻ Check for Updates"
+                                        Style="{StaticResource SetBtn}"
+                                        Padding="9,3"
+                                        FontSize="11"
+                                        Click="BtnCheckUpdates_Click" />
+                            </StackPanel>
+                            <TextBlock x:Name="TxtUpdateStatus"
+                                       Text="Quiet update check — zero startup popups. Click to check GitHub Releases."
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="10.5"
+                                       Foreground="{DynamicResource BrushTextSecondary}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Border>
 
                     <!-- Studio & Creator Brand Cards -->
                     <Grid Margin="0,0,0,12">

@@ -31,6 +31,12 @@ public sealed class AppearanceSettings
     [JsonPropertyName("startupCustomFolder")] public string StartupCustomFolder { get; set; } = "";
     [JsonPropertyName("statusClock24h")] public bool StatusClock24h { get; set; } = false;
 
+    // v1.3 Cozy Desktop Polish: Wallpaper-Adaptive ClearGlass & System-Wide Snap Zones
+    [JsonPropertyName("wallpaperAdaptiveTint")] public bool WallpaperAdaptiveTint { get; set; } = false;
+    [JsonPropertyName("snapZonesEnabled")] public bool SnapZonesEnabled { get; set; } = false;
+    [JsonPropertyName("snapZonesLayout")] public string SnapZonesLayout { get; set; } = "priority"; // halves | thirds | priority | command | focus | quadrants
+    [JsonPropertyName("snapZonesGap")] public int SnapZonesGap { get; set; } = 8;
+
     public string ResolveStartupFolder(string? lastSessionFolder = null)
     {
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);

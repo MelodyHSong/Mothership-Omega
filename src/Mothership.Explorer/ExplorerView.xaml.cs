@@ -55,6 +55,9 @@ public partial class ExplorerView : UserControl
     public event EventHandler<string>? ForceDeleteRequested;
     public event EventHandler<string>? TranslateFolderRequested;
     public event EventHandler<string>? PreviewInViewerRequested;
+    public event EventHandler<string>? QuickPeekRequested;
+    public event EventHandler<string>? SelectedFileChanged;
+    public event EventHandler<string>? BrowseFolderInInspectorRequested;
 
     private ExplorerTabState? ActiveTab =>
         (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
@@ -586,7 +589,11 @@ public partial class ExplorerView : UserControl
     private void FileListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (FileListView.SelectedItem is ExplorerEntry entry)
+        {
             ShowPreviewFor(entry);
+            if (!entry.IsDirectory && File.Exists(entry.FullPath))
+                SelectedFileChanged?.Invoke(this, entry.FullPath);
+        }
     }
 
     private void FileListView_MouseDoubleClick(object sender, MouseButtonEventArgs e) => OpenSelectedEntry();
@@ -631,6 +638,17 @@ public partial class ExplorerView : UserControl
             AddMenuItem("Open in New Explorer Tab", () => OpenNewTab(primary.FullPath));
             ItemContextMenu.Items.Add(new Separator());
             AddMenuItem("⚒ Open Folder in Forge", () => OpenFolderInForgeRequested?.Invoke(this, primary.FullPath));
+            var pipelineMenu = new MenuItem { Header = "✦ Asset Pipeline" };
+            var pLex = new MenuItem { Header = "🌐 Translate Names in Lexicon" };
+            pLex.Click += (_, _) => TranslateFolderRequested?.Invoke(this, primary.FullPath);
+            var pIns = new MenuItem { Header = "🧊 Browse Assets in Inspector" };
+            pIns.Click += (_, _) => BrowseFolderInInspectorRequested?.Invoke(this, primary.FullPath);
+            var pSnp = new MenuItem { Header = "🔍 Audit Heavy Files in Snooper" };
+            pSnp.Click += (_, _) => SnoopFolderRequested?.Invoke(this, primary.FullPath);
+            pipelineMenu.Items.Add(pLex);
+            pipelineMenu.Items.Add(pIns);
+            pipelineMenu.Items.Add(pSnp);
+            ItemContextMenu.Items.Add(pipelineMenu);
             AddMenuItem("🔍 Snoop Storage Here", () => SnoopFolderRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("🗺 Map ASCII Tree Here", () => MapTreeRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("🌐 Bulk Translate Names Here...", () => TranslateFolderRequested?.Invoke(this, primary.FullPath));
@@ -642,6 +660,7 @@ public partial class ExplorerView : UserControl
         {
             var ext = primary.Extension.ToLowerInvariant();
             AddMenuItem("Open", OpenSelectedEntry);
+            AddMenuItem("👁 Quick Peek (Space)", () => QuickPeekRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("🧊 Preview in Inspector", () => PreviewInViewerRequested?.Invoke(this, primary.FullPath));
             if (ext is ".md" or ".markdown" or ".txt" or ".note")
                 AddMenuItem("☆ Open in Journal", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
@@ -985,7 +1004,16 @@ public partial class ExplorerView : UserControl
         if (PathEditBox.IsFocused || FilterBox.IsFocused || FolderNoteBox.IsFocused)
             return;
 
-        if (e.Key == Key.Enter) { OpenSelectedEntry(); e.Handled = true; }
+        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            if (FileListView.SelectedItem is ExplorerEntry { IsDirectory: false } peekEntry && File.Exists(peekEntry.FullPath))
+            {
+                QuickPeekRequested?.Invoke(this, peekEntry.FullPath);
+                e.Handled = true;
+                return;
+            }
+        }
+        else if (e.Key == Key.Enter) { OpenSelectedEntry(); e.Handled = true; }
         else if (e.Key == Key.Back) { GoUp(); e.Handled = true; }
         else if (e.Key == Key.F5) { RefreshCurrentFolder(); e.Handled = true; }
         else if (e.Key == Key.Delete)

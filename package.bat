@@ -1,8 +1,8 @@
 @echo off
 setlocal
-title Mothership Omega v1.1.3 - Release Packager
+title Mothership Omega v1.3.0 - Release Packager
 
-set "VERSION=1.1.3"
+set "VERSION=1.3.0"
 set "PUB_DIR=dist\win-x64"
 set "PORTABLE_STAGING=dist\portable-staging"
 set "ZIP_OUT=dist\MothershipOmega-v%VERSION%-win-x64-Portable.zip"
@@ -41,6 +41,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$foc = ([ordered]@{ id='focus-terrarium'; name='Orbital Focus Terrarium'; enabled=$false; monitor=0; anchor='bottom-right'; marginX=24; marginY=44; customX=60; customY=240; width=270; opacity=0.92; clickThrough=$false; pinToDesktop=$false; focusMinutes=25; breakMinutes=5; chimeEnabled=$true } | ConvertTo-Json -Depth 4); " ^
   "[System.IO.File]::WriteAllText((Join-Path $wDir 'telemetry-hud.json'), $hud + [Environment]::NewLine, $utf8); " ^
   "[System.IO.File]::WriteAllText((Join-Path $wDir 'focus-terrarium.json'), $foc + [Environment]::NewLine, $utf8); " ^
+  "if (Test-Path 'widgets\custom') { $cwDst = Join-Path $wDir 'custom'; New-Item -ItemType Directory -Path $cwDst -Force | Out-Null; Copy-Item -Path 'widgets\custom\*' -Destination $cwDst -Recurse -Force }; " ^
   "Copy-Item -LiteralPath 'installer\mship.cmd' -Destination (Join-Path $pub 'mship.cmd') -Force; " ^
   "Copy-Item -LiteralPath 'installer\mship.cmd' -Destination (Join-Path $pub 'mothership.cmd') -Force; " ^
   "Get-ChildItem -LiteralPath $pub -Filter '*.pdb' -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue"

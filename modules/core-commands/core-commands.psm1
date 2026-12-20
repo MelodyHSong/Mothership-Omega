@@ -54,6 +54,8 @@ function Show-MshipHelp {
             (Format-MshipBayAction -Text "[Sweeper]"               -Bay "sweeper"   -Color "Gold"),
             (Format-MshipBayAction -Text "[Jiggler]"               -Bay "jiggler"   -Color "Mint"),
             (Format-MshipBayAction -Text "[Inspector]"             -Bay "inspector" -Color "Mint"),
+            (Format-MshipBayAction -Text "[Snapshot]"              -Bay "capture"   -Color "Gold"),
+            (Format-MshipBayAction -Text "[Routines]"              -Bay "routines"  -Color "Mint"),
             (Format-MshipBayAction -Text "[Purge]"                 -Bay "purge"     -Color "Coral"),
             (Format-MshipBayAction -Text "[Lexicon]"               -Bay "lexicon"   -Color "Sky"),
             (Format-MshipBayAction -Text "[Clipboard]"             -Bay "clipboard" -Color "Sky"),
@@ -292,6 +294,13 @@ function Invoke-MshipCli {
         "purge"     { Start-MshipDeckGui -DeckArgs @("--purge") }
         "delete"    { Start-MshipDeckGui -DeckArgs @("--purge") }
         "net-clean" { Start-MshipDeckGui -DeckArgs @("--net-clean") }
+        "ports-ui"  { Start-MshipDeckGui -DeckArgs @("--ports") }
+        "capture"   { Start-MshipDeckGui -DeckArgs @("--capture") }
+        "snapshot"  { Start-MshipDeckGui -DeckArgs @("--capture") }
+        "color"     { Start-MshipDeckGui -DeckArgs @("--color") }
+        "eyedropper"{ Start-MshipDeckGui -DeckArgs @("--eyedropper") }
+        "routines"  { Start-MshipDeckGui -DeckArgs @("--routines") }
+        "scenes"    { Start-MshipDeckGui -DeckArgs @("--routines") }
         "translate" { Start-MshipDeckGui -DeckArgs @("--translator") }
         "translator"{ Start-MshipDeckGui -DeckArgs @("--translator") }
         "lexicon"   { Start-MshipDeckGui -DeckArgs @("--lexicon") }

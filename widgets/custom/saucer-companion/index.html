@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: transparent;
+    color: var(--mship-text, #E2F1EF);
+    font-family: 'Segoe UI Variable', 'Segoe UI', sans-serif;
+    display: flex; flex-direction: column; justify-content: center; padding: 12px 14px;
+    user-select: none;
+  }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .saucer {
+    font-family: 'Cascadia Code', monospace; font-size: 11px; line-height: 1.15;
+    color: var(--mship-accent, #5ED6C6);
+    text-shadow: 0 0 10px var(--mship-accent, #5ED6C6);
+    animation: floaty 3.2s ease-in-out infinite;
+    white-space: pre;
+  }
+  @keyframes floaty {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-4px); }
+  }
+  .title { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--mship-secondary, #A79BFF); text-transform: uppercase; }
+  .clock { font-family: 'Cascadia Code', monospace; font-size: 20px; font-weight: 700; margin: 2px 0; }
+  .meta { font-family: 'Cascadia Code', monospace; font-size: 10.5px; color: var(--mship-muted, #9CB8B5); }
+</style>
+</head>
+<body>
+  <div class="row">
+    <div class="saucer">  .---.
+_/_____\_
+'-(---)-'</div>
+    <div>
+      <div class="title">Saucer Companion</div>
+      <div class="clock" id="clk">--:--</div>
+      <div class="meta" id="stat">CPU --% • RAM --%</div>
+    </div>
+  </div>
+  <script>
+    function apply(d) {
+      if (!d) return;
+      document.getElementById('clk').textContent = d.time || '--:--';
+      document.getElementById('stat').textContent = `CPU ${Math.round(d.cpu)}%  •  RAM ${Math.round(d.ramPercent)}%`;
+    }
+    window.addEventListener('mship-telemetry', e => apply(e.detail));
+    if (window.mshipTelemetry) apply(window.mshipTelemetry);
+  </script>
+</body>
+</html>

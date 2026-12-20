@@ -23,6 +23,9 @@ public partial class DualExplorerView : UserControl
     public event EventHandler<string>? ForceDeleteRequested;
     public event EventHandler<string>? TranslateFolderRequested;
     public event EventHandler<string>? PreviewInViewerRequested;
+    public event EventHandler<string>? QuickPeekRequested;
+    public event EventHandler<string>? SelectedFileChanged;
+    public event EventHandler<string>? BrowseFolderInInspectorRequested;
 
     public DualExplorerView()
     {
@@ -57,6 +60,9 @@ public partial class DualExplorerView : UserControl
         pane.ForceDeleteRequested += (_, path) => ForceDeleteRequested?.Invoke(this, path);
         pane.TranslateFolderRequested += (_, dir) => TranslateFolderRequested?.Invoke(this, dir);
         pane.PreviewInViewerRequested += (_, file) => PreviewInViewerRequested?.Invoke(this, file);
+        pane.QuickPeekRequested += (_, file) => QuickPeekRequested?.Invoke(this, file);
+        pane.SelectedFileChanged += (_, file) => SelectedFileChanged?.Invoke(this, file);
+        pane.BrowseFolderInInspectorRequested += (_, dir) => BrowseFolderInInspectorRequested?.Invoke(this, dir);
     }
 
     public void AttachDatabase(MothershipDatabase db)

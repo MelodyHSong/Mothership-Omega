@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Windows;
+using System.Windows.Media;
 using Mothership.Audio;
 using Mothership.Core;
 using Mothership.Jiggler;
@@ -15,7 +17,11 @@ public sealed record LauncherEntry(
     string Category,
     string Title,
     string Subtitle,
-    Action Execute);
+    Action Execute,
+    Brush? SwatchBrush = null)
+{
+    public Visibility SwatchVisibility => SwatchBrush is not null ? Visibility.Visible : Visibility.Collapsed;
+}
 
 public sealed class LauncherCatalog
 {
@@ -33,6 +39,11 @@ public sealed class LauncherCatalog
     private readonly Action? _openNetworkCleanup;
     private readonly Action? _openUniTranslator;
     private readonly Action? _openStellarViewer;
+    private readonly Action<string>? _runShellCommand;
+    private readonly Action<string, bool, bool>? _openSnapshotBay;
+    private readonly Action? _openRoutinesBay;
+    private readonly Action<WorkspaceRoutine>? _runRoutine;
+    private readonly Action? _openPortRadar;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
@@ -40,7 +51,11 @@ public sealed class LauncherCatalog
     private readonly Lock _sync = new();
 
     private List<InstalledWindowsApp> _windowsApps = [];
+    private List<LauncherEntry> _cachedEntries = [];
+    private Dictionary<string, double> _cachedBoosts = new(StringComparer.OrdinalIgnoreCase);
     private bool _appsLoaded;
+    private bool _snapshotBuilt;
+    private int _refreshInFlight;
 
     public LauncherCatalog(
         ThemeService themes,
@@ -60,7 +75,12 @@ public sealed class LauncherCatalog
         Action? openForceDeleter = null,
         Action? openNetworkCleanup = null,
         Action? openUniTranslator = null,
-        Action? openStellarViewer = null)
+        Action? openStellarViewer = null,
+        Action<string>? runShellCommand = null,
+        Action<string, bool, bool>? openSnapshotBay = null,
+        Action? openRoutinesBay = null,
+        Action<WorkspaceRoutine>? runRoutine = null,
+        Action? openPortRadar = null)
     {
         _themes = themes;
         _db = db;
@@ -80,6 +100,11 @@ public sealed class LauncherCatalog
         _openNetworkCleanup = openNetworkCleanup;
         _openUniTranslator = openUniTranslator;
         _openStellarViewer = openStellarViewer;
+        _runShellCommand = runShellCommand;
+        _openSnapshotBay = openSnapshotBay;
+        _openRoutinesBay = openRoutinesBay;
+        _runRoutine = runRoutine;
+        _openPortRadar = openPortRadar;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -92,15 +117,99 @@ public sealed class LauncherCatalog
                 _windowsApps = apps;
                 _appsLoaded = true;
             }
+            RebuildSnapshotInternal();
         });
     }
 
-    public List<LauncherEntry> Search(string query, int limit = 24)
+    /// <summary>
+    /// Rebuilds the in-memory catalog snapshot (apps, audio devices, notes, routines, docked projects,
+    /// tools, modules, themes, pinned snippets, launch boosts) off the UI thread so typing is &lt; 1ms.
+    /// </summary>
+    public Task RefreshSnapshotAsync()
     {
-        var all = BuildAllEntries();
-        var boosts = _db.GetLaunchBoosts();
+        if (Interlocked.CompareExchange(ref _refreshInFlight, 1, 0) != 0)
+            return Task.CompletedTask;
 
-        var scored = new List<(LauncherEntry Entry, double Score)>(all.Count);
+        return Task.Run(() =>
+        {
+            try
+            {
+                RebuildSnapshotInternal();
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _refreshInFlight, 0);
+            }
+        });
+    }
+
+    private void RebuildSnapshotInternal()
+    {
+        var entries = BuildAllEntries();
+        var boosts = _db.GetLaunchBoosts();
+        lock (_sync)
+        {
+            _cachedEntries = entries;
+            _cachedBoosts = boosts;
+            _snapshotBuilt = true;
+        }
+    }
+
+    public List<LauncherEntry> Search(string query, int limit = 24, bool includeFileSearch = true)
+    {
+        var smartHits = new List<LauncherEntry>();
+        foreach (var sr in SmartQueryEvaluator.Evaluate(query))
+        {
+            var r = sr;
+            Brush? swatch = null;
+            if (!string.IsNullOrWhiteSpace(r.SwatchHex))
+            {
+                try
+                {
+                    var c = (Color)ColorConverter.ConvertFromString(r.SwatchHex);
+                    var sb = new SolidColorBrush(c);
+                    sb.Freeze();
+                    swatch = sb;
+                }
+                catch { }
+            }
+
+            Action exec = !string.IsNullOrWhiteSpace(r.ShellCommand)
+                ? () =>
+                {
+                    if (_runShellCommand is not null) _runShellCommand(r.ShellCommand);
+                    else _openTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, $"Ω {r.ShellCommand}");
+                }
+                : () =>
+                {
+                    try { Clipboard.SetText(r.CopyValue); } catch { }
+                };
+
+            smartHits.Add(new LauncherEntry(r.Key, r.Category, r.Title, r.Subtitle, exec, swatch));
+        }
+
+        // If user explicitly prefixed with '>' or '=', prioritize smart results at the very top
+        if (smartHits.Count > 0 && (query.TrimStart().StartsWith('>') || query.TrimStart().StartsWith('=')))
+            return smartHits;
+
+        List<LauncherEntry> all;
+        Dictionary<string, double> boosts;
+        lock (_sync)
+        {
+            if (!_snapshotBuilt)
+            {
+                _cachedEntries = BuildAllEntries();
+                _cachedBoosts = _db.GetLaunchBoosts();
+                _snapshotBuilt = true;
+            }
+            all = _cachedEntries;
+            boosts = _cachedBoosts;
+        }
+
+        var scored = new List<(LauncherEntry Entry, double Score)>(Math.Min(all.Count, 64) + smartHits.Count);
+        foreach (var sh in smartHits)
+            scored.Add((sh, 10_000.0));
+
         foreach (var entry in all)
         {
             var match = FuzzyMatcher.Score(query, entry.Title, entry.Subtitle + " " + entry.Category);
@@ -124,7 +233,7 @@ public sealed class LauncherCatalog
         }
 
         // Instant File Search hits (Everything SDK or local C# index) when query >= 2 chars
-        if (!string.IsNullOrWhiteSpace(query) && query.Trim().Length >= 2)
+        if (includeFileSearch && !string.IsNullOrWhiteSpace(query) && query.Trim().Length >= 2)
         {
             foreach (var hit in _fileSearch.Search(query, limit: 10))
             {
@@ -158,7 +267,16 @@ public sealed class LauncherCatalog
 
     public void ExecuteAndRecord(LauncherEntry entry)
     {
-        _db.RecordLaunch(entry.Key, entry.Category, entry.Title);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _db.RecordLaunch(entry.Key, entry.Category, entry.Title);
+                var freshBoosts = _db.GetLaunchBoosts();
+                lock (_sync) _cachedBoosts = freshBoosts;
+            }
+            catch { }
+        });
         entry.Execute();
     }
 
@@ -238,6 +356,44 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:stellar-viewer", "Bay", "🧊 Inspector", "Universal 3D viewer (FBX/OBJ/STL/GLB/PLY), RGBA texture, font, audio waveform, CSV/ZIP & Hex",
                 () => _openStellarViewer()));
+        }
+
+        if (_openSnapshotBay is not null)
+        {
+            entries.Add(new("bay:snapshot", "Bay", "📸 Snapshot & Color Lab", "Region snip, full-screen capture, annotate, desktop eyedropper & ClearGlass theme generator",
+                () => _openSnapshotBay("snap", false, false)));
+            entries.Add(new("capture:snip", "Tool", "✂ Region Snip (Snapshot)", "Capture any screen region across monitors with quick annotations",
+                () => _openSnapshotBay("snap", true, false)));
+            entries.Add(new("bay:color-lab", "Bay", "🎨 Color Lab", "Extract 6-color harmony palette from image/wallpaper, WCAG contrast & forge theme",
+                () => _openSnapshotBay("color", false, false)));
+            entries.Add(new("capture:eyedropper", "Tool", "💧 Pick Desktop Pixel (Eyedropper)", "Sample any pixel across monitors with magnified 9x9 loupe & copy HEX",
+                () => _openSnapshotBay("color", false, true)));
+        }
+
+        if (_openPortRadar is not null)
+        {
+            entries.Add(new("bay:port-radar", "Bay", "🔌 Port & Localhost Radar (Sweeper)", "Inspect listening TCP ports, open http://localhost:PORT, or kill stuck dev servers",
+                () => _openPortRadar()));
+        }
+
+        if (_openRoutinesBay is not null)
+        {
+            entries.Add(new("bay:routines", "Bay", "⏱️ Routines (Workspace Scenes)", "Create & trigger 1-click workspace scenes (theme, audio, folders, Jiggler, Focus, apps)",
+                () => _openRoutinesBay()));
+        }
+
+        if (_runRoutine is not null)
+        {
+            try
+            {
+                foreach (var routine in RoutineStore.Load(_db))
+                {
+                    var r = routine;
+                    entries.Add(new($"routine:{r.Id}", "Scene", $"▶ {r.Icon} {r.Name}", string.IsNullOrWhiteSpace(r.Description) ? "Run Workspace Scene" : r.Description,
+                        () => _runRoutine(r)));
+                }
+            }
+            catch { }
         }
 
         if (_jiggler is not null)

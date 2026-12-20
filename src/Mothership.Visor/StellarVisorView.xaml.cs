@@ -20,6 +20,7 @@ public partial class StellarVisorView : UserControl, IDisposable
     private bool _paused;
     private bool _pingInFlight;
     private bool _cleanupBusy;
+    private List<ListeningPortInfo> _allPorts = [];
     private bool _ready;
     private bool _disposed;
     private int _loreTick;
@@ -383,14 +384,82 @@ public partial class StellarVisorView : UserControl, IDisposable
 
     public void OpenNetworkCleanupPanel()
     {
+        PortRadarPanel.Visibility = Visibility.Collapsed;
         NetCleanupPanel.Visibility = Visibility.Visible;
+    }
+
+    public void OpenPortRadarPanel()
+    {
+        NetCleanupPanel.Visibility = Visibility.Collapsed;
+        PortRadarPanel.Visibility = Visibility.Visible;
+        _ = RefreshPortRadarAsync();
     }
 
     private void BtnNetCleanup_Click(object sender, RoutedEventArgs e)
     {
-        NetCleanupPanel.Visibility = NetCleanupPanel.Visibility == Visibility.Visible
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        bool open = NetCleanupPanel.Visibility != Visibility.Visible;
+        if (open) PortRadarPanel.Visibility = Visibility.Collapsed;
+        NetCleanupPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void BtnPortRadar_Click(object sender, RoutedEventArgs e)
+    {
+        bool open = PortRadarPanel.Visibility != Visibility.Visible;
+        if (open) NetCleanupPanel.Visibility = Visibility.Collapsed;
+        PortRadarPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (open) _ = RefreshPortRadarAsync();
+    }
+
+    private void BtnRefreshPorts_Click(object sender, RoutedEventArgs e) => _ = RefreshPortRadarAsync();
+
+    private void TxtPortFilter_TextChanged(object sender, TextChangedEventArgs e) => ApplyPortFilter();
+
+    private async Task RefreshPortRadarAsync()
+    {
+        TxtPortRadarHeader.Text = "🔌 PORT & LOCALHOST RADAR — SCANNING...";
+        var ports = await Task.Run(PortRadarService.ScanListeningPorts);
+        _allPorts = ports;
+        ApplyPortFilter();
+    }
+
+    private void ApplyPortFilter()
+    {
+        var q = TxtPortFilter.Text?.Trim() ?? "";
+        var filtered = string.IsNullOrEmpty(q)
+            ? _allPorts
+            : _allPorts.Where(p =>
+                p.Port.ToString().Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                p.ProcessName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                p.Category.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        PortListBox.ItemsSource = filtered;
+        TxtPortRadarHeader.Text = $"🔌 PORT & LOCALHOST RADAR ({filtered.Count} / {_allPorts.Count} LISTENING TCP)";
+    }
+
+    private void BtnOpenPortUrl_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: ListeningPortInfo info }) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(info.LocalhostUrl) { UseShellExecute = true });
+            TxtChatter.Text = $"🌐 Opened {info.LocalhostUrl} ({info.ProcessName})";
+        }
+        catch { }
+    }
+
+    private void BtnKillPortProc_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: ListeningPortInfo info } || !info.CanKill) return;
+        var ans = MessageBox.Show(
+            $"Terminate '{info.ProcessName}' (PID {info.ProcessId}) listening on port :{info.Port}?",
+            "Møthership Ω — Port Radar",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (ans != MessageBoxResult.Yes) return;
+
+        var (ok, msg) = PortRadarService.KillProcessByPid(info.ProcessId);
+        TxtChatter.Text = ok ? $"✓ {msg}" : $"! {msg}";
+        _ = RefreshPortRadarAsync();
     }
 
     private void BtnQuickFlushDns_Click(object sender, RoutedEventArgs e)
