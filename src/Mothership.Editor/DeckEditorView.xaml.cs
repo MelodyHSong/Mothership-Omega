@@ -49,6 +49,7 @@ public partial class DeckEditorView : UserControl
     private List<int> _findMatchOffsets = [];
     private int _findMatchIndex = -1;
     private readonly System.Windows.Threading.DispatcherTimer _mdDebounceTimer;
+    private readonly System.Windows.Threading.DispatcherTimer _findDebounceTimer;
 
     private ForgeTabState? ActiveTab =>
         (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
@@ -66,12 +67,30 @@ public partial class DeckEditorView : UserControl
         InitializeComponent();
         CodeEditor.Options.IndentationSize = 4;
         CodeEditor.Options.ConvertTabsToSpaces = true;
+        // Disable per-scroll regex hyperlink/email scanning for silky 60fps scrolling on ClearGlass
+        CodeEditor.Options.EnableHyperlinks = false;
+        CodeEditor.Options.EnableEmailHyperlinks = false;
+        CodeEditor.Options.EnableRectangularSelection = true;
 
-        _mdDebounceTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
+        _mdDebounceTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(200),
+        };
         _mdDebounceTimer.Tick += (_, _) =>
         {
             _mdDebounceTimer.Stop();
             RefreshMarkdownPreviewNow();
+        };
+
+        _findDebounceTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(140),
+        };
+        _findDebounceTimer.Tick += (_, _) =>
+        {
+            _findDebounceTimer.Stop();
+            if (FindReplaceBar.Visibility == Visibility.Visible)
+                RecomputeFindMatches(selectNearest: false);
         };
 
         OpenNewUntitledTab();
@@ -949,7 +968,10 @@ public partial class DeckEditorView : UserControl
         if (_mdPreviewVisible)
             ScheduleMarkdownPreviewRefresh();
         if (FindReplaceBar.Visibility == Visibility.Visible)
-            RecomputeFindMatches(selectNearest: false);
+        {
+            _findDebounceTimer.Stop();
+            _findDebounceTimer.Start();
+        }
     }
 
     private void UserControl_PreviewKeyDown(object sender, KeyEventArgs e)

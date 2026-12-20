@@ -159,16 +159,20 @@
                                             ValueChanged="SliderMasterVol_ValueChanged" />
                                 </DockPanel>
 
-                                <!-- Live Bioluminescent Peak Meter -->
+                                <!-- Live Bioluminescent Peak Meter (Zero-layout ScaleTransform) -->
                                 <Border Height="5"
                                         Background="{DynamicResource BrushPanelElevated}"
                                         CornerRadius="3"
                                         ClipToBounds="True">
                                     <Border x:Name="MasterPeakFill"
-                                            HorizontalAlignment="Left"
-                                            Width="0"
+                                            HorizontalAlignment="Stretch"
                                             Background="{DynamicResource BrushAccentPrimary}"
-                                            CornerRadius="3" />
+                                            CornerRadius="3"
+                                            RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="MasterPeakScale" ScaleX="0" />
+                                        </Border.RenderTransform>
+                                    </Border>
                                 </Border>
                             </StackPanel>
                         </Border>

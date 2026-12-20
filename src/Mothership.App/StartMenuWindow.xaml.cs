@@ -133,10 +133,13 @@ public partial class StartMenuWindow : Window
             _allApps = raw.Select(a => new StartAppItemVm(a, pinnedSet.Contains(a.AppUserModelId))).ToList();
             _appsLoaded = true;
             TxtAppCount.Text = $"{_allApps.Count} programs";
-            RefreshAllViews();
+            if (IsVisible)
+                RefreshAllViews();
         });
 
-        _ = LoadIconsInBackgroundAsync();
+        // Only extract icons lazily once the Start Menu is actually opened (zero startup UI thread work!)
+        if (IsVisible)
+            _ = LoadIconsInBackgroundAsync();
     }
 
     private async Task LoadIconsInBackgroundAsync()
@@ -214,7 +217,10 @@ public partial class StartMenuWindow : Window
         if (!_appsLoaded)
             _ = ReloadAppsAsync();
         else
+        {
             RefreshAllViews();
+            _ = LoadIconsInBackgroundAsync();
+        }
 
         Show();
         var hwnd = new WindowInteropHelper(this).EnsureHandle();

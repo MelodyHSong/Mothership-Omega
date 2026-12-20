@@ -1,40 +1,22 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using System.Windows.Threading;
 using Mothership.Core;
-using Mothership.Win32;
 
 namespace Mothership.App;
 
 /// <summary>
-/// Ultra-low-CPU ambient bioluminescent spore / starfield drift layer behind ClearGlass.
-/// Automatically pauses when hidden, minimized, disabled, or when a fullscreen game/video
-/// is detected on the primary monitor.
+/// Zero-CPU bioluminescent constellation & cosmic spore backdrop behind ClearGlass.
+/// Rendered once into a cached layer so AllowsTransparency="True" windows never suffer
+/// background UpdateLayeredWindow repaints during scrolling in Forge, Audio Deck, or Explorer.
 /// </summary>
 public sealed class AmbientStarfieldCanvas : Canvas
 {
-    private sealed class Mote
-    {
-        public required Ellipse Shape { get; init; }
-        public double X { get; set; }
-        public double Y { get; set; }
-        public double Vx { get; set; }
-        public double Vy { get; set; }
-        public double Phase { get; set; }
-        public double BaseOpacity { get; set; }
-        public int ColorSlot { get; init; } // 0=Primary, 1=Secondary, 2=WarmAlert
-    }
-
-    private const int MoteCount = 28;
-    private readonly List<Mote> _motes = [];
+    private const int MoteCount = 26;
+    private readonly List<(Ellipse Shape, int ColorSlot)> _motes = [];
     private readonly Random _rng = new(42);
-    private readonly DispatcherTimer _timer;
-    private int _tickCounter;
     private bool _enabled = true;
-    private bool _pausedForFullscreen;
     private bool _initialized;
 
     public AmbientStarfieldCanvas()
@@ -42,19 +24,18 @@ public sealed class AmbientStarfieldCanvas : Canvas
         IsHitTestVisible = false;
         ClipToBounds = true;
         Background = Brushes.Transparent;
-
-        _timer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromMilliseconds(55), // ~18 FPS gentle drift
-        };
-        _timer.Tick += OnTick;
+        CacheMode = new BitmapCache { EnableClearType = false, RenderAtScale = 1.0 };
 
         SizeChanged += (_, _) =>
         {
-            if (!_initialized && ActualWidth > 80 && ActualHeight > 80)
-                InitializeMotes();
+            if (ActualWidth > 80 && ActualHeight > 80)
+                RebuildMotes();
         };
-        IsVisibleChanged += (_, _) => UpdateTimerState();
+    }
+
+    public void NotifyUserInteraction()
+    {
+        // Static cached starfield emits 0 background repaints during interaction.
     }
 
     public void Configure(bool enabled, ThemeDefinition theme)
@@ -62,48 +43,46 @@ public sealed class AmbientStarfieldCanvas : Canvas
         _enabled = enabled;
         Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         ApplyThemeColors(theme);
-        UpdateTimerState();
     }
 
-    private void InitializeMotes()
+    private void RebuildMotes()
     {
+        if (_initialized && Math.Abs(ActualWidth - _lastW) < 40 && Math.Abs(ActualHeight - _lastH) < 40)
+            return;
+
         _initialized = true;
+        _lastW = ActualWidth;
+        _lastH = ActualHeight;
+
         Children.Clear();
         _motes.Clear();
 
+        var rng = new Random(42);
         double w = Math.Max(400, ActualWidth);
         double h = Math.Max(300, ActualHeight);
 
         for (int i = 0; i < MoteCount; i++)
         {
-            double size = 2.0 + _rng.NextDouble() * 4.2;
+            double size = 2.0 + rng.NextDouble() * 4.8;
             var el = new Ellipse
             {
                 Width = size,
                 Height = size,
                 IsHitTestVisible = false,
+                Opacity = 0.14 + rng.NextDouble() * 0.28,
             };
 
-            var mote = new Mote
-            {
-                Shape = el,
-                X = _rng.NextDouble() * w,
-                Y = _rng.NextDouble() * h,
-                Vx = (_rng.NextDouble() - 0.35) * 0.28,
-                Vy = -(0.12 + _rng.NextDouble() * 0.32),
-                Phase = _rng.NextDouble() * Math.PI * 2,
-                BaseOpacity = 0.14 + _rng.NextDouble() * 0.28,
-                ColorSlot = i % 3,
-            };
-
-            SetLeft(el, mote.X);
-            SetTop(el, mote.Y);
+            SetLeft(el, rng.NextDouble() * w);
+            SetTop(el, rng.NextDouble() * h);
             Children.Add(el);
-            _motes.Add(mote);
+            _motes.Add((el, i % 3));
         }
 
         ApplyThemeColors(null);
     }
+
+    private double _lastW;
+    private double _lastH;
 
     private void ApplyThemeColors(ThemeDefinition? theme)
     {
@@ -118,8 +97,8 @@ public sealed class AmbientStarfieldCanvas : Canvas
             : Color.FromRgb(242, 184, 102);
 
         Brush[] brushes = [MakeGlowBrush(c0), MakeGlowBrush(c1), MakeGlowBrush(c2)];
-        foreach (var m in _motes)
-            m.Shape.Fill = brushes[m.ColorSlot];
+        foreach (var (shape, slot) in _motes)
+            shape.Fill = brushes[slot];
     }
 
     private static RadialGradientBrush MakeGlowBrush(Color c)
@@ -140,55 +119,4 @@ public sealed class AmbientStarfieldCanvas : Canvas
 
     private static Color ResolveResourceColor(string key, Color fallback) =>
         Application.Current?.Resources[key] is Color c ? c : fallback;
-
-    private void UpdateTimerState()
-    {
-        bool shouldRun = _enabled && IsVisible;
-        if (shouldRun && !_timer.IsEnabled)
-            _timer.Start();
-        else if (!shouldRun && _timer.IsEnabled)
-            _timer.Stop();
-    }
-
-    private void OnTick(object? sender, EventArgs e)
-    {
-        if (!_enabled || !IsVisible)
-        {
-            _timer.Stop();
-            return;
-        }
-
-        // Check fullscreen gaming/video status every ~3 seconds (55 * 55ms ≈ 3s)
-        _tickCounter++;
-        if (_tickCounter % 55 == 0)
-        {
-            var owner = Window.GetWindow(this);
-            if (owner is null || owner.WindowState == WindowState.Minimized || !owner.IsVisible)
-                return;
-
-            var selfHwnd = new WindowInteropHelper(owner).Handle;
-            _pausedForFullscreen = FullscreenDetector.IsFullscreenAppOnPrimaryMonitor(selfHwnd);
-        }
-
-        if (_pausedForFullscreen || !_initialized) return;
-
-        double w = ActualWidth;
-        double h = ActualHeight;
-        if (w < 60 || h < 60) return;
-
-        double t = _tickCounter * 0.055;
-        foreach (var m in _motes)
-        {
-            m.X += m.Vx + Math.Sin(t * 0.6 + m.Phase) * 0.09;
-            m.Y += m.Vy;
-
-            if (m.Y < -10) { m.Y = h + 8; m.X = _rng.NextDouble() * w; }
-            if (m.X < -10) m.X = w + 8;
-            if (m.X > w + 10) m.X = -8;
-
-            SetLeft(m.Shape, m.X);
-            SetTop(m.Shape, m.Y);
-            m.Shape.Opacity = m.BaseOpacity * (0.65 + 0.35 * Math.Sin(t * 1.1 + m.Phase));
-        }
-    }
 }

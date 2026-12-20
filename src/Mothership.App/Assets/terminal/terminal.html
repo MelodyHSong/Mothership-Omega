@@ -178,6 +178,12 @@
       new ResizeObserver(scheduleFit).observe(document.getElementById('host'));
       window.addEventListener('resize', scheduleFit);
 
+      // Pause cursor blink when terminal is unfocused so WebView2 + CRT SVG blur emit 0 GPU frames
+      // while the user is scrolling/typing in Forge, Audio Deck, or Explorer!
+      window.addEventListener('blur', () => { term.options.cursorBlink = false; });
+      window.addEventListener('focus', () => { term.options.cursorBlink = true; });
+      term.options.cursorBlink = document.hasFocus();
+
       term.onData(data => post({ type: 'input', data }));
 
       // Ergonomic copy/paste

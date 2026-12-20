@@ -19,6 +19,7 @@ public partial class NativeTelemetryWidget : Window
 
     private WidgetConfig _config;
     private int _netTick;
+    private int _refreshInFlight;
     private bool _pingBusy;
     private bool _isDragging;
     private int _dragOffsetX;
@@ -34,8 +35,8 @@ public partial class NativeTelemetryWidget : Window
         _telemetry = telemetry;
         _onConfigUpdatedByDrag = onConfigUpdatedByDrag;
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _timer.Tick += (_, _) => RefreshMetrics();
+        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(1500) };
+        _timer.Tick += (_, _) => _ = RefreshMetricsAsync();
     }
 
     public void ApplyConfig(WidgetConfig config)
@@ -59,7 +60,7 @@ public partial class NativeTelemetryWidget : Window
 
         UpdateLayout();
         ApplyWin32Placement();
-        RefreshMetrics();
+        _ = RefreshMetricsAsync();
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -140,54 +141,78 @@ public partial class NativeTelemetryWidget : Window
         };
     }
 
-    private void RefreshMetrics()
+    private async Task RefreshMetricsAsync()
     {
-        var snap = _telemetry.CaptureSystemMetrics(_config.DiskDrive);
-        var fmt = _config.Time24h
-            ? (_config.ShowSeconds ? "HH:mm:ss" : "HH:mm")
-            : (_config.ShowSeconds ? "h:mm:ss tt" : "h:mm tt");
+        if (Interlocked.CompareExchange(ref _refreshInFlight, 1, 0) != 0)
+            return;
 
-        TxtTime.Text = snap.TimestampLocal.ToString(fmt);
-        TxtDate.Text = snap.TimestampLocal.ToString("ddd • MMM dd, yyyy");
-
-        BarCpu.Value = snap.CpuPercent;
-        TxtCpuVal.Text = $"{snap.CpuPercent:0}%";
-        BarCpu.Foreground = (Brush)Application.Current.Resources[
-            snap.CpuPercent >= 85 ? "BrushDestructive" : (snap.CpuPercent >= 65 ? "BrushWarmAlert" : "BrushSuccess")];
-
-        BarRam.Value = snap.RamPercent;
-        TxtRamVal.Text = $"{snap.RamUsedGb:0.0}/{snap.RamTotalGb:0} GB ({snap.RamPercent:0}%)";
-
-        BarDisk.Value = snap.DiskPercent;
-        TxtDiskVal.Text = $"{snap.DiskFreeGb:0} GB free ({snap.DiskPercent:0}%)";
-
-        TxtUptime.Text = $"UP {snap.UptimeDisplay}";
-
-        if (_config.ShowNetwork)
+        try
         {
-            var netSample = _visor.SampleBandwidthAndRecord();
-            TxtNetVal.Text = $"↓ {VisorTelemetryService.FormatSpeed(netSample.DownloadBytesPerSec)}  ↑ {VisorTelemetryService.FormatSpeed(netSample.UploadBytesPerSec)}";
-            TxtNetAlien.Text = _visor.PickKaomoji(_visor.CurrentHealth, _netTick / 6);
-            TxtNetPing.Text = _visor.CurrentLatencyMs >= 0 ? $"{_visor.CurrentLatencyMs:0}ms" : "OFFLINE";
-            var pingBrushKey = _visor.CurrentHealth switch
+            var cfg = _config;
+            var (snap, hasNet, dlSpeed, ulSpeed) = await Task.Run(() =>
             {
-                LinkHealth.Dropped => "BrushDestructive",
-                LinkHealth.Marginal => "BrushWarmAlert",
-                _ => "BrushSuccess",
-            };
-            if (Application.Current?.Resources[pingBrushKey] is Brush pb)
-                TxtNetPing.Foreground = pb;
-
-            _netTick++;
-            if (_netTick % 4 == 1 && !_pingBusy)
-            {
-                _pingBusy = true;
-                _ = Task.Run(async () =>
+                var sys = _telemetry.CaptureSystemMetrics(cfg.DiskDrive);
+                if (cfg.ShowNetwork)
                 {
-                    try { await _visor.ProbeLatencyAsync(); }
-                    finally { _pingBusy = false; }
-                });
-            }
+                    var net = _visor.SampleBandwidthAndRecord();
+                    return (sys, true, net.DownloadBytesPerSec, net.UploadBytesPerSec);
+                }
+                return (sys, false, 0.0, 0.0);
+            });
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                var fmt = cfg.Time24h
+                    ? (cfg.ShowSeconds ? "HH:mm:ss" : "HH:mm")
+                    : (cfg.ShowSeconds ? "h:mm:ss tt" : "h:mm tt");
+
+                TxtTime.Text = snap.TimestampLocal.ToString(fmt);
+                TxtDate.Text = snap.TimestampLocal.ToString("ddd • MMM dd, yyyy");
+
+                BarCpu.Value = snap.CpuPercent;
+                TxtCpuVal.Text = $"{snap.CpuPercent:0}%";
+                BarCpu.Foreground = (Brush)Application.Current.Resources[
+                    snap.CpuPercent >= 85 ? "BrushDestructive" : (snap.CpuPercent >= 65 ? "BrushWarmAlert" : "BrushSuccess")];
+
+                BarRam.Value = snap.RamPercent;
+                TxtRamVal.Text = $"{snap.RamUsedGb:0.0}/{snap.RamTotalGb:0} GB ({snap.RamPercent:0}%)";
+
+                BarDisk.Value = snap.DiskPercent;
+                TxtDiskVal.Text = $"{snap.DiskFreeGb:0} GB free ({snap.DiskPercent:0}%)";
+
+                TxtUptime.Text = $"UP {snap.UptimeDisplay}";
+
+                if (cfg.ShowNetwork && hasNet)
+                {
+                    TxtNetVal.Text = $"↓ {VisorTelemetryService.FormatSpeed(dlSpeed)}  ↑ {VisorTelemetryService.FormatSpeed(ulSpeed)}";
+                    TxtNetAlien.Text = _visor.PickKaomoji(_visor.CurrentHealth, _netTick / 6);
+                    TxtNetPing.Text = _visor.CurrentLatencyMs >= 0 ? $"{_visor.CurrentLatencyMs:0}ms" : "OFFLINE";
+                    var pingBrushKey = _visor.CurrentHealth switch
+                    {
+                        LinkHealth.Dropped => "BrushDestructive",
+                        LinkHealth.Marginal => "BrushWarmAlert",
+                        _ => "BrushSuccess",
+                    };
+                    if (Application.Current?.Resources[pingBrushKey] is Brush pb)
+                        TxtNetPing.Foreground = pb;
+
+                    _netTick++;
+                    if (_netTick % 4 == 1 && !_pingBusy)
+                    {
+                        _pingBusy = true;
+                        _ = Task.Run(async () =>
+                        {
+                            try { await _visor.ProbeLatencyAsync(); }
+                            finally { _pingBusy = false; }
+                        });
+                    }
+                }
+            }, DispatcherPriority.Background);
+        }
+        catch { }
+        finally
+        {
+            Interlocked.Exchange(ref _refreshInFlight, 0);
         }
     }
 

@@ -1,10 +1,10 @@
-﻿; ==============================================================================
+; ==============================================================================
 ; Møthership Ω v1.1.0 — Inno Setup 6 Windows Installer Script
 ; Author: Melody H. Song / Cassiopeia Studios
 ; ==============================================================================
 
 #define MyAppName "Møthership Ω"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.1.1"
 #define MyAppPublisher "Cassiopeia Studios"
 #define MyAppExeName "MothershipCommandDeck.exe"
 #define MyAppSlug "MothershipOmega"

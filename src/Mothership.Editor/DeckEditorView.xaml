@@ -171,6 +171,9 @@
                                       Background="Transparent"
                                       BorderThickness="0"
                                       Foreground="{DynamicResource BrushTextPrimary}"
+                                      VirtualizingStackPanel.IsVirtualizing="True"
+                                      VirtualizingStackPanel.VirtualizationMode="Recycling"
+                                      ScrollViewer.IsDeferredScrollingEnabled="False"
                                       ItemContainerStyle="{StaticResource ForgeTreeItem}"
                                       PreviewMouseRightButtonDown="FileTreeView_PreviewMouseRightButtonDown"
                                       ContextMenuOpening="FileTreeView_ContextMenuOpening">
@@ -426,6 +429,7 @@
                                                    LineNumbersForeground="{DynamicResource BrushTextMuted}"
                                                    FontFamily="{DynamicResource FontMono}"
                                                    FontSize="12.5"
+                                                   TextOptions.TextFormattingMode="Display"
                                                    ShowLineNumbers="True"
                                                    WordWrap="False"
                                                    TextChanged="CodeEditor_TextChanged" />
@@ -551,6 +555,8 @@
                                                  MaxHeight="240"
                                                  Background="Transparent"
                                                  BorderThickness="0"
+                                                 VirtualizingStackPanel.IsVirtualizing="True"
+                                                 VirtualizingStackPanel.VirtualizationMode="Recycling"
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                                  MouseDoubleClick="QuickOpenList_MouseDoubleClick">
                                             <ListBox.ItemContainerStyle>

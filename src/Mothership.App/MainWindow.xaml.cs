@@ -36,6 +36,9 @@ public partial class MainWindow : Window
     private readonly Func<bool> _toggleFloatingStartPill;
     private readonly Func<bool> _isFloatingStartPillVisible;
     private readonly System.Windows.Threading.DispatcherTimer _audioPillTimer;
+    private readonly System.Windows.Threading.DispatcherTimer _sessionSaveTimer;
+    private int _audioPillInFlight;
+    private string _lastAudioPillSig = "";
 
     private AppearanceSettings _appearance;
     private SidebarConfig _sidebar;
@@ -92,12 +95,30 @@ public partial class MainWindow : Window
         _toggleFloatingStartPill = toggleFloatingStartPill;
         _isFloatingStartPillVisible = isFloatingStartPillVisible;
 
-        _audio.AudioStateChanged += (_, _) => Dispatcher.BeginInvoke(RefreshAudioPill);
-        _audioPillTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        _audio.AudioStateChanged += (_, _) => _ = RefreshAudioPillAsync();
+        _audioPillTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(2.2),
+        };
         _audioPillTimer.Tick += (_, _) =>
         {
-            if (IsVisible) RefreshAudioPill();
+            if (IsVisible) _ = RefreshAudioPillAsync();
         };
+
+        _sessionSaveTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(1.2),
+        };
+        _sessionSaveTimer.Tick += (_, _) =>
+        {
+            _sessionSaveTimer.Stop();
+            SaveWorkspaceSessionNow(asyncWrite: true);
+        };
+
+        // Yield starfield repaints while user is actively scrolling, typing, or dragging sliders
+        PreviewMouseWheel += (_, _) => StarfieldLayer.NotifyUserInteraction();
+        PreviewKeyDown += (_, _) => StarfieldLayer.NotifyUserInteraction();
+        PreviewMouseDown += (_, _) => StarfieldLayer.NotifyUserInteraction();
 
         _themes.ThemeChanged += OnThemeChanged;
         _widgets.HudConfigChanged += (_, _) => Dispatcher.Invoke(RefreshWidgetControls);
@@ -277,7 +298,7 @@ public partial class MainWindow : Window
 
         OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, "Ω PS7");
         _ = _media.InitializeAsync();
-        RefreshAudioPill();
+        _ = RefreshAudioPillAsync();
         _audioPillTimer.Start();
         _isInitializing = false;
         UpdateStatusBar();
@@ -285,6 +306,13 @@ public partial class MainWindow : Window
     }
 
     public void SaveWorkspaceSession()
+    {
+        if (_isInitializing) return;
+        _sessionSaveTimer.Stop();
+        _sessionSaveTimer.Start();
+    }
+
+    private void SaveWorkspaceSessionNow(bool asyncWrite)
     {
         if (_isInitializing) return;
         try
@@ -298,7 +326,11 @@ public partial class MainWindow : Window
             state.ForgeWorkspaceRoot = forgeRoot;
             state.ForgeOpenFiles = forgeFiles;
             state.ForgeActiveFile = forgeActive;
-            WorkspaceSessionStore.Save(_db, state);
+
+            if (asyncWrite)
+                _ = Task.Run(() => { try { WorkspaceSessionStore.Save(_db, state); } catch { } });
+            else
+                WorkspaceSessionStore.Save(_db, state);
         }
         catch { }
     }
@@ -657,9 +689,13 @@ public partial class MainWindow : Window
                 _summonClipboard();
             else if (id == GlobalHotkeyRegistration.MicMuteHotkeyId)
             {
-                bool muted = _audio.ToggleMicMute();
-                RefreshAudioPill();
-                UpdateStatusBar(muted ? "🔇 Microphone MUTED (Ctrl+Shift+M)" : "🎙 Microphone LIVE (Ctrl+Shift+M)");
+                _ = Task.Run(() => _audio.ToggleMicMute()).ContinueWith(t =>
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        bool muted = t.IsCompletedSuccessfully && t.Result;
+                        _ = RefreshAudioPillAsync();
+                        UpdateStatusBar(muted ? "🔇 Microphone MUTED (Ctrl+Shift+M)" : "🎙 Microphone LIVE (Ctrl+Shift+M)");
+                    }));
             }
             else
                 _summonLauncher();
@@ -883,23 +919,53 @@ public partial class MainWindow : Window
     private void BtnMediaNext_Click(object sender, RoutedEventArgs e) => _ = _media.NextTrackAsync();
 
     // ------------------------------------------------------------------
-    // AUDIO PILL & QUICK-MIXER POPOVER
+    // AUDIO PILL & QUICK-MIXER POPOVER (100% NON-BLOCKING)
     // ------------------------------------------------------------------
-    private void RefreshAudioPill()
+    private async Task RefreshAudioPillAsync(bool forceFullPopup = false)
     {
+        if (Interlocked.CompareExchange(ref _audioPillInFlight, 1, 0) != 0)
+            return;
+
         try
         {
-            var snap = _audio.CaptureSnapshot(includeSessions: AudioQuickPopup.IsOpen);
-            TxtAudioPillIcon.Text = snap.IsMasterMuted ? "🔇" : (snap.MasterVolumePercent >= 60 ? "🔊" : (snap.MasterVolumePercent > 0 ? "🔉" : "🔈"));
-            TxtAudioPillIcon.Foreground = (System.Windows.Media.Brush)Application.Current.Resources[
-                snap.IsMasterMuted ? "BrushDestructive" : "BrushAccentPrimary"];
-            TxtAudioPillVol.Text = snap.IsMasterMuted ? "MUTE" : $"{snap.MasterVolumePercent}%";
-            TxtAudioPillMic.Text = snap.HasMic && snap.IsMicMuted ? "• 🎙✕" : "";
-
-            if (AudioQuickPopup.IsOpen)
-                PopulateAudioQuickPopup(snap);
+            bool popupOpen = forceFullPopup || AudioQuickPopup.IsOpen;
+            if (popupOpen)
+            {
+                var snap = await Task.Run(() => _audio.CaptureSnapshot(includeSessions: true));
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    ApplyAudioPillVisuals(snap.MasterVolumePercent, snap.IsMasterMuted, snap.HasMic, snap.IsMicMuted);
+                    if (AudioQuickPopup.IsOpen)
+                        PopulateAudioQuickPopup(snap);
+                }, System.Windows.Threading.DispatcherPriority.Background);
+            }
+            else
+            {
+                var quick = await Task.Run(() => _audio.CaptureQuickMasterSnapshot());
+                await Dispatcher.InvokeAsync(() =>
+                    ApplyAudioPillVisuals(quick.MasterVolumePercent, quick.IsMasterMuted, quick.HasMic, quick.IsMicMuted),
+                    System.Windows.Threading.DispatcherPriority.Background);
+            }
         }
         catch { }
+        finally
+        {
+            Interlocked.Exchange(ref _audioPillInFlight, 0);
+        }
+    }
+
+    private void ApplyAudioPillVisuals(int masterVol, bool isMasterMuted, bool hasMic, bool isMicMuted)
+    {
+        var sig = $"{masterVol}:{isMasterMuted}:{hasMic}:{isMicMuted}";
+        if (sig == _lastAudioPillSig)
+            return;
+        _lastAudioPillSig = sig;
+
+        TxtAudioPillIcon.Text = isMasterMuted ? "🔇" : (masterVol >= 60 ? "🔊" : (masterVol > 0 ? "🔉" : "🔈"));
+        TxtAudioPillIcon.Foreground = (System.Windows.Media.Brush)Application.Current.Resources[
+            isMasterMuted ? "BrushDestructive" : "BrushAccentPrimary"];
+        TxtAudioPillVol.Text = isMasterMuted ? "MUTE" : $"{masterVol}%";
+        TxtAudioPillMic.Text = hasMic && isMicMuted ? "• 🎙✕" : "";
     }
 
     private void PopulateAudioQuickPopup(AudioSnapshot snap)
@@ -933,8 +999,8 @@ public partial class MainWindow : Window
             };
             btn.Click += (_, _) =>
             {
-                _audio.SwitchDefaultDevice(d.Id);
-                RefreshAudioPill();
+                _ = Task.Run(() => _audio.SwitchDefaultDevice(d.Id)).ContinueWith(_ =>
+                    Dispatcher.BeginInvoke(() => _ = RefreshAudioPillAsync(forceFullPopup: true)));
             };
             QuickOutputDevicesPanel.Children.Add(btn);
         }
@@ -981,7 +1047,7 @@ public partial class MainWindow : Window
             {
                 int v = (int)Math.Round(args.NewValue);
                 pct.Text = $"{v}%";
-                _audio.SetSessionVolume(s.ProcessId, s.IsSystemSounds, v);
+                _ = Task.Run(() => _audio.SetSessionVolume(s.ProcessId, s.IsSystemSounds, v));
             };
 
             row.Children.Add(pct);
@@ -995,15 +1061,15 @@ public partial class MainWindow : Window
     {
         AudioQuickPopup.IsOpen = !AudioQuickPopup.IsOpen;
         if (AudioQuickPopup.IsOpen)
-            PopulateAudioQuickPopup(_audio.CaptureSnapshot(includeSessions: true));
+            _ = RefreshAudioPillAsync(forceFullPopup: true);
     }
 
     private void AudioPill_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton == MouseButton.Middle)
         {
-            _audio.ToggleMasterMute();
-            RefreshAudioPill();
+            _ = Task.Run(() => _audio.ToggleMasterMute()).ContinueWith(_ =>
+                Dispatcher.BeginInvoke(() => _ = RefreshAudioPillAsync()));
             e.Handled = true;
         }
     }
@@ -1011,9 +1077,13 @@ public partial class MainWindow : Window
     private void AudioPill_MouseWheel(object sender, MouseWheelEventArgs e)
     {
         int step = e.Delta > 0 ? 2 : -2;
-        int next = _audio.StepMasterVolume(step);
-        RefreshAudioPill();
-        UpdateStatusBar($"🔊 Master Volume: {next}%");
+        _ = Task.Run(() => _audio.StepMasterVolume(step)).ContinueWith(t =>
+            Dispatcher.BeginInvoke(() =>
+            {
+                _ = RefreshAudioPillAsync();
+                if (t.IsCompletedSuccessfully)
+                    UpdateStatusBar($"🔊 Master Volume: {t.Result}%");
+            }));
         e.Handled = true;
     }
 
@@ -1022,19 +1092,19 @@ public partial class MainWindow : Window
         if (_suppressQuickAudioSlider || _audio is null || TxtQuickMasterPct is null) return;
         int val = (int)Math.Round(e.NewValue);
         TxtQuickMasterPct.Text = $"{val}%";
-        _audio.SetMasterVolume(val);
+        _ = Task.Run(() => _audio.SetMasterVolume(val, notify: false));
     }
 
     private void BtnQuickMasterMute_Click(object sender, RoutedEventArgs e)
     {
-        _audio.ToggleMasterMute();
-        RefreshAudioPill();
+        _ = Task.Run(() => _audio.ToggleMasterMute()).ContinueWith(_ =>
+            Dispatcher.BeginInvoke(() => _ = RefreshAudioPillAsync(forceFullPopup: true)));
     }
 
     private void BtnQuickMicMute_Click(object sender, RoutedEventArgs e)
     {
-        _audio.ToggleMicMute();
-        RefreshAudioPill();
+        _ = Task.Run(() => _audio.ToggleMicMute()).ContinueWith(_ =>
+            Dispatcher.BeginInvoke(() => _ = RefreshAudioPillAsync(forceFullPopup: true)));
     }
 
     private void BtnOpenFullAudioDeck_Click(object sender, RoutedEventArgs e)
@@ -1075,7 +1145,8 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        SaveWorkspaceSession();
+        _sessionSaveTimer.Stop();
+        SaveWorkspaceSessionNow(asyncWrite: false);
         if (!_allowClose)
         {
             e.Cancel = true;

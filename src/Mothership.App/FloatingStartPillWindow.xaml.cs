@@ -17,6 +17,7 @@ public partial class FloatingStartPillWindow : Window, IDisposable
     private readonly Action<Point?> _summonStartMenu;
     private readonly Action _openAudioDeck;
     private readonly DispatcherTimer _syncTimer;
+    private int _refreshInFlight;
 
     public FloatingStartPillWindow(
         MothershipDatabase db,
@@ -31,10 +32,10 @@ public partial class FloatingStartPillWindow : Window, IDisposable
         _openAudioDeck = openAudioDeck;
 
         _audio.AudioStateChanged += OnAudioStateChanged;
-        _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        _syncTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2.5) };
         _syncTimer.Tick += (_, _) =>
         {
-            if (IsVisible) RefreshAudio();
+            if (IsVisible) _ = RefreshAudioAsync();
         };
     }
 
@@ -53,7 +54,7 @@ public partial class FloatingStartPillWindow : Window, IDisposable
             (int)Math.Round(Top * sy),
             (int)Math.Round(ActualWidth * sx),
             (int)Math.Round(ActualHeight * sy));
-        RefreshAudio();
+        _ = RefreshAudioAsync();
         _syncTimer.Start();
     }
 
@@ -92,20 +93,29 @@ public partial class FloatingStartPillWindow : Window, IDisposable
     private void OnAudioStateChanged(object? sender, EventArgs e)
     {
         if (IsVisible)
-            Dispatcher.BeginInvoke(RefreshAudio);
+            _ = RefreshAudioAsync();
     }
 
-    private void RefreshAudio()
+    private async Task RefreshAudioAsync()
     {
+        if (Interlocked.CompareExchange(ref _refreshInFlight, 1, 0) != 0)
+            return;
         try
         {
-            var snap = _audio.CaptureSnapshot(includeSessions: false);
-            TxtPillAudioIcon.Text = snap.IsMasterMuted ? "🔇" : (snap.MasterVolumePercent >= 60 ? "🔊" : "🔉");
-            TxtPillAudioIcon.Foreground = (Brush)Application.Current.Resources[
-                snap.IsMasterMuted ? "BrushDestructive" : "BrushAccentPrimary"];
-            TxtPillAudioVol.Text = snap.IsMasterMuted ? "MUTE" : $"{snap.MasterVolumePercent}%";
+            var quick = await Task.Run(() => _audio.CaptureQuickMasterSnapshot());
+            await Dispatcher.InvokeAsync(() =>
+            {
+                TxtPillAudioIcon.Text = quick.IsMasterMuted ? "🔇" : (quick.MasterVolumePercent >= 60 ? "🔊" : "🔉");
+                TxtPillAudioIcon.Foreground = (Brush)Application.Current.Resources[
+                    quick.IsMasterMuted ? "BrushDestructive" : "BrushAccentPrimary"];
+                TxtPillAudioVol.Text = quick.IsMasterMuted ? "MUTE" : $"{quick.MasterVolumePercent}%";
+            }, DispatcherPriority.Background);
         }
         catch { }
+        finally
+        {
+            Interlocked.Exchange(ref _refreshInFlight, 0);
+        }
     }
 
     private void DragHandle_MouseDown(object sender, MouseButtonEventArgs e)
@@ -129,16 +139,15 @@ public partial class FloatingStartPillWindow : Window, IDisposable
     {
         if (e.ChangedButton == MouseButton.Middle)
         {
-            _audio.ToggleMasterMute();
-            RefreshAudio();
+            _ = Task.Run(() => _audio.ToggleMasterMute()).ContinueWith(_ => _ = RefreshAudioAsync());
             e.Handled = true;
         }
     }
 
     private void AudioPill_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        _audio.StepMasterVolume(e.Delta > 0 ? 2 : -2);
-        RefreshAudio();
+        int step = e.Delta > 0 ? 2 : -2;
+        _ = Task.Run(() => _audio.StepMasterVolume(step)).ContinueWith(_ => _ = RefreshAudioAsync());
         e.Handled = true;
     }
 

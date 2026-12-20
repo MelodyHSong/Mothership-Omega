@@ -33,6 +33,14 @@ public sealed class AudioProfile
     [JsonPropertyName("micMuted")] public bool MicMuted { get; set; }
 }
 
+public sealed record AudioQuickSnapshot(
+    int MasterVolumePercent,
+    bool IsMasterMuted,
+    float MasterPeak,
+    int MicVolumePercent,
+    bool IsMicMuted,
+    bool HasMic);
+
 public sealed record AudioSnapshot(
     string DefaultOutputId,
     string DefaultOutputName,
@@ -64,6 +72,7 @@ public sealed class AudioControlService : IMMNotificationClient, IDisposable
     private readonly MothershipDatabase? _db;
     private readonly MMDeviceEnumerator _enumerator;
     private readonly Lock _lock = new();
+    private readonly Dictionary<uint, string> _pidNameCache = new();
     private bool _disposed;
 
     public event EventHandler? AudioStateChanged;
@@ -71,8 +80,53 @@ public sealed class AudioControlService : IMMNotificationClient, IDisposable
     public AudioControlService(MothershipDatabase? db = null)
     {
         _db = db;
-        _enumerator = new MMDeviceEnumerator();
+        // Construct MMDeviceEnumerator on an MTA thread so background Task.Run polls
+        // never marshal COM calls back across apartments onto the WPF STA UI thread!
+        _enumerator = Task.Run(() => new MMDeviceEnumerator()).GetAwaiter().GetResult();
         try { _enumerator.RegisterEndpointNotificationCallback(this); } catch { }
+    }
+
+    /// <summary>
+    /// Ultra-fast snapshot reading only default render/capture endpoints (no device/session enumeration).
+    /// Safe to call from background threads for status-bar pill & floating pill updates.
+    /// </summary>
+    public AudioQuickSnapshot CaptureQuickMasterSnapshot()
+    {
+        int masterVol = 0, micVol = 0;
+        bool masterMuted = false, micMuted = false, hasMic = false;
+        float masterPeak = 0f;
+
+        lock (_lock)
+        {
+            if (_disposed)
+                return new AudioQuickSnapshot(0, false, 0f, 0, false, false);
+
+            try
+            {
+                using var defOut = TryGetDefaultDevice(DataFlow.Render);
+                if (defOut is not null)
+                {
+                    masterVol = (int)Math.Round(defOut.AudioEndpointVolume.MasterVolumeLevelScalar * 100f);
+                    masterMuted = defOut.AudioEndpointVolume.Mute;
+                    try { masterPeak = Math.Clamp(defOut.AudioMeterInformation.MasterPeakValue, 0f, 1f); } catch { }
+                }
+            }
+            catch { }
+
+            try
+            {
+                using var defIn = TryGetDefaultDevice(DataFlow.Capture);
+                if (defIn is not null)
+                {
+                    hasMic = true;
+                    micVol = (int)Math.Round(defIn.AudioEndpointVolume.MasterVolumeLevelScalar * 100f);
+                    micMuted = defIn.AudioEndpointVolume.Mute;
+                }
+            }
+            catch { }
+        }
+
+        return new AudioQuickSnapshot(masterVol, masterMuted, masterPeak, micVol, micMuted, hasMic);
     }
 
     public AudioSnapshot CaptureSnapshot(bool includeSessions = true)
@@ -181,7 +235,7 @@ public sealed class AudioControlService : IMMNotificationClient, IDisposable
             outputs, inputs, sessions);
     }
 
-    public void SetMasterVolume(int percent)
+    public void SetMasterVolume(int percent, bool notify = true)
     {
         float scalar = Math.Clamp(percent, 0, 100) / 100f;
         lock (_lock)
@@ -196,7 +250,8 @@ public sealed class AudioControlService : IMMNotificationClient, IDisposable
             }
             catch { }
         }
-        AudioStateChanged?.Invoke(this, EventArgs.Empty);
+        if (notify)
+            AudioStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public int StepMasterVolume(int deltaPercent)
@@ -238,7 +293,7 @@ public sealed class AudioControlService : IMMNotificationClient, IDisposable
         return muted;
     }
 
-    public void SetMicVolume(int percent)
+    public void SetMicVolume(int percent, bool notify = true)
     {
         float scalar = Math.Clamp(percent, 0, 100) / 100f;
         lock (_lock)
@@ -251,7 +306,8 @@ public sealed class AudioControlService : IMMNotificationClient, IDisposable
             }
             catch { }
         }
-        AudioStateChanged?.Invoke(this, EventArgs.Empty);
+        if (notify)
+            AudioStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public bool SetMicMuted(bool muted)
@@ -422,7 +478,7 @@ public sealed class AudioControlService : IMMNotificationClient, IDisposable
         }
     }
 
-    private static void CollectSessions(MMDevice renderDevice, List<AudioSessionInfo> target)
+    private void CollectSessions(MMDevice renderDevice, List<AudioSessionInfo> target)
     {
         var byKey = new Dictionary<string, AudioSessionInfo>(StringComparer.OrdinalIgnoreCase);
         try
@@ -466,7 +522,7 @@ public sealed class AudioControlService : IMMNotificationClient, IDisposable
             .ThenBy(x => x.AppName, StringComparer.OrdinalIgnoreCase));
     }
 
-    private static string ResolveSessionAppName(AudioSessionControl session, uint pid)
+    private string ResolveSessionAppName(AudioSessionControl session, uint pid)
     {
         var disp = session.DisplayName?.Trim() ?? "";
         if (!string.IsNullOrWhiteSpace(disp) && !disp.StartsWith("@", StringComparison.Ordinal))
@@ -474,11 +530,18 @@ public sealed class AudioControlService : IMMNotificationClient, IDisposable
 
         if (pid > 0)
         {
+            if (_pidNameCache.TryGetValue(pid, out var cached))
+                return cached;
             try
             {
                 using var proc = Process.GetProcessById((int)pid);
                 if (!string.IsNullOrWhiteSpace(proc.ProcessName))
-                    return char.ToUpperInvariant(proc.ProcessName[0]) + proc.ProcessName[1..];
+                {
+                    var pretty = char.ToUpperInvariant(proc.ProcessName[0]) + proc.ProcessName[1..];
+                    if (_pidNameCache.Count > 128) _pidNameCache.Clear();
+                    _pidNameCache[pid] = pretty;
+                    return pretty;
+                }
             }
             catch { }
         }
