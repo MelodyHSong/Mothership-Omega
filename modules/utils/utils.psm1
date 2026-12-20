@@ -270,7 +270,7 @@ function Clear-MshipCache {
 
     Write-Host ""
     if ($foundDirs.Count -eq 0) {
-        Write-MshipLine "Workspace is spotless — no cache folders found under $rootPath." -Level Ok
+        Write-MshipLine "Workspace is spotless - no cache folders found under $rootPath." -Level Ok
         Write-Host ""
         return
     }

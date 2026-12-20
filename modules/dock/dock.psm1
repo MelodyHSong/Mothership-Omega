@@ -1,8 +1,8 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: modules/dock/dock.psm1
-# Description: Project Dock — bookmark, scan, & fuzzy-jump between workspaces.
+# Description: Project Dock - bookmark, scan, & fuzzy-jump between workspaces.
 # ==============================================================================
 
 function Get-MshipDockPath {
@@ -79,7 +79,7 @@ function Invoke-MshipDock {
                 Value  = $p
             }
         }
-        $chosen = Show-MshipMenu -Title "Project Dock — Jump to Workspace" -Items $menuItems
+        $chosen = Show-MshipMenu -Title "Project Dock - Jump to Workspace" -Items $menuItems
         if ($chosen) {
             if (Test-Path -LiteralPath $chosen.path) {
                 Set-Location -LiteralPath $chosen.path
@@ -209,7 +209,7 @@ function Invoke-MshipDock {
                 $added++
             }
             Save-MshipDock -Projects $projects
-            Write-MshipLine "Scanned '$($resolved.ProviderPath)' — added $added new project(s)." -Level Ok
+            Write-MshipLine "Scanned '$($resolved.ProviderPath)' - added $added new project(s)." -Level Ok
         }
         "help" {
             Write-Host ""

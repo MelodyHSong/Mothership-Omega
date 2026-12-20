@@ -33,7 +33,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$pub = (Resolve-Path '%PUB_DIR%').ProviderPath; " ^
   "$utf8 = New-Object System.Text.UTF8Encoding($false); " ^
   "foreach ($f in @('bootstrap.ps1','config.json','tools.json','LICENSE')) { if (Test-Path $f) { Copy-Item -LiteralPath $f -Destination $pub -Force } }; " ^
-  "foreach ($d in @('assets','core','modules','themes','tools')) { if (Test-Path $d) { Copy-Item -LiteralPath $d -Destination (Join-Path $pub $d) -Recurse -Force } }; " ^
+  "foreach ($d in @('assets','core','modules','themes','tools')) { if (Test-Path $d) { $dst = Join-Path $pub $d; New-Item -ItemType Directory -Path $dst -Force | Out-Null; Copy-Item -Path (Join-Path $d '*') -Destination $dst -Recurse -Force } }; " ^
   "$dock = ([ordered]@{ projects = @() } | ConvertTo-Json -Depth 4); " ^
   "[System.IO.File]::WriteAllText((Join-Path $pub 'dock.json'), $dock + [Environment]::NewLine, $utf8); " ^
   "$wDir = Join-Path $pub 'widgets'; New-Item -ItemType Directory -Path $wDir -Force | Out-Null; " ^

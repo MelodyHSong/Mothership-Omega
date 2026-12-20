@@ -42,6 +42,9 @@
     <Resource Include="..\..\assets\app_icon.png" Link="Assets\app_icon.png" />
     <Resource Include="..\..\assets\gold-sakura.png" Link="Assets\gold-sakura.png" />
     <Resource Include="..\..\assets\paper-saucer-logo.png" Link="Assets\paper-saucer-logo.png" />
+    <Content Include="..\..\assets\app_icon.png" Link="Assets\app_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\gold-sakura.png" Link="Assets\gold-sakura.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\paper-saucer-logo.png" Link="Assets\paper-saucer-logo.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\terminal\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

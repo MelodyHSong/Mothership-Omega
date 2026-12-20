@@ -57,7 +57,7 @@ function New-MshipVenv {
 
     $req = Join-Path (Get-Location).ProviderPath "requirements.txt"
     if (-not $NoInstall -and (Test-Path -LiteralPath $req)) {
-        Write-MshipLine "Found requirements.txt — installing dependencies..." -Level Info
+        Write-MshipLine "Found requirements.txt - installing dependencies..." -Level Info
         & python -m pip install -r $req
     }
 }
@@ -77,7 +77,7 @@ function Get-MshipVenvInfo {
     }
 
     $ver = (& $py.Source --version 2>&1) -join ''
-    $venvState = if ($env:VIRTUAL_ENV) { $env:VIRTUAL_ENV } else { "(global — no venv active)" }
+    $venvState = if ($env:VIRTUAL_ENV) { $env:VIRTUAL_ENV } else { "(global - no venv active)" }
     $pkgCount = 0
     try {
         $pkgs = & $py.Source -m pip list --format=freeze 2>$null

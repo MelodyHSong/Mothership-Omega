@@ -2,7 +2,7 @@
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: modules/forge/forge.psm1
-# Description: Project Forge — scaffolds new desktop tools directly from
+# Description: Project Forge - scaffolds new desktop tools directly from
 #              Cassiopeia Studios' _DesktopToolTemplate.
 # ==============================================================================
 

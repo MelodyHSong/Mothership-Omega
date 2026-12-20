@@ -152,7 +152,12 @@
             </Border>
 
             <!-- Row 4: Main Scrollable Content (Pinned Grid + Recents + All Programs) -->
-            <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+            <ScrollViewer x:Name="MainScrollViewer"
+                          Grid.Row="4"
+                          Background="Transparent"
+                          VerticalScrollBarVisibility="Auto"
+                          Padding="0,0,4,0"
+                          PreviewMouseWheel="MainScrollViewer_PreviewMouseWheel">
                 <StackPanel>
                     <!-- Pinned Programs Grid -->
                     <StackPanel x:Name="PinnedSection" Margin="0,0,0,12">

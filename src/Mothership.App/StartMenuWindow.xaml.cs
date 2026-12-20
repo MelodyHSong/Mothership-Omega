@@ -502,6 +502,15 @@ public partial class StartMenuWindow : Window
             DragMove();
     }
 
+    private void MainScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) return;
+        // Intercept wheel events before the inner ListBox's disabled ScrollViewer swallows them
+        double target = MainScrollViewer.VerticalOffset - (e.Delta * 0.65);
+        MainScrollViewer.ScrollToVerticalOffset(Math.Clamp(target, 0, MainScrollViewer.ScrollableHeight));
+        e.Handled = true;
+    }
+
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshAllViews();
     private void AllAppsList_MouseDoubleClick(object sender, MouseButtonEventArgs e) { if (AllAppsList.SelectedItem is StartAppItemVm vm) LaunchVm(vm); }
     private void AppRow_Click(object sender, MouseButtonEventArgs e) { if (sender is FrameworkElement { Tag: StartAppItemVm vm }) LaunchVm(vm); }

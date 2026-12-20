@@ -398,25 +398,39 @@ public partial class SettingsView : UserControl
     private void BtnResetWatermark_Click(object sender, RoutedEventArgs e)
     {
         _appearance.WatermarkImagePath = "";
+        _appearance.WatermarkEnabled = true;
+        ChkWatermark.IsChecked = true;
         RefreshWatermarkPreview();
         CommitAppearance();
+        FlashStatus("☆ Watermark -> Ω >_ Logo");
     }
 
     private void BtnWatermarkSakura_Click(object sender, RoutedEventArgs e) =>
-        ApplyBuiltInWatermarkAsset("gold-sakura.png");
+        ApplyBuiltInWatermarkAsset("gold-sakura.png", "✿ Gold Sakura");
 
     private void BtnWatermarkSaucer_Click(object sender, RoutedEventArgs e) =>
-        ApplyBuiltInWatermarkAsset("paper-saucer-logo.png");
+        ApplyBuiltInWatermarkAsset("paper-saucer-logo.png", "🛸 Paper Saucer");
 
-    private void ApplyBuiltInWatermarkAsset(string fileName)
+    private void ApplyBuiltInWatermarkAsset(string fileName, string label)
     {
-        var path = Path.Combine(MothershipPaths.AssetsDir, fileName);
-        if (!File.Exists(path)) return;
+        var candidates = new[]
+        {
+            Path.Combine(MothershipPaths.AssetsDir, fileName),
+            Path.Combine(AppContext.BaseDirectory, "Assets", fileName),
+            Path.Combine(AppContext.BaseDirectory, "assets", fileName),
+        };
+        var path = candidates.FirstOrDefault(File.Exists);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            FlashStatus($"! Watermark asset '{fileName}' not found");
+            return;
+        }
         _appearance.WatermarkImagePath = path;
         _appearance.WatermarkEnabled = true;
         ChkWatermark.IsChecked = true;
         RefreshWatermarkPreview();
         CommitAppearance();
+        FlashStatus($"☆ Watermark -> {label}");
     }
 
     private void BtnOpenPaperSaucer_Click(object sender, RoutedEventArgs e) => OpenExternalUrl("https://papersaucer.com");
