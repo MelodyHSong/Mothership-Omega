@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: core/Mothership.psm1
@@ -76,6 +76,10 @@ Export-ModuleMember -Function @(
     "Get-MshipAnsi",
     "Get-MshipReset",
     "Format-MshipText",
+    "Format-MshipLink",
+    "Format-MshipAction",
+    "Format-MshipBayAction",
+    "Format-MshipPathLink",
     "Write-MshipLine",
     "Show-MshipHud",
     "Show-MshipGreeting",

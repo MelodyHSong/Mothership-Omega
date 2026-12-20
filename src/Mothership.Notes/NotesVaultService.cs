@@ -65,8 +65,8 @@ public sealed class NotesVaultService
                 return siblingNotes;
         }
 
-        // Fallback to local Møthership Ω notes directory
-        return Path.Combine(MothershipPaths.Root, "notes");
+        // Fallback to writable user notes directory (%LOCALAPPDATA%\MothershipOmega\notes in installed mode)
+        return Path.Combine(MothershipPaths.UserConfigRoot, "notes");
     }
 
     public void SetVaultDirectory(string path)

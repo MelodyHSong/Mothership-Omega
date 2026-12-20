@@ -238,6 +238,68 @@
                             <TextBlock x:Name="TxtFontSz" Text="11pt" FontFamily="{DynamicResource FontMono}" FontSize="11" Foreground="{DynamicResource BrushAccentPrimary}" Margin="6,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </WrapPanel>
+
+                    <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,6,0,10" />
+
+                    <!-- Terminal Greeting & Startup Landing Pad -->
+                    <WrapPanel Margin="0,0,0,6">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,16,6" VerticalAlignment="Center">
+                            <TextBlock Text="Greeting Mascot:" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox x:Name="ComboGreetingStyle" Width="170" SelectionChanged="ShellGreeting_Changed">
+                                <ComboBoxItem Content="saucer" />
+                                <ComboBoxItem Content="copilot" />
+                                <ComboBoxItem Content="sakura" />
+                                <ComboBoxItem Content="minimal" />
+                                <ComboBoxItem Content="off" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,16,6" VerticalAlignment="Center">
+                            <TextBlock Text="Pilot Name:" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="TxtPilotName"
+                                     Width="130"
+                                     Padding="6,3"
+                                     Background="{DynamicResource BrushCanvas}"
+                                     Foreground="{DynamicResource BrushTextPrimary}"
+                                     BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                     ToolTip="Optional display name in terminal greeting (blank uses your Windows username)"
+                                     LostFocus="TxtPilotName_LostFocus" />
+                        </StackPanel>
+
+                        <CheckBox x:Name="ChkStatusClock24h"
+                                  Content="24-Hour Status Bar Clock"
+                                  VerticalAlignment="Center"
+                                  Click="AppearanceCheck_Changed" />
+                    </WrapPanel>
+
+                    <WrapPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,12,4" VerticalAlignment="Center">
+                            <TextBlock Text="Startup Landing Pad:" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                            <ComboBox x:Name="ComboStartupFolder" Width="150" SelectionChanged="AppearanceControl_Changed">
+                                <ComboBoxItem Content="Desktop" />
+                                <ComboBoxItem Content="Home" />
+                                <ComboBoxItem Content="MothershipRoot" />
+                                <ComboBoxItem Content="LastSession" />
+                                <ComboBoxItem Content="Custom" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <Button x:Name="BtnBrowseStartupFolder"
+                                Content="📁 Choose Folder..."
+                                Style="{StaticResource SetBtn}"
+                                Padding="9,3"
+                                Margin="0,0,10,4"
+                                Click="BtnBrowseStartupFolder_Click" />
+
+                        <TextBlock x:Name="TxtStartupFolderPreview"
+                                   Text="~\Desktop"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10.5"
+                                   Foreground="{DynamicResource BrushTextMuted}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxWidth="320" />
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
@@ -452,7 +514,7 @@
                                    FontSize="13.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource BrushAccentPrimary}"
                                    VerticalAlignment="Center" />
-                        <TextBlock Text="v1.1.2  •  .NET 10 LTS"
+                        <TextBlock Text="v1.1.3  •  .NET 10 LTS"
                                    FontFamily="{DynamicResource FontMono}"
                                    FontSize="10.5"
                                    Foreground="{DynamicResource BrushTextMuted}"

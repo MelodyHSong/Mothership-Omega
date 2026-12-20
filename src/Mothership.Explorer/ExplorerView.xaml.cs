@@ -30,7 +30,15 @@ public partial class ExplorerView : UserControl
     private bool _isDragging;
     private ListViewItem? _highlightedDropRow;
 
-    public string CurrentDirectory => ActiveTab?.CurrentPath ?? MothershipPaths.Root;
+    private string? _defaultDirectory;
+
+    public string CurrentDirectory => ActiveTab?.CurrentPath ?? _defaultDirectory ?? MothershipPaths.Root;
+
+    public void SetDefaultDirectory(string path)
+    {
+        if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+            _defaultDirectory = path;
+    }
 
     public Func<string?>? GetOtherPaneDirectory { get; set; }
     public Action? RefreshOtherPane { get; set; }
@@ -134,7 +142,10 @@ public partial class ExplorerView : UserControl
         if (_tabs.Count == 0)
         {
             RefreshFavorites();
-            OpenNewTab(MothershipPaths.Root);
+            var startDir = (!string.IsNullOrWhiteSpace(_defaultDirectory) && Directory.Exists(_defaultDirectory))
+                ? _defaultDirectory
+                : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            OpenNewTab(Directory.Exists(startDir) ? startDir : MothershipPaths.Root);
         }
     }
 

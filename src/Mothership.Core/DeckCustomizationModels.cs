@@ -26,6 +26,31 @@ public sealed class AppearanceSettings
     [JsonPropertyName("terminalFontFamily")] public string TerminalFontFamily { get; set; } = "Cascadia Code";
     [JsonPropertyName("terminalFontSize")] public int TerminalFontSize { get; set; } = 11;
 
+    // Startup Landing Pad & Status Bar Clock
+    [JsonPropertyName("startupFolderMode")] public string StartupFolderMode { get; set; } = "Desktop"; // Desktop | Home | MothershipRoot | LastSession | Custom
+    [JsonPropertyName("startupCustomFolder")] public string StartupCustomFolder { get; set; } = "";
+    [JsonPropertyName("statusClock24h")] public bool StatusClock24h { get; set; } = false;
+
+    public string ResolveStartupFolder(string? lastSessionFolder = null)
+    {
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var fallback = Directory.Exists(desktop) ? desktop : (Directory.Exists(home) ? home : MothershipPaths.Root);
+
+        return (StartupFolderMode ?? "Desktop").Trim() switch
+        {
+            "Home" => Directory.Exists(home) ? home : fallback,
+            "MothershipRoot" => Directory.Exists(MothershipPaths.Root) ? MothershipPaths.Root : fallback,
+            "LastSession" => (!string.IsNullOrWhiteSpace(lastSessionFolder) && Directory.Exists(lastSessionFolder))
+                ? lastSessionFolder
+                : fallback,
+            "Custom" => (!string.IsNullOrWhiteSpace(StartupCustomFolder) && Directory.Exists(StartupCustomFolder))
+                ? StartupCustomFolder
+                : fallback,
+            _ => fallback,
+        };
+    }
+
     public string ResolveWatermarkPath()
     {
         if (!string.IsNullOrWhiteSpace(WatermarkImagePath) && File.Exists(WatermarkImagePath))

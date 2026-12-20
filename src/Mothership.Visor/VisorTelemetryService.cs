@@ -108,7 +108,7 @@ public sealed class VisorTelemetryService
             if (File.Exists(sibling))
                 return sibling;
         }
-        return Path.Combine(MothershipPaths.Root, "visor-data.json");
+        return Path.Combine(MothershipPaths.UserConfigRoot, "visor-data.json");
     }
 
     public void LoadLore()

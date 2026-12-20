@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: modules/dock/dock.psm1
@@ -6,6 +6,9 @@
 # ==============================================================================
 
 function Get-MshipDockPath {
+    if ($env:MSHIP_CONFIG_ROOT -and (Test-Path -LiteralPath $env:MSHIP_CONFIG_ROOT)) {
+        return Join-Path $env:MSHIP_CONFIG_ROOT "dock.json"
+    }
     return Join-Path (Get-MshipRoot) "dock.json"
 }
 
@@ -92,7 +95,8 @@ function Invoke-MshipDock {
     switch ($cmd) {
         "list" {
             Write-Host ""
-            Write-Host ("  " + (Format-MshipText "$($g.Star) Docked Projects ($($projects.Count))" "Gold" -Bold))
+            $projWord = if ($projects.Count -eq 1) { "Project" } else { "Projects" }
+            Write-Host ("  " + (Format-MshipText "$($g.Star) Docked $projWord ($($projects.Count))" "Gold" -Bold))
             Write-Host ""
             if ($projects.Count -eq 0) {
                 Write-MshipLine "No projects docked yet. Use 'dock add [name]'." -Level Muted
@@ -100,9 +104,17 @@ function Invoke-MshipDock {
                 foreach ($p in $projects) {
                     $ok = Test-Path -LiteralPath $p.path
                     $mark = if ($ok) { Format-MshipText $g.Check "Mint" } else { Format-MshipText $g.Cross "Coral" }
-                    $nm = Format-MshipText ($p.name.PadRight(20)) "Peach" -Bold
-                    $pt = Format-MshipText $p.path "Muted"
-                    Write-Host "  $mark $nm $pt"
+                    $pad = " " * [Math]::Max(1, 20 - $p.name.Length)
+                    $nm = (Format-MshipAction -Text $p.name -Command ("dock " + $p.name) -Color "Peach" -Bold) + $pad
+                    $pt = if ($ok) {
+                        Format-MshipPathLink -Text $p.path -Path $p.path -Kind "open" -Color "Muted"
+                    } else {
+                        Format-MshipText $p.path "Muted"
+                    }
+                    $forgeChip = if ($ok -and $env:MSHIP_IN_DECK -eq "1") {
+                        "  " + (Format-MshipPathLink -Text "[Forge]" -Path $p.path -Kind "forge" -Color "Mint")
+                    } else { "" }
+                    Write-Host "  $mark $nm $pt$forgeChip"
                 }
             }
             Write-Host ""

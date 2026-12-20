@@ -364,6 +364,13 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <TextBlock x:Name="TxtEmptyDockHint"
+                                               Text="Click + to pin a workspace folder"
+                                               FontFamily="{DynamicResource FontUi}"
+                                               FontSize="10.5"
+                                               Foreground="{DynamicResource BrushTextMuted}"
+                                               Margin="4,2,4,4"
+                                               Visibility="Collapsed" />
                                     <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="0,6,0,0" />
                                 </StackPanel>
 
@@ -566,7 +573,7 @@
                 </Grid>
             </Grid>
 
-            <!-- Bottom Status Strip (Left Telemetry • Center Now-Playing SMTC Pill • Right Engine Info) -->
+            <!-- Bottom Status Strip (Left Theme & Tabs • Center Media + Audio Pills • Right Live Date & Clock) -->
             <Border Grid.Row="2"
                     Background="{DynamicResource BrushPanel}"
                     BorderBrush="{DynamicResource BrushBorderSubtle}"
@@ -581,12 +588,16 @@
 
                     <TextBlock x:Name="TxtStatusLeft"
                                Grid.Column="0"
-                               Text="☆ Bioluminescent Dusk  •  ClearGlass"
+                               Text="☆ Bioluminescent Dusk  •  1 tab"
                                FontFamily="{DynamicResource FontUi}"
                                FontSize="11"
                                Foreground="{DynamicResource BrushTextSecondary}"
                                TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center" />
+                               HorizontalAlignment="Left"
+                               VerticalAlignment="Center"
+                               Cursor="Hand"
+                               MouseLeftButtonUp="TxtStatusLeft_Click"
+                               ToolTip="Click to open Theme &amp; Customization Settings" />
 
                     <!-- Center Strip: Now-Playing SMTC Pill + Compact Audio Volume Pill -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
@@ -749,14 +760,31 @@
                         </Popup>
                     </StackPanel>
 
-                    <TextBlock x:Name="TxtStatusRight"
-                               Grid.Column="2"
-                               Text="Cozy Alien Glass • CRT Overlay • .NET 10 LTS"
-                               FontFamily="{DynamicResource FontMono}"
-                               FontSize="10"
-                               Foreground="{DynamicResource BrushTextMuted}"
-                               HorizontalAlignment="Right"
-                               VerticalAlignment="Center" />
+                    <Border Grid.Column="2"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Background="Transparent"
+                            Padding="6,2"
+                            Cursor="Hand"
+                            MouseLeftButtonUp="TxtStatusClock_Click"
+                            ToolTip="Click: Toggle 12h / 24h clock  •  Right-click: Quick Widgets &amp; Settings">
+                        <Border.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="🕒 Toggle 12h / 24h Clock" Click="MenuClockToggle24h_Click" />
+                                <Separator />
+                                <MenuItem Header="✦ Toggle Telemetry HUD Widget" Click="BtnWidgetToggle_Click" />
+                                <MenuItem Header="🌱 Toggle Focus Terrarium Widget" Click="BtnFocusToggle_Click" />
+                                <Separator />
+                                <MenuItem Header="☾ Open Settings Studio" Click="BtnModeSettings_Click" />
+                            </ContextMenu>
+                        </Border.ContextMenu>
+                        <TextBlock x:Name="TxtStatusClock"
+                                   Text="Sun, Dec 20  •  10:15 AM"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10.5"
+                                   Foreground="{DynamicResource BrushTextSecondary}"
+                                   VerticalAlignment="Center" />
+                    </Border>
                 </Grid>
             </Border>
         </Grid>

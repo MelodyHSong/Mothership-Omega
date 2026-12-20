@@ -1,12 +1,13 @@
 {
   "app_name": "Møthership Ω",
   "slug": "mothership",
-  "version": "1.0.0",
+  "version": "1.1.3",
   "shell": {
     "preferred": "auto",
     "set_tab_title": true,
     "show_greeting": true,
-    "greeting_style": "hud"
+    "greeting_style": "saucer",
+    "pilot_name": ""
   },
   "theme": {
     "palette": "warm_cosmic",
@@ -27,22 +28,22 @@
     "disabled": []
   },
   "startup": {
-    "enabled": true,
+    "enabled": false,
     "launch_overlay": true,
     "launch_deck": false,
-    "launch_terminal": true
+    "launch_terminal": false
   },
   "overlay": {
-    "enabled": true,
-    "monitor": 1,
+    "enabled": false,
+    "monitor": 0,
     "anchor": "top-right",
     "size": "compact",
     "scale": 1.0,
-    "margin_x": 16,
+    "margin_x": 24,
     "margin_y": 24,
-    "custom_x": 3208,
-    "custom_y": 1512,
-    "opacity": 0.43,
+    "custom_x": 40,
+    "custom_y": 40,
+    "opacity": 0.9,
     "clickthrough": true,
     "always_on_top": true,
     "refresh_ms": 1000,

@@ -29,6 +29,8 @@ public partial class CozyGlassTerminalControl : UserControl, IDisposable
     private bool _termReady;
     private bool _disposed;
 
+    public event EventHandler<string>? LinkActivated;
+
     public CozyGlassTerminalControl(
         TerminalProfileKind kind,
         string? workingDirectory,
@@ -137,6 +139,14 @@ public partial class CozyGlassTerminalControl : UserControl, IDisposable
                         short cols = (short)Math.Clamp(c.GetInt32(), 20, 400);
                         short rows = (short)Math.Clamp(r.GetInt32(), 5, 160);
                         _pty?.Resize(cols, rows);
+                    }
+                    break;
+                }
+                case "link":
+                {
+                    if (root.TryGetProperty("uri", out var uriProp) && uriProp.GetString() is { Length: > 0 } uri)
+                    {
+                        LinkActivated?.Invoke(this, uri);
                     }
                     break;
                 }

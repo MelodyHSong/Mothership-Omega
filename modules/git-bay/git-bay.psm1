@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: modules/git-bay/git-bay.psm1
@@ -44,6 +44,7 @@ function Get-MshipGitStatus {
     $header = "  $(Format-MshipText "$($g.Star) Git" 'Gold' -Bold)  $(Format-MshipText $branch 'Mint' -Bold)"
     if ($upstream) { $header += "  $(Format-MshipText "$($g.Arrow) $upstream" 'Muted')" }
     if ($ab)       { $header += "  $(Format-MshipText "($ab)" 'Sky')" }
+    $header += "   " + (Format-MshipAction -Text "[Log]" -Command "gl" -Color "Lavender")
     Write-Host $header
     Write-Host ""
 
@@ -53,17 +54,34 @@ function Get-MshipGitStatus {
         return
     }
 
+    $repoRoot = (git rev-parse --show-toplevel 2>$null)
+    if ($repoRoot) { $repoRoot = $repoRoot.Trim().Replace('/', '\') } else { $repoRoot = (Get-Location).ProviderPath }
+
     if ($staged.Count -gt 0) {
         Write-Host ("  " + (Format-MshipText "Staged ($($staged.Count))" "Mint" -Bold))
-        foreach ($s in $staged) { Write-Host ("    " + (Format-MshipText "+ $s" "Mint")) }
+        foreach ($s in $staged) {
+            $rel = if ($s.Length -gt 2) { $s.Substring(2).Trim() } else { $s }
+            $full = Join-Path $repoRoot ($rel.Replace('/', '\'))
+            $item = if (Test-Path -LiteralPath $full) { Format-MshipPathLink -Text "+ $s" -Path $full -Kind "forge" -Color "Mint" } else { Format-MshipText "+ $s" "Mint" }
+            Write-Host "    $item"
+        }
     }
     if ($modified.Count -gt 0) {
         Write-Host ("  " + (Format-MshipText "Modified ($($modified.Count))" "Peach" -Bold))
-        foreach ($m in $modified) { Write-Host ("    " + (Format-MshipText "* $m" "Peach")) }
+        foreach ($m in $modified) {
+            $rel = if ($m.Length -gt 2) { $m.Substring(2).Trim() } else { $m }
+            $full = Join-Path $repoRoot ($rel.Replace('/', '\'))
+            $item = if (Test-Path -LiteralPath $full) { Format-MshipPathLink -Text "* $m" -Path $full -Kind "forge" -Color "Peach" } else { Format-MshipText "* $m" "Peach" }
+            Write-Host "    $item"
+        }
     }
     if ($untracked.Count -gt 0) {
         Write-Host ("  " + (Format-MshipText "Untracked ($($untracked.Count))" "Lavender" -Bold))
-        foreach ($u in $untracked) { Write-Host ("    " + (Format-MshipText "? $u" "Lavender")) }
+        foreach ($u in $untracked) {
+            $full = Join-Path $repoRoot ($u.Replace('/', '\'))
+            $item = if (Test-Path -LiteralPath $full) { Format-MshipPathLink -Text "? $u" -Path $full -Kind "forge" -Color "Lavender" } else { Format-MshipText "? $u" "Lavender" }
+            Write-Host "    $item"
+        }
     }
     Write-Host ""
 }

@@ -1,8 +1,8 @@
 @echo off
 setlocal
-title Mothership Omega v1.1.2 - Release Packager
+title Mothership Omega v1.1.3 - Release Packager
 
-set "VERSION=1.1.2"
+set "VERSION=1.1.3"
 set "PUB_DIR=dist\win-x64"
 set "PORTABLE_STAGING=dist\portable-staging"
 set "ZIP_OUT=dist\MothershipOmega-v%VERSION%-win-x64-Portable.zip"
@@ -28,11 +28,19 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo.
-echo [2/4] Bundling PowerShell workbench, themes, widgets, assets, and CLI shims...
+echo [2/4] Bundling PowerShell workbench, themes, clean factory defaults, assets, and CLI shims...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$pub = Resolve-Path '%PUB_DIR%'; " ^
-  "foreach ($f in @('bootstrap.ps1','config.json','dock.json','tools.json','LICENSE')) { if (Test-Path $f) { Copy-Item -LiteralPath $f -Destination $pub -Force } }; " ^
-  "foreach ($d in @('assets','core','modules','themes','widgets','tools')) { if (Test-Path $d) { Copy-Item -LiteralPath $d -Destination (Join-Path $pub $d) -Recurse -Force } }; " ^
+  "$pub = (Resolve-Path '%PUB_DIR%').ProviderPath; " ^
+  "$utf8 = New-Object System.Text.UTF8Encoding($false); " ^
+  "foreach ($f in @('bootstrap.ps1','config.json','tools.json','LICENSE')) { if (Test-Path $f) { Copy-Item -LiteralPath $f -Destination $pub -Force } }; " ^
+  "foreach ($d in @('assets','core','modules','themes','tools')) { if (Test-Path $d) { Copy-Item -LiteralPath $d -Destination (Join-Path $pub $d) -Recurse -Force } }; " ^
+  "$dock = ([ordered]@{ projects = @() } | ConvertTo-Json -Depth 4); " ^
+  "[System.IO.File]::WriteAllText((Join-Path $pub 'dock.json'), $dock + [Environment]::NewLine, $utf8); " ^
+  "$wDir = Join-Path $pub 'widgets'; New-Item -ItemType Directory -Path $wDir -Force | Out-Null; " ^
+  "$hud = ([ordered]@{ id='telemetry-hud'; name='Orbital Telemetry HUD'; enabled=$false; monitor=0; anchor='top-right'; marginX=24; marginY=24; customX=40; customY=40; width=295; opacity=0.90; clickThrough=$true; pinToDesktop=$false; time24h=$false; showSeconds=$false; showCpu=$true; showRam=$true; showDisk=$true; showNetwork=$true; showUptime=$true; diskDrive='C:\' } | ConvertTo-Json -Depth 4); " ^
+  "$foc = ([ordered]@{ id='focus-terrarium'; name='Orbital Focus Terrarium'; enabled=$false; monitor=0; anchor='bottom-right'; marginX=24; marginY=44; customX=60; customY=240; width=270; opacity=0.92; clickThrough=$false; pinToDesktop=$false; focusMinutes=25; breakMinutes=5; chimeEnabled=$true } | ConvertTo-Json -Depth 4); " ^
+  "[System.IO.File]::WriteAllText((Join-Path $wDir 'telemetry-hud.json'), $hud + [Environment]::NewLine, $utf8); " ^
+  "[System.IO.File]::WriteAllText((Join-Path $wDir 'focus-terrarium.json'), $foc + [Environment]::NewLine, $utf8); " ^
   "Copy-Item -LiteralPath 'installer\mship.cmd' -Destination (Join-Path $pub 'mship.cmd') -Force; " ^
   "Copy-Item -LiteralPath 'installer\mship.cmd' -Destination (Join-Path $pub 'mothership.cmd') -Force; " ^
   "Get-ChildItem -LiteralPath $pub -Filter '*.pdb' -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue"

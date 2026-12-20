@@ -246,6 +246,8 @@ public sealed class ConPtySession : IDisposable
         vars["TERM"] = "xterm-256color";
         vars["COLORTERM"] = "truecolor";
         vars["WT_SESSION"] = Guid.NewGuid().ToString("D");
+        vars["MSHIP_IN_DECK"] = "1";
+        vars["MSHIP_CONFIG_ROOT"] = Mothership.Core.MothershipPaths.UserConfigRoot;
 
         var sb = new StringBuilder();
         foreach (var kv in vars)

@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: core/Theme.ps1
@@ -11,6 +11,12 @@ $script:MshipGlyphs = [ordered]@{
     SlashedO    = [string][char]0x00F8       # ø
     CapSlashedO = [string][char]0x00D8       # Ø
     Star        = [string][char]0x2606       # ☆
+    Sparkle     = [string][char]0x2726       # ✦
+    Sakura      = [string][char]0x273F       # ✿
+    Diamond     = [string][char]0x2756       # ❖
+    Branch      = [string][char]0x2387       # ⎇
+    Note        = [string][char]0x266B       # ♫
+    Moon        = [string][char]0x263E       # ☾
     Dot         = [string][char]0x2022       # •
     Bullet      = [string][char]0x25CF       # ●
     Check       = [string][char]0x2713       # ✓
@@ -18,6 +24,12 @@ $script:MshipGlyphs = [ordered]@{
     Arrow       = [string][char]0x2192       # →
     BarFull     = [string][char]0x2588       # █
     BarLight    = [string][char]0x2591       # ░
+    BoxTL       = [string][char]0x256D       # ╭
+    BoxTR       = [string][char]0x256E       # ╮
+    BoxBL       = [string][char]0x2570       # ╰
+    BoxBR       = [string][char]0x256F       # ╯
+    BoxH        = [string][char]0x2500       # ─
+    BoxV        = [string][char]0x2502       # │
     Emblem      = ([string][char]0x03A9) + " >_"
     BrandTitle  = "M" + ([string][char]0x00F8) + "thership " + ([string][char]0x03A9)
 }
@@ -189,6 +201,58 @@ function Format-MshipText {
     return "$(Get-MshipAnsi -ColorName $Color -Bold:$Bold)$Text$(Get-MshipReset)"
 }
 
+function Format-MshipLink {
+    param(
+        [Parameter(Mandatory)][string]$Text,
+        [Parameter(Mandatory)][string]$Url,
+        [string]$Color = "Sky",
+        [switch]$Bold
+    )
+
+    $styled = Format-MshipText -Text $Text -Color $Color -Bold:$Bold
+    if (-not (Test-MshipColorEnabled)) { return $Text }
+    $esc = [char]27
+    return "${esc}]8;;${Url}${esc}\${styled}${esc}]8;;${esc}\"
+}
+
+function Format-MshipAction {
+    param(
+        [Parameter(Mandatory)][string]$Text,
+        [Parameter(Mandatory)][string]$Command,
+        [string]$Color = "Sky",
+        [switch]$Bold
+    )
+
+    $encoded = [System.Uri]::EscapeDataString($Command)
+    return Format-MshipLink -Text $Text -Url "mship://run/$encoded" -Color $Color -Bold:$Bold
+}
+
+function Format-MshipBayAction {
+    param(
+        [Parameter(Mandatory)][string]$Text,
+        [Parameter(Mandatory)][string]$Bay,
+        [string]$Color = "Lavender",
+        [switch]$Bold
+    )
+
+    $encoded = [System.Uri]::EscapeDataString($Bay)
+    return Format-MshipLink -Text $Text -Url "mship://bay/$encoded" -Color $Color -Bold:$Bold
+}
+
+function Format-MshipPathLink {
+    param(
+        [Parameter(Mandatory)][string]$Text,
+        [Parameter(Mandatory)][string]$Path,
+        [ValidateSet("open", "snoop", "forge")]
+        [string]$Kind = "open",
+        [string]$Color = "Peach",
+        [switch]$Bold
+    )
+
+    $encoded = [System.Uri]::EscapeDataString($Path)
+    return Format-MshipLink -Text $Text -Url "mship://$Kind/$encoded" -Color $Color -Bold:$Bold
+}
+
 function Write-MshipLine {
     param(
         [string]$Message,
@@ -242,81 +306,202 @@ function Set-MshipPSReadLineTheme {
     }
 }
 
-function Show-MshipHud {
-    $g = $script:MshipGlyphs
-    $brand = Format-MshipText "$($g.Omega) >_" "Gold" -Bold
-    $title = Format-MshipText $g.BrandTitle "Fg" -Bold
-    $star  = Format-MshipText $g.Star "Gold"
-    $themeLabel = $script:MshipThemes[$script:MshipActiveThemeName].label
+function Get-MshipPilotName {
+    if ($script:MshipConfig -and $script:MshipConfig.shell -and $script:MshipConfig.shell.pilot_name) {
+        $custom = ([string]$script:MshipConfig.shell.pilot_name).Trim()
+        if ($custom) { return $custom }
+    }
+    if ($env:USERNAME) { return $env:USERNAME }
+    return "Pilot"
+}
 
+function Get-MshipTimeGreeting {
+    param([string]$Pilot = (Get-MshipPilotName))
+    $hr = (Get-Date).Hour
+    $g = $script:MshipGlyphs
+    if ($hr -ge 5 -and $hr -lt 12) {
+        return [ordered]@{
+            Text    = "Good morning, $Pilot"
+            Badge   = $g.Sakura
+            Kaomoji = "(o^-^o)" + $g.Sparkle
+        }
+    } elseif ($hr -ge 12 -and $hr -lt 17) {
+        return [ordered]@{
+            Text    = "Good afternoon, $Pilot"
+            Badge   = $g.Sparkle
+            Kaomoji = "(^-^)/" + $g.Sparkle
+        }
+    } elseif ($hr -ge 17 -and $hr -lt 21) {
+        return [ordered]@{
+            Text    = "Good evening, $Pilot"
+            Badge   = $g.Star
+            Kaomoji = "(*^_^*)" + $g.Star
+        }
+    } else {
+        return [ordered]@{
+            Text    = "Cozy night orbit, $Pilot"
+            Badge   = $g.Moon
+            Kaomoji = "(-.-)zZ " + $g.Moon
+        }
+    }
+}
+
+function Get-MshipGreetingContext {
+    $g = $script:MshipGlyphs
     $cwd = (Get-Location).ProviderPath
     $shortCwd = Get-MshipShortPath -FullPath $cwd -MaxSegments 4
 
-    # Runtime & Python info
+    # Runtime & optional active Python venv (omitted when no venv is active)
     $psKind = if ($PSVersionTable.PSEdition -eq "Core") { "pwsh" } else { "ps" }
     $psVer  = "$psKind $($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)"
-    $venvTxt = if ($env:VIRTUAL_ENV) {
-        "venv:" + (Split-Path -Leaf $env:VIRTUAL_ENV)
-    } elseif ($env:CONDA_DEFAULT_ENV) {
-        "conda:" + $env:CONDA_DEFAULT_ENV
-    } else {
-        "no venv"
+    $venvTxt = $null
+    if ($env:VIRTUAL_ENV) {
+        $venvTxt = "venv:" + (Split-Path -Leaf $env:VIRTUAL_ENV)
+    } elseif ($env:CONDA_DEFAULT_ENV -and $env:CONDA_DEFAULT_ENV -ne "base") {
+        $venvTxt = "conda:" + $env:CONDA_DEFAULT_ENV
     }
 
-    # Git summary
+    # Git summary ONLY when the folder is an initialized git repo
     $gitSeg = Get-MshipGitSegment -CurrentPath $cwd
-    $gitLabel = if ($gitSeg) { $gitSeg } else { Format-MshipText "not a git repo" "Dim" }
 
-    # Ecosystem counts
-    $modCount = if ($script:MshipLoadedModules) {
-        @($script:MshipLoadedModules | Where-Object { $_.status -eq "loaded" }).Count
-    } else { 0 }
-
-    $toolCount = 0
-    $toolsPath = Join-Path $script:MshipRoot "tools.json"
-    if (Test-Path -LiteralPath $toolsPath) {
-        try {
-            $tData = ([System.IO.File]::ReadAllText($toolsPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json)
-            if ($tData.tools) { $toolCount = @($tData.tools).Count }
-        } catch {}
-    }
-
-    $dockCount = 0
-    $dockPath = Join-Path $script:MshipRoot "dock.json"
-    if (Test-Path -LiteralPath $dockPath) {
-        try {
-            $dData = ([System.IO.File]::ReadAllText($dockPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json)
-            if ($dData.projects) { $dockCount = @($dData.projects).Count }
-        } catch {}
-    }
-
-    # Drive free space
+    # Drive free space (clickable -> Stellar Snooper)
     $driveInfo = ""
+    $driveRoot = ""
     try {
         $driveLetter = (Split-Path -Qualifier $cwd).TrimEnd(':')
         $drv = Get-PSDrive -Name $driveLetter -ErrorAction SilentlyContinue
         if ($drv -and $null -ne $drv.Free) {
             $freeGb = [Math]::Round($drv.Free / 1GB, 1)
             $driveInfo = "${driveLetter}: ${freeGb} GB free"
+            $driveRoot = "${driveLetter}:\"
         }
     } catch {}
 
-    $nowStr = (Get-Date).ToString("HH:mm")
-    $rule = Format-MshipText ("-" * 58) "Dim"
+    # Clickable quick actions (no redundant 'mship deck' when already inside the Command Deck!)
+    $inDeck = ($env:MSHIP_IN_DECK -eq "1")
+    $chipHelp     = Format-MshipAction    -Text "[$($g.Sparkle) Help]"     -Command "mship help" -Color "Sky"
+    $chipProjects = Format-MshipAction    -Text "[$($g.Diamond) Projects]" -Command "dock list"  -Color "Peach"
+    if ($inDeck) {
+        $chipThird  = Format-MshipBayAction -Text "[$($g.Star) Forge]" -Bay "forge" -Color "Mint"
+        $chipFourth = Format-MshipBayAction -Text "[$($g.Note) Audio]" -Bay "audio" -Color "Lavender"
+    } else {
+        $chipThird  = Format-MshipAction -Text "[$($g.Star) Deck GUI]" -Command "mship deck" -Color "Mint"
+        $chipFourth = Format-MshipAction -Text "[$($g.Check) Doctor]"  -Command "mship doctor" -Color "Lavender"
+    }
+
+    $dockLink = Format-MshipPathLink -Text $shortCwd -Path $cwd -Kind "open" -Color "Peach"
+    $gitPart = ""
+    if ($gitSeg) {
+        $gitClickable = Format-MshipAction -Text "$($g.Branch) $gitSeg" -Command "gs" -Color "Lavender"
+        $gitPart = "   $gitClickable"
+    }
+
+    $shellParts = @((Format-MshipText $psVer "Mint"))
+    if ($venvTxt) {
+        $shellParts += (Format-MshipText $venvTxt "Gold")
+    }
+    if ($driveInfo) {
+        $driveChip = if ($inDeck -and $driveRoot) {
+            Format-MshipPathLink -Text $driveInfo -Path $driveRoot -Kind "snoop" -Color "Muted"
+        } else {
+            Format-MshipText $driveInfo "Muted"
+        }
+        $shellParts += $driveChip
+    }
+    $shellLine = $shellParts -join (" " + (Format-MshipText $g.Dot "Dim") + " ")
+
+    return [ordered]@{
+        Cwd          = $cwd
+        ShortCwd     = $shortCwd
+        DockLink     = $dockLink
+        GitPart      = $gitPart
+        ShellLine    = $shellLine
+        ActionStrip  = "$chipHelp  $chipProjects  $chipThird  $chipFourth"
+        InDeck       = $inDeck
+        Greeting     = Get-MshipTimeGreeting
+    }
+}
+
+function Show-MshipHud {
+    param(
+        [string]$Style = ""
+    )
+
+    $g = $script:MshipGlyphs
+    if (-not $Style) {
+        if ($script:MshipConfig -and $script:MshipConfig.shell -and $script:MshipConfig.shell.greeting_style) {
+            $Style = ([string]$script:MshipConfig.shell.greeting_style).Trim().ToLowerInvariant()
+        } else {
+            $Style = "saucer"
+        }
+    }
+    if ($Style -eq "hud" -or -not $Style) { $Style = "saucer" }
+
+    $ctx = Get-MshipGreetingContext
+    $gr  = $ctx.Greeting
+
+    $hBar = $g.BoxH * 22
+    $topRule = Format-MshipText "$($g.BoxTL)$hBar " "Dim"
+    $topTitle = "$(Format-MshipText $g.Sparkle 'Gold') $(Format-MshipText $g.BrandTitle 'Fg' -Bold) $(Format-MshipText $g.Sparkle 'Gold')"
+    $topRight = Format-MshipText " $hBar$($g.BoxTR)" "Dim"
+    $botRule  = Format-MshipText ("$($g.BoxBL)" + ($g.BoxH * 62) + "$($g.BoxBR)") "Dim"
+    $bar      = Format-MshipText $g.BoxV "Dim"
+
+    if ($Style -eq "sakura") {
+        $sakura = Format-MshipText $g.Sakura "Gold" -Bold
+        $title  = Format-MshipText $g.BrandTitle "Fg" -Bold
+        $dot    = Format-MshipText $g.Dot "Dim"
+        Write-Host ""
+        Write-Host "  $sakura $title  $dot  $(Format-MshipText $gr.Text 'Lavender')  $dot  $($ctx.DockLink)$($ctx.GitPart)"
+        Write-Host "    $($ctx.ShellLine)  $dot  $($ctx.ActionStrip)"
+        Write-Host ""
+        return
+    }
+
+    if ($Style -eq "minimal") {
+        $brand = Format-MshipText $g.Emblem "Gold" -Bold
+        $title = Format-MshipText $g.BrandTitle "Fg" -Bold
+        $dot   = Format-MshipText $g.Dot "Dim"
+        Write-Host ""
+        Write-Host "  $brand  $title  $dot  $($ctx.DockLink)$($ctx.GitPart)  $dot  $($ctx.ShellLine)"
+        Write-Host "  $($ctx.ActionStrip)"
+        Write-Host ""
+        return
+    }
+
+    if ($Style -eq "copilot") {
+        $face = Format-MshipText $gr.Kaomoji "Gold" -Bold
+        $hello = Format-MshipText $gr.Text "Fg" -Bold
+        Write-Host ""
+        Write-Host "  $topRule$topTitle$topRight"
+        Write-Host "  $bar  $face   $hello"
+        Write-Host ("  {0}  {1} {2}{3}" -f $bar, (Format-MshipText "Dock  " "Muted"), $ctx.DockLink, $ctx.GitPart)
+        Write-Host ("  {0}  {1} {2}" -f $bar, (Format-MshipText "Shell " "Muted"), $ctx.ShellLine)
+        Write-Host "  $bar  $($ctx.ActionStrip)"
+        Write-Host "  $botRule"
+        Write-Host ""
+        return
+    }
+
+    # Default: Cute Origami Paper Saucer mascot ("saucer")
+    $u1 = Format-MshipText "     .---.     " "Gold" -Bold
+    $u2 = Format-MshipText "   _/_____\_   " "Peach"
+    $u3 = Format-MshipText "   '-(---)-'   " "Lavender" -Bold
+    $u4 = Format-MshipText "     /   \     " "Mint"
+    $uBlank = "               "
+
+    $hello = "$(Format-MshipText $gr.Text 'Fg' -Bold) $(Format-MshipText $gr.Badge 'Gold')"
 
     Write-Host ""
-    Write-Host "  $brand  $title  $star  $(Format-MshipText $themeLabel 'Lavender')  $(Format-MshipText $nowStr 'Muted')"
-    Write-Host "  $rule"
-    Write-Host ("  {0} {1}   {2} {3}" -f (Format-MshipText "Dock   " "Muted"), (Format-MshipText $shortCwd "Peach"), (Format-MshipText "Git" "Muted"), $gitLabel)
-    Write-Host ("  {0} {1} {2} {3}   {4}" -f (Format-MshipText "Engine " "Muted"), (Format-MshipText $psVer "Mint"), (Format-MshipText $g.Dot "Dim"), (Format-MshipText $venvTxt "Gold"), (Format-MshipText $driveInfo "Muted"))
-    Write-Host ("  {0} {1} modules {2} {3} tools {2} {4} projects   {5}" -f `
-        (Format-MshipText "Bays   " "Muted"), `
-        (Format-MshipText "$modCount" "Fg" -Bold), `
-        (Format-MshipText $g.Dot "Dim"), `
-        (Format-MshipText "$toolCount" "Fg" -Bold), `
-        (Format-MshipText "$dockCount" "Fg" -Bold), `
-        (Format-MshipText "'mship deck' for GUI" "Sky"))
-    Write-Host "  $rule"
+    Write-Host "  $topRule$topTitle$topRight"
+    Write-Host "  $bar"
+    Write-Host "  $bar $u1 $hello"
+    Write-Host ("  {0} {1} {2} {3}{4}" -f $bar, $u2, (Format-MshipText "Dock  " "Muted"), $ctx.DockLink, $ctx.GitPart)
+    Write-Host ("  {0} {1} {2} {3}" -f $bar, $u3, (Format-MshipText "Shell " "Muted"), $ctx.ShellLine)
+    Write-Host "  $bar $u4"
+    Write-Host "  $bar $uBlank $($ctx.ActionStrip)"
+    Write-Host "  $bar"
+    Write-Host "  $botRule"
     Write-Host ""
 }
 
@@ -325,24 +510,11 @@ function Show-MshipGreeting {
         return
     }
 
-    if ($script:MshipConfig -and $script:MshipConfig.shell -and ($script:MshipConfig.shell.greeting_style -eq "hud")) {
-        Show-MshipHud
-        return
+    $style = "saucer"
+    if ($script:MshipConfig -and $script:MshipConfig.shell -and $script:MshipConfig.shell.greeting_style) {
+        $style = ([string]$script:MshipConfig.shell.greeting_style).Trim().ToLowerInvariant()
     }
+    if ($style -eq "off") { return }
 
-    $g = $script:MshipGlyphs
-    $modCount = if ($script:MshipLoadedModules) {
-        @($script:MshipLoadedModules | Where-Object { $_.status -eq "loaded" }).Count
-    } else { 0 }
-    $psKind = if ($PSVersionTable.PSEdition -eq "Core") { "pwsh" } else { "ps" }
-    $psVer  = "$psKind $($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)"
-
-    $brand = Format-MshipText "$($g.Omega) >_" "Gold" -Bold
-    $title = Format-MshipText $g.BrandTitle "Fg" -Bold
-    $star  = Format-MshipText $g.Star "Gold"
-    $meta  = Format-MshipText "$psVer $($g.Dot) $modCount modules $($g.Dot) 'mship help' / 'mship deck'" "Muted"
-
-    Write-Host ""
-    Write-Host "  $brand  $title  $star  $meta"
-    Write-Host ""
+    Show-MshipHud -Style $style
 }

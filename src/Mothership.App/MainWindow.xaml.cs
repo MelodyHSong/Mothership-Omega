@@ -37,8 +37,11 @@ public partial class MainWindow : Window
     private readonly Func<bool> _isFloatingStartPillVisible;
     private readonly System.Windows.Threading.DispatcherTimer _audioPillTimer;
     private readonly System.Windows.Threading.DispatcherTimer _sessionSaveTimer;
+    private readonly System.Windows.Threading.DispatcherTimer _clockTimer;
+    private readonly System.Windows.Threading.DispatcherTimer _transientStatusTimer;
     private int _audioPillInFlight;
     private string _lastAudioPillSig = "";
+    private string _lastClockText = "";
 
     private AppearanceSettings _appearance;
     private SidebarConfig _sidebar;
@@ -113,6 +116,22 @@ public partial class MainWindow : Window
         {
             _sessionSaveTimer.Stop();
             SaveWorkspaceSessionNow(asyncWrite: true);
+        };
+
+        _clockTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(1),
+        };
+        _clockTimer.Tick += (_, _) => UpdateStatusClock();
+
+        _transientStatusTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(3.5),
+        };
+        _transientStatusTimer.Tick += (_, _) =>
+        {
+            _transientStatusTimer.Stop();
+            UpdateStatusBar();
         };
 
         // Yield starfield repaints while user is actively scrolling, typing, or dragging sliders
@@ -290,16 +309,35 @@ public partial class MainWindow : Window
         var savedDual = session?.DualPane ?? _db.GetSetting("dual_pane", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
         ApplyDualPane(savedDual);
 
+        string? lastSessionDir = null;
+        if (session is not null && session.LeftExplorerTabs.Count > 0)
+        {
+            int idx = Math.Clamp(session.LeftExplorerActiveIndex, 0, session.LeftExplorerTabs.Count - 1);
+            lastSessionDir = session.LeftExplorerTabs[idx];
+        }
+
+        var startupDir = _appearance.ResolveStartupFolder(lastSessionDir);
+        DeckExplorer.SetDefaultDirectory(startupDir);
+
         if (session is not null)
         {
-            DeckExplorer.RestoreSession(session);
+            if (string.Equals(_appearance.StartupFolderMode, "LastSession", StringComparison.OrdinalIgnoreCase))
+            {
+                DeckExplorer.RestoreSession(session);
+            }
             DeckEditor.RestoreSession(session.ForgeWorkspaceRoot, session.ForgeOpenFiles, session.ForgeActiveFile);
         }
 
-        OpenTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, "Ω PS7");
+        var initialTermDir = string.Equals(_appearance.StartupFolderMode, "LastSession", StringComparison.OrdinalIgnoreCase)
+            ? DeckExplorer.CurrentDirectory
+            : startupDir;
+
+        OpenTerminalTab(TerminalProfileKind.PowerShell7, initialTermDir, "Ω PS7");
         _ = _media.InitializeAsync();
         _ = RefreshAudioPillAsync();
         _audioPillTimer.Start();
+        UpdateStatusClock();
+        _clockTimer.Start();
         _isInitializing = false;
         UpdateStatusBar();
         Dispatcher.BeginInvoke(SyncCrtOverlay);
@@ -378,6 +416,7 @@ public partial class MainWindow : Window
 
         _crtOverlay?.ApplySettings(_appearance, _themes.ActiveTheme);
         SyncCrtOverlay();
+        UpdateStatusClock();
         UpdateStatusBar();
     }
 
@@ -712,9 +751,9 @@ public partial class MainWindow : Window
     {
         _monitors = MonitorService.GetMonitors();
 
-        var savedIdxStr = _db.GetSetting("dock_monitor", _monitors.Count > 1 ? "1" : "0");
+        var savedIdxStr = _db.GetSetting("dock_monitor", "0");
         if (!int.TryParse(savedIdxStr, out var monIdx) || monIdx < 0 || monIdx >= _monitors.Count)
-            monIdx = _monitors.Count > 1 ? 1 : 0;
+            monIdx = 0;
 
         _selectedMonitorIndex = monIdx;
         SnapToMonitor(monIdx);
@@ -735,8 +774,10 @@ public partial class MainWindow : Window
 
     private void LoadDockedProjects()
     {
+        var projects = WorkspaceDataLoader.LoadDockedProjects();
         DockItemsList.ItemsSource = null;
-        DockItemsList.ItemsSource = WorkspaceDataLoader.LoadDockedProjects();
+        DockItemsList.ItemsSource = projects;
+        TxtEmptyDockHint.Visibility = projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         DeckExplorer.RefreshFavorites();
     }
 
@@ -752,7 +793,9 @@ public partial class MainWindow : Window
 
         // Always use CozyGlassTerminalControl (DirectComposition WebView2 + native ConPTY)
         // which renders with true per-pixel transparency inside AllowsTransparency="True" windows.
-        object termControl = new CozyGlassTerminalControl(kind, workingDirectory, _themes.ActiveTheme, _appearance, initialCommand);
+        var cozyControl = new CozyGlassTerminalControl(kind, workingDirectory, _themes.ActiveTheme, _appearance, initialCommand);
+        cozyControl.LinkActivated += (_, uri) => HandleTerminalLink(cozyControl, uri);
+        object termControl = cozyControl;
 
         var headerPanel = new StackPanel { Orientation = Orientation.Horizontal };
         headerPanel.Children.Add(new TextBlock
@@ -790,6 +833,127 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(SyncCrtOverlay);
     }
 
+    private void HandleTerminalLink(CozyGlassTerminalControl term, string rawUri)
+    {
+        if (string.IsNullOrWhiteSpace(rawUri)) return;
+        var uri = rawUri.Trim();
+
+        try
+        {
+            if (uri.StartsWith("mship://run/", StringComparison.OrdinalIgnoreCase))
+            {
+                var cmd = Uri.UnescapeDataString(uri[12..])
+                    .Replace("\r", " ")
+                    .Replace("\n", " ")
+                    .Trim();
+                if (!string.IsNullOrWhiteSpace(cmd))
+                {
+                    term.SendInput(cmd + "\r");
+                    term.FocusTerminal();
+                    UpdateStatusBar($"⚡ Running: {cmd}");
+                }
+                return;
+            }
+
+            if (uri.StartsWith("mship://bay/", StringComparison.OrdinalIgnoreCase))
+            {
+                var bay = Uri.UnescapeDataString(uri[12..]).Trim().ToLowerInvariant();
+                switch (bay)
+                {
+                    case "forge":
+                    case "editor":
+                        ApplyLayoutMode("editor");
+                        break;
+                    case "audio":
+                        OpenAudioDeck();
+                        break;
+                    case "notes":
+                        OpenStellarNotes();
+                        break;
+                    case "snooper":
+                        OpenStellarSnooper();
+                        break;
+                    case "visor":
+                        OpenStellarVisor();
+                        break;
+                    case "impact":
+                        ApplyLayoutMode("impact");
+                        break;
+                    case "settings":
+                        OpenSettingsStudio();
+                        break;
+                    case "explorer":
+                        ApplyLayoutMode("explorer");
+                        break;
+                    case "split":
+                        ApplyLayoutMode("split");
+                        break;
+                    case "clipboard":
+                        _summonClipboard();
+                        break;
+                    case "apps":
+                    case "start":
+                        _summonStartMenu(null);
+                        break;
+                }
+                UpdateStatusBar($"✦ Opened {bay} bay");
+                return;
+            }
+
+            if (uri.StartsWith("mship://open/", StringComparison.OrdinalIgnoreCase))
+            {
+                var path = Uri.UnescapeDataString(uri[13..]).Trim();
+                if (Directory.Exists(path))
+                {
+                    OpenDirectoryInExplorer(path);
+                    UpdateStatusBar($"📁 Explorer -> {path}");
+                }
+                else if (File.Exists(path))
+                {
+                    OpenFileInEditor(path);
+                    UpdateStatusBar($"⚒ Forge -> {Path.GetFileName(path)}");
+                }
+                return;
+            }
+
+            if (uri.StartsWith("mship://snoop/", StringComparison.OrdinalIgnoreCase))
+            {
+                var path = Uri.UnescapeDataString(uri[14..]).Trim();
+                OpenStellarSnooper(Directory.Exists(path) ? path : null, mapTree: false);
+                UpdateStatusBar($"🔍 Snooping {path}");
+                return;
+            }
+
+            if (uri.StartsWith("mship://forge/", StringComparison.OrdinalIgnoreCase))
+            {
+                var path = Uri.UnescapeDataString(uri[14..]).Trim();
+                if (Directory.Exists(path))
+                    OpenFolderInForge(path);
+                else if (File.Exists(path))
+                    OpenFileInEditor(path);
+                return;
+            }
+
+            if (uri.StartsWith("file://", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(uri, UriKind.Absolute, out var fileUri))
+            {
+                var localPath = fileUri.LocalPath;
+                if (Directory.Exists(localPath))
+                    OpenDirectoryInExplorer(localPath);
+                else if (File.Exists(localPath))
+                    OpenFileInEditor(localPath);
+                return;
+            }
+
+            if (uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            {
+                Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+                UpdateStatusBar($"🌐 Opened {uri}");
+            }
+        }
+        catch { }
+    }
+
     private void CloseTerminalTab(TabItem tab)
     {
         if (tab.Tag is CozyGlassTerminalControl cozy)
@@ -824,12 +988,45 @@ public partial class MainWindow : Window
 
     private void UpdateStatusBar(string? transientNote = null)
     {
-        var monLabel = (_selectedMonitorIndex >= 0 && _selectedMonitorIndex < _monitors.Count)
-            ? _monitors[_selectedMonitorIndex].Label
-            : "Display 1";
-        var crtTag = _appearance.TerminalRetroCrt ? "CRT ON" : "CRT OFF";
-        var note = string.IsNullOrWhiteSpace(transientNote) ? $"{_appearance.Backdrop} • {crtTag} • {TerminalTabs.Items.Count} tab(s)" : transientNote;
-        TxtStatusLeft.Text = $"☆ {_themes.ActiveTheme.Name}  •  {monLabel}  •  {note}";
+        if (!string.IsNullOrWhiteSpace(transientNote))
+        {
+            TxtStatusLeft.Text = $"☆ {_themes.ActiveTheme.Name}  •  {transientNote}";
+            _transientStatusTimer.Stop();
+            _transientStatusTimer.Start();
+            return;
+        }
+
+        int tabs = TerminalTabs.Items.Count;
+        string tabText = tabs == 1 ? "1 tab" : $"{tabs} tabs";
+        TxtStatusLeft.Text = $"☆ {_themes.ActiveTheme.Name}  •  {tabText}";
+    }
+
+    private void UpdateStatusClock()
+    {
+        var now = DateTime.Now;
+        var fmt = _appearance.StatusClock24h ? "ddd, MMM d  •  HH:mm" : "ddd, MMM d  •  h:mm tt";
+        var formatted = now.ToString(fmt);
+        if (formatted != _lastClockText)
+        {
+            _lastClockText = formatted;
+            TxtStatusClock.Text = formatted;
+        }
+    }
+
+    private void TxtStatusLeft_Click(object sender, MouseButtonEventArgs e) => OpenSettingsStudio();
+
+    private void TxtStatusClock_Click(object sender, MouseButtonEventArgs e) => ToggleStatusClock24h();
+
+    private void MenuClockToggle24h_Click(object sender, RoutedEventArgs e) => ToggleStatusClock24h();
+
+    private void ToggleStatusClock24h()
+    {
+        _appearance.StatusClock24h = !_appearance.StatusClock24h;
+        DeckCustomizationStore.SaveAppearance(_db, _appearance);
+        _lastClockText = "";
+        UpdateStatusClock();
+        _settingsView?.LoadAllFields();
+        UpdateStatusBar(_appearance.StatusClock24h ? "Clock: 24-hour format" : "Clock: 12-hour format");
     }
 
     private void TerminalPanel_SizeChanged(object sender, SizeChangedEventArgs e) => SyncCrtOverlay();
@@ -1156,6 +1353,8 @@ public partial class MainWindow : Window
 
         _themes.ThemeChanged -= OnThemeChanged;
         _audioPillTimer.Stop();
+        _clockTimer.Stop();
+        _transientStatusTimer.Stop();
         _hotkey?.Dispose();
         _clipboardHotkey?.Dispose();
         _micMuteHotkey?.Dispose();
