@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Windows;
+using System.Windows.Media;
 using Mothership.Audio;
 using Mothership.Core;
 using Mothership.Jiggler;
@@ -15,7 +17,11 @@ public sealed record LauncherEntry(
     string Category,
     string Title,
     string Subtitle,
-    Action Execute);
+    Action Execute,
+    Brush? SwatchBrush = null)
+{
+    public Visibility SwatchVisibility => SwatchBrush is not null ? Visibility.Visible : Visibility.Collapsed;
+}
 
 public sealed class LauncherCatalog
 {
@@ -33,6 +39,7 @@ public sealed class LauncherCatalog
     private readonly Action? _openNetworkCleanup;
     private readonly Action? _openUniTranslator;
     private readonly Action? _openStellarViewer;
+    private readonly Action<string>? _runShellCommand;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
@@ -60,7 +67,8 @@ public sealed class LauncherCatalog
         Action? openForceDeleter = null,
         Action? openNetworkCleanup = null,
         Action? openUniTranslator = null,
-        Action? openStellarViewer = null)
+        Action? openStellarViewer = null,
+        Action<string>? runShellCommand = null)
     {
         _themes = themes;
         _db = db;
@@ -80,6 +88,7 @@ public sealed class LauncherCatalog
         _openNetworkCleanup = openNetworkCleanup;
         _openUniTranslator = openUniTranslator;
         _openStellarViewer = openStellarViewer;
+        _runShellCommand = runShellCommand;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -97,10 +106,47 @@ public sealed class LauncherCatalog
 
     public List<LauncherEntry> Search(string query, int limit = 24)
     {
+        var smartHits = new List<LauncherEntry>();
+        foreach (var sr in SmartQueryEvaluator.Evaluate(query))
+        {
+            var r = sr;
+            Brush? swatch = null;
+            if (!string.IsNullOrWhiteSpace(r.SwatchHex))
+            {
+                try
+                {
+                    var c = (Color)ColorConverter.ConvertFromString(r.SwatchHex);
+                    var sb = new SolidColorBrush(c);
+                    sb.Freeze();
+                    swatch = sb;
+                }
+                catch { }
+            }
+
+            Action exec = !string.IsNullOrWhiteSpace(r.ShellCommand)
+                ? () =>
+                {
+                    if (_runShellCommand is not null) _runShellCommand(r.ShellCommand);
+                    else _openTerminalTab(TerminalProfileKind.PowerShell7, MothershipPaths.Root, $"Ω {r.ShellCommand}");
+                }
+                : () =>
+                {
+                    try { Clipboard.SetText(r.CopyValue); } catch { }
+                };
+
+            smartHits.Add(new LauncherEntry(r.Key, r.Category, r.Title, r.Subtitle, exec, swatch));
+        }
+
+        // If user explicitly prefixed with '>' or '=', prioritize smart results at the very top
+        if (smartHits.Count > 0 && (query.TrimStart().StartsWith('>') || query.TrimStart().StartsWith('=')))
+            return smartHits;
+
         var all = BuildAllEntries();
         var boosts = _db.GetLaunchBoosts();
 
-        var scored = new List<(LauncherEntry Entry, double Score)>(all.Count);
+        var scored = new List<(LauncherEntry Entry, double Score)>(all.Count + smartHits.Count);
+        foreach (var sh in smartHits)
+            scored.Add((sh, 10_000.0));
         foreach (var entry in all)
         {
             var match = FuzzyMatcher.Score(query, entry.Title, entry.Subtitle + " " + entry.Category);

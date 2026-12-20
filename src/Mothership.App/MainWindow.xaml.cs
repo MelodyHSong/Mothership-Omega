@@ -60,6 +60,7 @@ public partial class MainWindow : Window
     private ForceDeleteView? _purgeView;
     private UniTranslatorView? _translatorView;
     private StellarViewerView? _viewerView;
+    private QuickLookWindow? _quickLookWindow;
     private ImpactMapView? _impactMapView;
     private SettingsView? _settingsView;
     private TerminalCrtOverlay? _crtOverlay;
@@ -178,6 +179,9 @@ public partial class MainWindow : Window
         DeckExplorer.ForceDeleteRequested += (_, path) => OpenForceDeleter(path);
         DeckExplorer.TranslateFolderRequested += (_, dir) => OpenUniTranslator(dir);
         DeckExplorer.PreviewInViewerRequested += (_, file) => OpenStellarViewer(file);
+        DeckExplorer.QuickPeekRequested += (_, file) => QuickPeekFile(file);
+        DeckExplorer.SelectedFileChanged += (_, file) => _quickLookWindow?.UpdateIfOpen(file);
+        DeckExplorer.BrowseFolderInInspectorRequested += (_, dir) => BrowseFolderInInspector(dir);
         DeckExplorer.CurrentDirectoryChanged += (_, _) =>
         {
             UpdateStatusBar();
@@ -291,6 +295,47 @@ public partial class MainWindow : Window
         ApplyLayoutMode("viewer");
         if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
             view.OpenFile(filePath);
+    }
+
+    public void QuickPeekFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
+        _quickLookWindow ??= new QuickLookWindow(
+            file => OpenStellarViewer(file),
+            file => OpenFileInEditor(file));
+        _quickLookWindow.PeekFile(filePath, this);
+    }
+
+    public void BrowseFolderInInspector(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+        {
+            OpenStellarViewer();
+            return;
+        }
+
+        try
+        {
+            var files = Directory.EnumerateFiles(folderPath)
+                .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var preferred = files.FirstOrDefault(f => AssetInspectors.ClassifyFile(f) is "3D" or "IMAGE" or "FONT" or "AUDIO")
+                            ?? files.FirstOrDefault();
+            OpenStellarViewer(preferred);
+        }
+        catch
+        {
+            OpenStellarViewer();
+        }
+    }
+
+    public void RunCommandInDeckTerminal(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return;
+        ShowAndFocus();
+        if (_layoutMode is "explorer" or "settings")
+            ApplyLayoutMode("split");
+        OpenTerminalTab(TerminalProfileKind.PowerShell7, DeckExplorer.CurrentDirectory, "Ω Quick", command);
     }
 
     public void OpenDirectoryInExplorer(string path)
@@ -1556,6 +1601,7 @@ public partial class MainWindow : Window
         try { _snooperView?.Dispose(); } catch { }
         try { _visorView?.Dispose(); } catch { }
         try { _viewerView?.Dispose(); } catch { }
+        try { _quickLookWindow?.Close(); } catch { }
         try { _crtOverlay?.Close(); } catch { }
 
         foreach (var item in TerminalTabs.Items.OfType<TabItem>().ToList())

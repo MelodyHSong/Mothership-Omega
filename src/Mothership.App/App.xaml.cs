@@ -187,6 +187,10 @@ public partial class App : Application
             () =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenStellarViewer());
+            },
+            cmd =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.RunCommandInDeckTerminal(cmd));
             });
 
         _ = _catalog.PreloadWindowsAppsAsync();
@@ -749,6 +753,13 @@ public partial class App : Application
             {
                 if (Directory.Exists(tmpVw)) Directory.Delete(tmpVw, true);
             }
+
+            // v1.3 Phase A: SmartQueryEvaluator (Calc, Color, Units, Shell) probe
+            var qCalc = SmartQueryEvaluator.Evaluate("= (1920 * 1080) / 16");
+            var qColor = SmartQueryEvaluator.Evaluate("#5ED6C6");
+            var qUnit = SmartQueryEvaluator.Evaluate("4.2 gb to mb");
+            var qShell = SmartQueryEvaluator.Evaluate("> echo ok");
+            lines.Add($"SmartLauncher: calc='{qCalc.FirstOrDefault()?.CopyValue}' colors={qColor.Count} unit='{qUnit.FirstOrDefault()?.CopyValue}' shell='{qShell.FirstOrDefault()?.ShellCommand}'");
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }
