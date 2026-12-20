@@ -205,6 +205,32 @@ public partial class MainWindow : Window
         DeckEditor.RunScriptRequested += (_, req) => OpenTerminalTab(req.Runtime, req.Directory, req.TabTitle, req.Command);
         DeckEditor.FileSaved += (_, savedPath) => UpdateStatusBar($"Saved {Path.GetFileName(savedPath)} (live hot-reload active)");
         DeckEditor.SessionChanged += (_, _) => SaveWorkspaceSession();
+
+        OnboardingLayer.AppearancePreviewRequested += (_, app) => ApplyAppearanceLive(app, resampleWallpaper: app.WallpaperAdaptiveTint);
+        OnboardingLayer.OnboardingFinished += (_, _) =>
+        {
+            _settingsView?.LoadAllFields();
+            UpdateStatusBar("🚀 Welcome aboard Møthership Ω!");
+        };
+    }
+
+    public void ShowOnboardingWizard()
+    {
+        ShowAndFocus();
+        OnboardingLayer.Begin(_db, _themes, _appearance);
+    }
+
+    private void ReloadAllAfterProfileImport()
+    {
+        var savedTheme = _db.GetSetting("theme", _themes.ActiveTheme.Id);
+        _themes.ReloadAll(savedTheme, notify: false);
+        _appearance = DeckCustomizationStore.LoadAppearance(_db);
+        _sidebar = DeckCustomizationStore.LoadSidebar(_db);
+        ApplySidebarConfig();
+        LoadDockedProjects();
+        ApplyAppearanceLive(_appearance, resampleWallpaper: _appearance.WallpaperAdaptiveTint);
+        _routinesView?.RefreshAll();
+        UpdateStatusBar("📥 Ship Profile imported & hot-reloaded!");
     }
 
     public void ForceClose()
@@ -840,6 +866,8 @@ public partial class MainWindow : Window
                 if (mon is not null)
                     EnsureSnapOverlay().PreviewOnMonitor(mon, req.Layout, req.Gap);
             };
+            _settingsView.ProfileImported += (_, _) => ReloadAllAfterProfileImport();
+            _settingsView.ShowOnboardingRequested += (_, _) => ShowOnboardingWizard();
             SettingsHost.Content = _settingsView;
         }
         else

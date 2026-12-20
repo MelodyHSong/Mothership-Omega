@@ -32,6 +32,9 @@ public partial class SettingsView : UserControl
     public event EventHandler<string>? OpenFileInEditorRequested;
     public event EventHandler? ResampleWallpaperRequested;
     public event EventHandler<(string Layout, int Gap)>? PreviewSnapZonesRequested;
+    public event EventHandler? ProfileImported;
+    public event EventHandler? ShowOnboardingRequested;
+    private string _latestReleaseUrl = $"https://github.com/{UpdateCheckService.DefaultRepoSlug}/releases";
 
     public SettingsView(
         ThemeService themes,
@@ -138,6 +141,7 @@ public partial class SettingsView : UserControl
         ChkFChime.IsChecked = f.ChimeEnabled;
 
         ChkDeckStartup.IsChecked = StartupRegistryService.IsDeckStartupEnabled();
+        TxtAppVersionBadge.Text = $"v{UpdateCheckService.GetCurrentVersionString()}  •  .NET 10 LTS";
 
         _loading = false;
     }
@@ -811,6 +815,71 @@ public partial class SettingsView : UserControl
         {
             BtnSettingsProbePs.IsEnabled = true;
         }
+    }
+
+    private void BtnExportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Export Møthership Ω Ship Profile",
+            Filter = "Møthership Ship Profile (*.mship-profile.zip)|*.mship-profile.zip|ZIP Archive (*.zip)|*.zip",
+            FileName = $"Mothership_Profile_{DateTime.Now:yyyyMMdd}.mship-profile.zip",
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        var res = ShipProfileService.ExportProfile(_db, dlg.FileName, includeDockedWorkspaces: ChkProfileIncludeDock.IsChecked == true);
+        FlashStatus(res.Success ? $"📦 {res.Message}" : $"! {res.Message}");
+    }
+
+    private void BtnImportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Import Møthership Ω Ship Profile",
+            Filter = "Møthership Ship Profile (*.mship-profile.zip;*.zip)|*.mship-profile.zip;*.zip|All Files|*.*",
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        var res = ShipProfileService.ImportProfile(_db, dlg.FileName);
+        if (res.Success)
+        {
+            ProfileImported?.Invoke(this, EventArgs.Empty);
+            LoadAllFields();
+            FlashStatus($"📥 {res.Message}");
+        }
+        else
+        {
+            FlashStatus($"! {res.Message}");
+        }
+    }
+
+    private void BtnRerunOnboarding_Click(object sender, RoutedEventArgs e)
+    {
+        ShowOnboardingRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async void BtnCheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        BtnCheckUpdates.IsEnabled = false;
+        BtnOpenRelease.Visibility = Visibility.Collapsed;
+        TxtUpdateStatus.Text = "Checking GitHub Releases...";
+        try
+        {
+            var res = await UpdateCheckService.CheckLatestAsync();
+            _latestReleaseUrl = res.ReleaseUrl;
+            TxtUpdateStatus.Text = res.Message;
+            BtnOpenRelease.Visibility = res.UpdateAvailable ? Visibility.Visible : Visibility.Collapsed;
+            FlashStatus(res.Message);
+        }
+        finally
+        {
+            BtnCheckUpdates.IsEnabled = true;
+        }
+    }
+
+    private void BtnOpenRelease_Click(object sender, RoutedEventArgs e)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_latestReleaseUrl) { UseShellExecute = true }); } catch { }
     }
 
     private void FlashStatus(string msg) => TxtSaveFeedback.Text = msg;

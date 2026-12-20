@@ -898,6 +898,11 @@
                     </Border>
                 </Grid>
             </Border>
+
+            <!-- First-Run 3-Step Cozy Onboarding Modal Overlay -->
+            <local:OnboardingOverlay x:Name="OnboardingLayer"
+                                     Grid.RowSpan="3"
+                                     Visibility="Collapsed" />
         </Grid>
     </Border>
 </Window>

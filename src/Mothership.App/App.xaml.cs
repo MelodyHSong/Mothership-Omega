@@ -107,6 +107,8 @@ public partial class App : Application
                 cmd = "routines";
             else if (e.Args.Any(a => a.Equals("--ports", StringComparison.OrdinalIgnoreCase)))
                 cmd = "ports";
+            else if (e.Args.Any(a => a.Equals("--onboarding", StringComparison.OrdinalIgnoreCase)))
+                cmd = "onboarding";
             else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
                 cmd = "forge";
             else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
@@ -298,6 +300,8 @@ public partial class App : Application
                     _mainWindow.OpenRoutinesBay();
                 else if (cmd.Equals("ports", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenStellarVisor(openPortRadar: true);
+                else if (cmd.Equals("onboarding", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.ShowOnboardingWizard();
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -315,6 +319,14 @@ public partial class App : Application
         _jiggler.ApplyAutoEngageOnStartup();
         if (_db.GetSetting("floating_start_pill_enabled", "false").Equals("true", StringComparison.OrdinalIgnoreCase))
             _floatingStartPill.Show();
+
+        // First-Run 3-Step Cozy Onboarding on genuinely brand-new installs (never interrupts existing users)
+        if (string.IsNullOrEmpty(_db.GetSetting("onboarding_completed", "")) &&
+            string.IsNullOrEmpty(_db.GetSetting("appearance_json", "")) &&
+            e.Args.Length == 0)
+        {
+            _mainWindow.ShowOnboardingWizard();
+        }
 
         // If launched directly with a Bay flag or file/folder argument
         if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase) || a.Equals("--journal", StringComparison.OrdinalIgnoreCase)))
@@ -348,6 +360,8 @@ public partial class App : Application
             _mainWindow.OpenRoutinesBay();
         else if (e.Args.Any(a => a.Equals("--ports", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarVisor(openPortRadar: true);
+        else if (e.Args.Any(a => a.Equals("--onboarding", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.ShowOnboardingWizard();
         else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
         {
             _mainWindow.OpenFolderInForge(MothershipPaths.Root);
@@ -823,6 +837,22 @@ public partial class App : Application
             var zQuad = priMon is not null ? WindowSnapHookService.ComputeZones(priMon, "quadrants", 8) : [];
             var wpHarmonized = WallpaperThemeHarmonizer.BuildHarmonizedTheme(themes.ActiveTheme);
             lines.Add($"PhaseC: snapPriority={zPriority.Count} snapQuad={zQuad.Count} wpHarmonized={wpHarmonized is not null} ({wpHarmonized?.Accents.Primary ?? "none"})");
+
+            // v1.3 Phase D: Ship Profile (.mship-profile.zip) export/import roundtrip & UpdateCheck version probe
+            var tmpProfDir = Path.Combine(Path.GetTempPath(), $"mship_prof_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpProfDir);
+            var tmpProfZip = Path.Combine(tmpProfDir, "probe.mship-profile.zip");
+            var tmpExtract = Path.Combine(tmpProfDir, "imported");
+            try
+            {
+                var exp = ShipProfileService.ExportProfile(db, tmpProfZip, includeDockedWorkspaces: false);
+                var imp = ShipProfileService.ImportProfile(db, tmpProfZip, overrideTargetRoot: tmpExtract);
+                lines.Add($"PhaseD: ver={UpdateCheckService.GetCurrentVersionString()} profExport={exp.Success} (t={exp.ThemeCount},w={exp.WidgetCount},s={exp.SettingCount}) profImport={imp.Success}");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpProfDir)) Directory.Delete(tmpProfDir, recursive: true);
+            }
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }
