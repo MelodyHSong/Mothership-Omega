@@ -1,70 +1,88 @@
-# `Ω >_` Møthership Ω — v1.1 ☆
+# `Ω >_` Møthership Ω — v1.3.0 ☆
 
-> A native `.NET 10 LTS` **ClearGlass** cozy-alien Command Deck, multi-pane file explorer, GPU CRT-bloom ConPTY terminal, runnable Forge IDE, Stellar Suite bays, native Audio Deck, Cosmic Start Pill, desktop widgets, and Windows Setup Installer.
+> A native `.NET 10 LTS` **ClearGlass** cozy-alien Command Deck, Dual-Pane & Miller Explorer with Spacebar Quick-Peek, GPU CRT-bloom ConPTY terminal with clickable OSC 8 links, Forge IDE, 11 Command Bays, Hybrid Sideloadable Desktop Widgets, System-Wide Window Snap Zones, and Windows Setup Installer.
 
 ---
 
-## ☆ Highlights (v1.1)
+## ☆ Highlights (v1.3.0)
 
-### ✦ ClearGlass Cozy Alien Aesthetic
-- **85% Unblurred ClearGlass** (`AllowsTransparency="True"`) with optional Acrylic / Mica / Solid backdrops, customizable behind-text PNG watermark, and **5 live hot-reloading cosmic themes** (`bioluminescent-dusk`, `warm-cosmic`, `nebula-peach`, `starlight-mint`, `midnight-lavender`).
-- **Ambient Bioluminescent Starfield** that automatically pauses to 0% GPU/CPU when a fullscreen game or video is active on Monitor 1.
-- **CozyGlass ConPTY Terminal:** Native Win32 `CreatePseudoConsole` + GPU-composited `xterm.js` with truecolor ANSI, per-character CRT phosphor bloom, strictly contained scanlines, and multi-tab `PS 7` / `PS 5.1` / `Python` / `CMD` consoles.
+### ✦ ClearGlass Cozy Alien Aesthetic & Desktop Polish
+- **85% Unblurred ClearGlass** (`AllowsTransparency="True"`) with optional Acrylic / Mica / Solid backdrops, customizable behind-text PNG watermark (`Ω >_ Logo`, `✿ Gold Sakura`, `🛸 Paper Saucer`, or any PNG), and **5 live hot-reloading cosmic themes** (`bioluminescent-dusk`, `warm-cosmic`, `nebula-peach`, `starlight-mint`, `midnight-lavender`).
+- **🌌 Wallpaper-Adaptive ClearGlass Theme:** Automatically samples your active Windows desktop wallpaper (`WM_SETTINGCHANGE` live-reactive!) to harmonize border glow and accents — with 1-click **Save Adapted as Theme**.
+- **⊞ System-Wide Window Snap Zones (`Shift + Drag`):** Zero-idle-CPU native Win32 docking overlay across all monitors (6 layouts: `priority` 25/50/25, `halves`, `thirds`, `command` 62/38, `focus` 20/60/20, `quadrants` 2×2) with automatic Windows 11 DWM border compensation.
+- **CozyGlass ConPTY Terminal:** Native Win32 `CreatePseudoConsole` + GPU-composited `xterm.js` with truecolor ANSI, per-character CRT phosphor bloom, tractor-beam **Paper Saucer** greeting (`saucer | copilot | sakura | minimal | off`), underline-free **clickable OSC 8 commands & links**, and multi-tab `PS 7` / `PS 5.1` / `Python` / `CMD` consoles.
+- **Ambient Bioluminescent Starfield:** Automatically pauses to 0% GPU/CPU when a fullscreen game or video is active.
 
-### 📂 Dual-Pane Explorer & Drag-and-Drop
-- Tabbed, dual-pane & Miller Columns file explorer with SQLite color tags, folder notes, live filter, file preview, and full Windows `FileDrop` drag-and-drop (Move / `Ctrl`-Copy across subfolders, favorites, breadcrumbs, dual panes, and external apps).
+### 📂 Dual-Pane Explorer, Spacebar Quick-Peek & Asset Pipeline
+- Tabbed, dual-pane & Miller Columns file explorer with SQLite color tags, folder notes, live filter, full Windows `FileDrop` drag-and-drop, and configurable **Startup Landing Pad** (`Desktop` default).
+- **👁 Spacebar Quick-Peek:** Select any file in Explorer and press **`Space`** to pop a floating ClearGlass Inspector preview (`Space` / `Esc` closes, `↑`/`↓` steps live, 1-click promote to **Inspector** or **Forge**).
+- **✦ Asset Pipeline Menu:** Right-click any folder to chain **Lexicon** (bulk filename translate) → **Inspector** (step through assets) → **Snooper** (audit heavy files).
 
 ### ⚒ Forge — Runnable Script, Config & Git Workbench
-- VS Code–style workspace tree (with full right-click file/folder operations & drag-in) + closeable multi-file tabs with cosmic dark pastel syntax highlighting and UTF-8 BOM / CRLF guardrails.
+- VS Code–style workspace tree (full right-click file/folder operations & drag-in) + closeable multi-file tabs with cosmic dark pastel syntax highlighting and UTF-8 BOM / CRLF guardrails.
 - **`Ctrl+P`** Fuzzy Quick-Open, **`Ctrl+F` / `Ctrl+H`** Find & Replace, and **`👁 Preview`** Live Split Markdown Preview.
-- **Live Git Viewer:** Branch switcher, create branch, **`↓ Pull`**, **`↑ Push`**, **`⊟ Stash` / `⊞ Pop`**, color-coded unified diffs, commit history patch viewer, and quick stage/commit.
+- **Live Git Viewer:** Branch switcher, create branch, **`↓ Pull`**, **`↑ Push`**, **`⊟ Stash` / `⊞ Pop`**, unified diffs, commit history viewer, and quick stage/commit.
 - **1-Click Run:** Execute scripts directly in PowerShell 7, Windows PowerShell 5.1, or Python.
 
-### ✦ Integrated Stellar Bays (`✦ Bays ▾`)
-- **☆ Stellar Notes:** Shares `..\StellarNotes\notes` & `.stellar_metadata.json`, with pinned notes, live search, and native Talking Notes audio (`System.Speech`).
-- **🔍 Stellar Snooper:** Fast storage analyzer, relevance file searcher, and visual ASCII directory tree mapper (`├──`, `└──`).
-- **📡 Stellar Visor:** Live network bandwidth & latency hologram charts + alien co-pilot lore (`..\StellarVisor\data.json`).
-- **♫ Audio Deck:** Native Windows Core Audio (WASAPI) controller — master & mic volume, 1-click output/input device switching, per-app volume mixer (Spotify, Steam, Chrome, Discord, games), Cozy Audio Profiles, global **`Ctrl+Shift+M`** mic mute, and a compact bottom-bar `🔊` Audio Pill (scroll-wheel volume + Quick-Mixer flyout).
-- **📊 Impact Map:** Live CPU & RAM process-tree treemap.
+### ✦ Command Bays (`✦ Bays ▾`)
+| Bay | Capabilities | Real-World CLI / Aliases |
+| :--- | :--- | :--- |
+| ☆ **Journal** | Markdown & plain-text notebook (`%LOCALAPPDATA%\MothershipOmega\notes`), pins, instant search, & **Read Aloud** voice narration (`Ctrl+Space`) | `mship notes` / `mship journal` |
+| 🔍 **Snooper** | Fast storage analyzer, relevance file search, & visual ASCII directory tree mapper (`├──`, `└──`) | `mship snooper` |
+| 📡 **Sweeper** | Live network bandwidth & latency hologram charts, **🧹 Network Cache Cleanup** (DNS/IP/Winsock/ARP), & **🔌 Port & Localhost Radar** (listening TCP scanner + 1-click open/kill) | `mship visor` / `mship sweeper` / `mship net-clean` / `mship ports-ui` |
+| ♫ **Audio Deck** | Native WASAPI master & mic volume, 1-click device switcher, per-app volume mixer, Cozy Profiles, **`Ctrl+Shift+M`** mic mute, & bottom-bar scroll-wheel Audio Pill | `mship audio` |
+| 🖱️ **Jiggler** | Native Win32 `SetThreadExecutionState` wake-lock, 4 mouse trajectories (`subtle`, `zen`, `orbital`, `random`), Smart Activity Guard, & auto-hiding **`● Awake`** status pill | `mship jiggler` |
+| 🔥 **Purge** | Windows Restart Manager (`rstrtmgr.dll`) lock scanner, OS-root safety guard, Robocopy mirror wipe, & Delete-on-Reboot | `mship purge` / `mship delete` |
+| 🌐 **Lexicon** | Bulk file & folder name translator with Unicode script detection, 2-tier translation (Google + MyMemory fallback), smart pure-ASCII skip, dry-run inline editing, & 1-click Undo | `mship translate` / `mship lexicon` |
+| 🧊 **Inspector** | Zero-dependency universal asset viewer: **3D** (FBX Binary & ASCII, OBJ, STL, glTF/GLB, PLY with Blender-style `MMB`/`Shift+MMB`/`Ctrl+MMB` & Numpad `1/3/7/0`), **Image/Texture** (RGBA channels, `Ctrl+Scroll` zoom, pixel eyedropper), **Fonts** (SFNT/WOFF waterfall & glyph grid), **Audio** (WAV waveform player), **CSV/ZIP/Code/Hex**, resizable Telemetry splitter, & `Ctrl+W` Close | `mship viewer [file]` / `mship inspector [file]` |
+| 📸 **Snapshot & 🎨 Color Lab** | Multi-monitor **Region Snip**, Full Screen & 3s Delay capture with vector annotations (Arrow, Box, Highlight, Redact), **💧 Desktop Pixel Eyedropper** (9×9 magnified loupe), 6-color palette extractor with WCAG AA/AAA contrast, & **1-Click ClearGlass Theme Generator** | `mship capture` / `mship color` / `mship eyedropper` |
+| ⏱️ **Routines** | 1-click **Workspace Scenes** chaining Theme, Audio Profile, Explorer/Forge folders, Jiggler, Focus Timer, & apps/URLs | `mship routines` / `mship scenes` |
+| 📊 **Impact Map** | Live CPU & RAM process-tree treemap | `mship deck` |
 
-### ❖ Cosmic Start Pill ("Start Menu" Program Launcher)
-- Dedicated **`❖ Apps`** pill in the Command Deck top bar **and** an optional draggable **Floating Desktop Launch Pill** (`❖ Apps • 🔊 53%`) so you can launch programs and adjust volume even while the Deck is minimized.
-- ClearGlass Start Menu flyout with **☆ Pinned Programs** tile grid (real native Windows icons via `IShellItemImageFactory`), **🕒 Recently Launched** apps, instant search over all installed Win32 & Store apps, and Quick System Footer (`Settings`, `Home`, `Clipboard`, `Audio`, `Lock PC`).
-
-### ⚡ Everyday Productivity & Widgets
-- **`Alt+Space` Global Fuzzy Launcher:** Searches installed Windows apps, docked workspaces, tools, themes, Stellar Notes, pinned clipboard snippets, and local files.
-- **`Ctrl+Shift+V` Cosmic Clipboard & Snippet Vault:** Native Win32 `WM_CLIPBOARDUPDATE` listener, SQLite deduplicated history, privacy pause mode, permanent **☆ Pinned Snippets**, and 1-click paste directly to active Terminal or Forge.
-- **Now-Playing Media Mini-Pill:** Native Windows SMTC integration (zero API keys — Spotify, YouTube, VLC, browser audio).
-- **Native Desktop Widgets:** Clickthrough **Orbital Telemetry HUD** (Time, CPU, RAM, Disk, Network & Alien Mood) and **🌱 Orbital Focus Terrarium** (Pomodoro countdown with evolving cosmic sprout), both surviving `Win+D`.
-- **Workspace Session Restore:** Automatically restores Explorer tabs, dual-pane mode, Forge workspace + open tabs, and active Bay on restart.
+### ⚡ Ultra-Fast Productivity, Cosmic Start & Hybrid Sideloadable Widgets
+- **`Alt+Space` Zero-Lag Smart Launcher (`~0.5ms`/keystroke):** In-RAM cached search across installed apps, Bays, docked workspaces, Journal notes, Routines, pinned clipboard snippets, audio devices, & local files — plus inline **Calculator** (`= (1920*1080)/16`), **Color Swatch Converter** (`#5ED6C6`, `rgb(...)`), **Unit Converter** (`4.2 gb to mb`, `72 f to c`, `1080 px to rem`), and **Quick Shell Runner** (`> ipconfig /flushdns`).
+- **❖ Cosmic Start Pill:** Top-bar **`❖ Apps`** launcher + optional floating desktop launch & volume pill with Pinned Programs, Recently Launched, and instant A–Z search.
+- **`Ctrl+Shift+V` Cosmic Clipboard & Snippet Vault:** Native `WM_CLIPBOARDUPDATE` listener, SQLite deduplicated history, privacy pause, permanent **☆ Pinned Snippets**, and 1-click paste to Terminal or Forge.
+- **🧩 Built-In & Hybrid Sideloadable Desktop Widgets:**
+  - Built-in clickthrough **Orbital Telemetry HUD** and **🌱 Orbital Focus Terrarium** Pomodoro widget (surviving `Win+D`).
+  - **Sideloadable Custom Widgets (`widgets/custom/<slug>/`):** Supports both **`"kind": "web"`** (transparent HTML/CSS/JS with live `--mship-*` theme CSS tokens & `mship-telemetry` events) and **`"kind": "script"`** (ultra-lightweight native WPF cards powered by PowerShell/Python) with live **Forge** hot-reload. Ships with two starter examples (`saucer-companion` & `quick-vitals`) and [widgets/custom/README.md](widgets/custom/README.md).
+- **Shipping & Ecosystem Polish:** First-Run **3-Step Cozy Onboarding Wizard**, portable **`.mship-profile.zip`** Export/Import backup & sync, **Quiet GitHub Update Checker**, and user-level `%LOCALAPPDATA%\MothershipOmega\modules\` CLI drop-ins.
 
 ---
 
 ## Quick Start
 
-### Build, Run & Package
+### Install on Windows (End Users)
+1. Download **`MothershipOmega-Setup-v1.3.0.exe`** (Windows Setup Wizard) or **`MothershipOmega-v1.3.0-win-x64-Portable.zip`** from GitHub Releases.
+2. Installed binaries live in `%LOCALAPPDATA%\Programs\MothershipOmega\`; all personal themes, Journal notes, sideloaded widgets, CLI modules, and settings live safely in **`%LOCALAPPDATA%\MothershipOmega\`** and survive upgrades.
+
+### Build, Run, Package & Clean Reset (Developers)
 ```bat
-build.bat          :: Builds optimized Release binary (.NET 10 LTS)
-run.bat            :: Launches MothershipCommandDeck.exe (auto-builds if missing)
-package.bat        :: Builds self-contained Setup Wizard (dist\MothershipOmega-Setup-v1.1.0.exe) + Portable ZIP
+build.bat                       :: Builds optimized Release binary (.NET 10 LTS, 18 projects)
+run.bat                         :: Launches MothershipCommandDeck.exe (auto-builds if missing)
+package.bat                     :: Builds Setup Wizard (dist\MothershipOmega-Setup-v1.3.0.exe) + Portable ZIP
+installer\clean-uninstall.bat   :: Dev-safe clean uninstall & fresh-install reset (never touches dev repo)
 ```
 
 ### CLI Flags (Single-Instance Aware)
 ```bat
-run.bat --start        :: Open Cosmic Start Menu (All Programs & Pinned Apps)
-run.bat --audio        :: Jump directly to Audio Deck Bay
-run.bat --notes        :: Jump directly to Stellar Notes Bay
-run.bat --snooper      :: Jump directly to Stellar Snooper Bay
-run.bat --visor        :: Jump directly to Stellar Visor Bay
-run.bat --forge        :: Open Forge IDE workspace
-run.bat --clipboard    :: Summon Cosmic Clipboard & Snippet Vault
-run.bat --launcher     :: Summon Alt+Space Fuzzy Launcher
-```
-
-### Windows Integration (`install.bat` / `uninstall.bat`)
-```bat
-install.bat            :: Installs WT profile, 4 schemes, Explorer context menu, shortcuts & mship PATH shims
-uninstall.bat          :: Cleanly removes all Windows integrations
+run.bat --start                 :: Open Cosmic Start Menu (All Programs & Pinned Apps)
+run.bat --launcher              :: Summon Alt+Space Smart Fuzzy Launcher
+run.bat --clipboard             :: Summon Cosmic Clipboard & Snippet Vault
+run.bat --journal               :: Open Journal Bay (or --notes)
+run.bat --snooper               :: Open Snooper Bay
+run.bat --sweeper               :: Open Sweeper Bay (or --visor / --net-clean / --ports)
+run.bat --audio                 :: Open Audio Deck Bay
+run.bat --jiggler               :: Open Jiggler Bay
+run.bat --purge                 :: Open Purge (Force Deleter) Bay
+run.bat --lexicon               :: Open Lexicon (Bulk Filename Translator) Bay (or --translate)
+run.bat --inspector [file]      :: Open Inspector Bay (or --viewer [file])
+run.bat --capture               :: Open Snapshot Studio (or --color / --eyedropper)
+run.bat --routines              :: Open Routines (Workspace Scenes) Bay
+run.bat --forge                 :: Open Forge IDE workspace
+run.bat --settings              :: Open Settings Studio
+run.bat --onboarding            :: Preview First-Run 3-Step Welcome Guide
+run.bat --smoke-test            :: Run headless self-diagnostics & write smoke-test-report.txt
 ```
 
 ---
@@ -73,34 +91,35 @@ uninstall.bat          :: Cleanly removes all Windows integrations
 
 ```text
 MØTHERSHIP Ω/
-├── Mothership.sln              # 12-project .NET 10 LTS solution
-├── src/                        # Native C# / WPF Command Deck & Stellar Bays
-│   ├── Mothership.App          # MainWindow, CozyGlass Terminal, Launcher, Clipboard Vault, Settings
-│   ├── Mothership.Core         # SQLite DB, Themes, Session Restore, Customization
-│   ├── Mothership.Explorer     # Dual-Pane & Miller Explorer + Drag & Drop
+├── Mothership.sln              # 18-project .NET 10 LTS solution
+├── src/                        # Native C# / WPF Command Deck & Command Bays
+│   ├── Mothership.App          # MainWindow, CozyGlass Terminal, Quick-Peek, Smart Launcher, Routines, Onboarding, Settings
+│   ├── Mothership.Core         # SQLite DB, Themes, Routines, Ship Profiles, Update Checker, Paths
+│   ├── Mothership.Explorer     # Dual-Pane & Miller Explorer, Spacebar Quick-Peek, Asset Pipeline, Drag & Drop
 │   ├── Mothership.Editor       # Forge IDE (AvalonEdit, Git, Quick-Open, Find/Replace, MD Preview)
-│   ├── Mothership.Notes        # Stellar Notes Bay + Talking Notes TTS
-│   ├── Mothership.Snooper      # Stellar Snooper Bay (Storage, Search, ASCII Tree)
-│   ├── Mothership.Visor        # Stellar Visor Bay (Network Hologram & Alien Co-Pilot)
+│   ├── Mothership.Notes        # Journal Bay + Talking Notes TTS
+│   ├── Mothership.Snooper      # Snooper Bay (Storage, Search, ASCII Tree)
+│   ├── Mothership.Visor        # Sweeper Bay (Network Hologram, Net Cleanup, Port & Localhost Radar)
 │   ├── Mothership.Audio        # Native WASAPI Audio Deck (Master, Mic, Switcher, Per-App Mixer)
+│   ├── Mothership.Jiggler      # Jiggler Bay (Win32 Wake-Lock, 4 Trajectories, Smart Activity Guard)
+│   ├── Mothership.Maintenance  # Purge Bay (Restart Manager Lock Scanner, Robocopy Wipe, Reboot Erase)
+│   ├── Mothership.Translator   # Lexicon Bay (Bulk Filename Translator with 429 Fallback, Preview & Undo)
+│   ├── Mothership.Viewer       # Inspector Bay (3D FBX/OBJ/STL/GLB/PLY, RGBA, SFNT Font, WAV, CSV/ZIP/Hex)
+│   ├── Mothership.Capture      # Snapshot & Color Lab Bay (Region Snip, Annotate, Desktop Eyedropper, Theme Forge)
 │   ├── Mothership.Telemetry    # CPU/RAM/Disk & Process Impact Map
-│   ├── Mothership.Widgets      # Orbital Telemetry HUD & Focus Terrarium Desktop Widgets
+│   ├── Mothership.Widgets      # Telemetry HUD, Focus Terrarium, Hybrid Sideloaded Widgets & Snap Zones Overlay
 │   ├── Mothership.PowerShell   # Dual PS 7 in-proc + PS 5.1 worker & ConPTY session
-│   ├── Mothership.Search       # Instant fuzzy & local file indexer
-│   └── Mothership.Win32        # Hotkeys, DWM glass, SMTC/Clipboard hooks, Monitor docking
-├── core/ & modules/            # PowerShell 7 & 5.1 smart prompt + 8 everyday CLI modules
-├── themes/                     # 5 hot-reloading JSON themes
-├── widgets/                    # Desktop widget JSON configs
-├── assets/                     # Ω >_ icons & artwork
+│   ├── Mothership.Search       # Zero-lag fuzzy search, SmartQueryEvaluator & local file indexer
+│   └── Mothership.Win32        # Hotkeys, DWM glass, SMTC/Clipboard hooks, Snap Zones Hook, Monitor docking
+├── core/ & modules/            # PowerShell 7 & 5.1 smart prompt + 8 everyday CLI modules (+ AppData user modules)
+├── themes/                     # 5 hot-reloading JSON ClearGlass themes
+├── widgets/custom/             # Sideloadable Hybrid Custom Widget examples (saucer-companion, quick-vitals) & README
+├── assets/                     # Ω >_, Gold Sakura, & Paper Saucer artwork
 ├── bootstrap.ps1               # PowerShell profile entry point
 ├── build.bat / run.bat         # Release build & launch scripts
-├── package.bat                 # Concrete self-contained Setup Wizard .exe + Portable .zip packager
-├── installer/                  # Inno Setup 6 wizard script & pure-CMD mship CLI shim
-├── install.bat / uninstall.bat # Dev-mode Windows integration installer/uninstaller
-└── setup_integration.py        # Windows Terminal, Explorer menu, shortcuts & PATH shim manager
+├── package.bat                 # Self-contained Setup Wizard .exe + Portable .zip packager
+└── installer/                  # Inno Setup 6 wizard script, mship CLI shim, & dev-safe CleanUninstall.ps1
 ```
-
-> **Note:** The earlier Python/Tkinter v2 prototype is archived on git tag `v0.2-python-prototype` and backed up outside this repository.
 
 ---
 
