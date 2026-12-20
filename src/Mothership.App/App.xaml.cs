@@ -7,11 +7,15 @@ using Mothership.Audio;
 using Mothership.Core;
 using Mothership.Editor;
 using Mothership.Explorer;
+using Mothership.Jiggler;
+using Mothership.Maintenance;
 using Mothership.Notes;
 using Mothership.PowerShell;
 using Mothership.Search;
 using Mothership.Snooper;
 using Mothership.Telemetry;
+using Mothership.Translator;
+using Mothership.Viewer;
 using Mothership.Visor;
 using Mothership.Widgets;
 using Mothership.Win32;
@@ -29,6 +33,7 @@ public partial class App : Application
     private WidgetHostService? _widgets;
     private ClipboardHistoryService? _clipboard;
     private AudioControlService? _audio;
+    private StellarJigglerService? _jiggler;
     private LauncherCatalog? _catalog;
     private MainWindow? _mainWindow;
     private LauncherWindow? _launcherWindow;
@@ -70,14 +75,27 @@ public partial class App : Application
             string cmd = "activate";
             if (e.Args.Any(a => a.Equals("--launcher", StringComparison.OrdinalIgnoreCase)))
                 cmd = "launcher";
-            else if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase)))
+            else if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase) || a.Equals("--journal", StringComparison.OrdinalIgnoreCase)))
                 cmd = "notes";
             else if (e.Args.Any(a => a.Equals("--snooper", StringComparison.OrdinalIgnoreCase)))
                 cmd = "snooper";
-            else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase)))
+            else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase) || a.Equals("--sweeper", StringComparison.OrdinalIgnoreCase)))
                 cmd = "visor";
             else if (e.Args.Any(a => a.Equals("--audio", StringComparison.OrdinalIgnoreCase)))
                 cmd = "audio";
+            else if (e.Args.Any(a => a.Equals("--jiggler", StringComparison.OrdinalIgnoreCase)))
+                cmd = "jiggler";
+            else if (e.Args.Any(a => a.Equals("--purge", StringComparison.OrdinalIgnoreCase) || a.Equals("--maintenance", StringComparison.OrdinalIgnoreCase)))
+                cmd = "purge";
+            else if (e.Args.Any(a => a.Equals("--net-clean", StringComparison.OrdinalIgnoreCase)))
+                cmd = "net-clean";
+            else if (e.Args.Any(a => a.Equals("--translator", StringComparison.OrdinalIgnoreCase) || a.Equals("--translate", StringComparison.OrdinalIgnoreCase) || a.Equals("--lexicon", StringComparison.OrdinalIgnoreCase)))
+                cmd = "translator";
+            else if (e.Args.Any(a => a.Equals("--viewer", StringComparison.OrdinalIgnoreCase) || a.Equals("--preview", StringComparison.OrdinalIgnoreCase) || a.Equals("--inspector", StringComparison.OrdinalIgnoreCase)))
+            {
+                var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith('-') && File.Exists(a));
+                cmd = fileArg is not null ? $"viewer:{Path.GetFullPath(fileArg)}" : "viewer";
+            }
             else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
                 cmd = "forge";
             else if (e.Args.Any(a => a.Equals("--clipboard", StringComparison.OrdinalIgnoreCase)))
@@ -109,6 +127,7 @@ public partial class App : Application
         _widgets = new WidgetHostService(_telemetry);
         _clipboard = new ClipboardHistoryService(_db);
         _audio = new AudioControlService(_db);
+        _jiggler = new StellarJigglerService(_db);
 
         _catalog = new LauncherCatalog(
             _themes,
@@ -147,7 +166,28 @@ public partial class App : Application
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenAudioDeck());
             },
-            _audio);
+            _audio,
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenStellarJiggler());
+            },
+            _jiggler,
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenForceDeleter());
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenStellarVisor(openNetworkCleanup: true));
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenUniTranslator());
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenStellarViewer());
+            });
 
         _ = _catalog.PreloadWindowsAppsAsync();
         _ = _fileSearch.WarmupIndexAsync();
@@ -179,6 +219,7 @@ public partial class App : Application
             _widgets,
             _clipboard,
             _audio,
+            _jiggler,
             appearance,
             () => _launcherWindow.Summon(),
             () => _clipboardWindow.Summon(),
@@ -204,6 +245,18 @@ public partial class App : Application
                     _mainWindow.OpenStellarVisor();
                 else if (cmd.Equals("audio", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenAudioDeck();
+                else if (cmd.Equals("jiggler", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarJiggler();
+                else if (cmd.Equals("purge", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenForceDeleter();
+                else if (cmd.Equals("net-clean", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarVisor(openNetworkCleanup: true);
+                else if (cmd.Equals("translator", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenUniTranslator();
+                else if (cmd.Equals("viewer", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarViewer();
+                else if (cmd.StartsWith("viewer:", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenStellarViewer(cmd["viewer:".Length..]);
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -218,18 +271,32 @@ public partial class App : Application
         SetupTrayIcon();
         _mainWindow.Show();
         _widgets.ApplyOnStartupIfEnabled();
+        _jiggler.ApplyAutoEngageOnStartup();
         if (_db.GetSetting("floating_start_pill_enabled", "false").Equals("true", StringComparison.OrdinalIgnoreCase))
             _floatingStartPill.Show();
 
-        // If launched directly with --notes, --snooper, --visor, or a file argument
-        if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase)))
+        // If launched directly with a Bay flag or file/folder argument
+        if (e.Args.Any(a => a.Equals("--notes", StringComparison.OrdinalIgnoreCase) || a.Equals("--journal", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarNotes();
         else if (e.Args.Any(a => a.Equals("--snooper", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarSnooper(MothershipPaths.Root, mapTree: false);
-        else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase)))
+        else if (e.Args.Any(a => a.Equals("--visor", StringComparison.OrdinalIgnoreCase) || a.Equals("--sweeper", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenStellarVisor();
         else if (e.Args.Any(a => a.Equals("--audio", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenAudioDeck();
+        else if (e.Args.Any(a => a.Equals("--jiggler", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenStellarJiggler();
+        else if (e.Args.Any(a => a.Equals("--purge", StringComparison.OrdinalIgnoreCase) || a.Equals("--maintenance", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenForceDeleter();
+        else if (e.Args.Any(a => a.Equals("--net-clean", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenStellarVisor(openNetworkCleanup: true);
+        else if (e.Args.Any(a => a.Equals("--translator", StringComparison.OrdinalIgnoreCase) || a.Equals("--translate", StringComparison.OrdinalIgnoreCase) || a.Equals("--lexicon", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenUniTranslator();
+        else if (e.Args.Any(a => a.Equals("--viewer", StringComparison.OrdinalIgnoreCase) || a.Equals("--preview", StringComparison.OrdinalIgnoreCase) || a.Equals("--inspector", StringComparison.OrdinalIgnoreCase)))
+        {
+            var fileArg = e.Args.FirstOrDefault(a => !a.StartsWith('-') && File.Exists(a));
+            _mainWindow.OpenStellarViewer(fileArg is not null ? Path.GetFullPath(fileArg) : null);
+        }
         else if (e.Args.Any(a => a.Equals("--forge", StringComparison.OrdinalIgnoreCase)))
         {
             _mainWindow.OpenFolderInForge(MothershipPaths.Root);
@@ -332,6 +399,10 @@ public partial class App : Application
         miDrag.Click += (_, _) => _widgets?.ToggleHudClickThrough();
         menu.Items.Add(miDrag);
 
+        var miJig = new MenuItem { Header = "🖱️ Toggle Jiggler (Keep Awake)" };
+        miJig.Click += (_, _) => _jiggler?.Toggle();
+        menu.Items.Add(miJig);
+
         menu.Items.Add(new Separator());
 
         var miExit = new MenuItem { Header = "✕ Exit Møthership Ω" };
@@ -379,6 +450,7 @@ public partial class App : Application
         _widgets?.Dispose();
         _clipboard?.Dispose();
         _audio?.Dispose();
+        _jiggler?.Dispose();
         _floatingStartPill?.Dispose();
         _floatingStartPill?.Close();
         _startMenuWindow?.Close();
@@ -585,6 +657,97 @@ public partial class App : Application
             using (var ico32 = LoadEmbeddedAppIcon(32, 32))
             {
                 lines.Add($"AppIcons: embedded16={ico16 is not null} ({ico16?.Width}x{ico16?.Height}) embedded32={ico32 is not null} ({ico32?.Width}x{ico32?.Height})");
+            }
+
+            // Phase 1 Bays Expansion: Native Stellar Jiggler config & lifecycle probe
+            using (var jig = new StellarJigglerService(db))
+            {
+                jig.UpdateConfig(c => { c.Mode = "zen"; c.IntervalSeconds = 45; });
+                var cfg = jig.GetConfig();
+                jig.Start();
+                var snapOn = jig.GetSnapshot();
+                jig.Stop();
+                var snapOff = jig.GetSnapshot();
+                lines.Add($"StellarJiggler: mode={cfg.Mode} interval={cfg.IntervalSeconds}s engaged={snapOn.IsEngaged} stopped={!snapOff.IsEngaged}");
+            }
+
+            // Phase 2 Bays Expansion: ForceDeleter safety guard + Restart Manager + temp delete probe
+            var (blocksRoot, _) = ForceDeleteService.ValidateTargetPath(@"C:\");
+            var (blocksWin, _) = ForceDeleteService.ValidateTargetPath(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+            var tmpPurge = Path.Combine(Path.GetTempPath(), $"mship_purge_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpPurge);
+            var tmpRo = Path.Combine(tmpPurge, "readonly.txt");
+            File.WriteAllText(tmpRo, "test");
+            File.SetAttributes(tmpRo, FileAttributes.ReadOnly);
+            var locksFound = await ForceDeleteService.ScanLocksAsync(tmpPurge);
+            var delRes = await ForceDeleteService.ForceDeleteAsync(tmpPurge, killLockingProcesses: false, allowRobocopyFallback: true);
+            lines.Add($"ForceDeleter: blocksRoot={!blocksRoot} blocksWin={!blocksWin} locks={locksFound.Count} deleted={delRes.Success} method={delRes.MethodUsed}");
+
+            // Phase 3 Bays Expansion: UniTranslator script detection, sanitizer, rename & undo probe
+            var jaHint = UniTranslatorService.DetectScriptHint("テストフォルダ");
+            var clean = UniTranslatorService.SanitizeBaseName("Hello: World?* ");
+            var tmpTr = Path.Combine(Path.GetTempPath(), $"mship_tr_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpTr);
+            try
+            {
+                var origFile = Path.Combine(tmpTr, "テスト.txt");
+                File.WriteAllText(origFile, "ok");
+                var trItems = new List<TranslationPreviewItem>
+                {
+                    new()
+                    {
+                        IsDirectory = false,
+                        ParentDirectory = tmpTr,
+                        FullPath = origFile,
+                        OriginalName = "テスト.txt",
+                        OriginalBaseName = "テスト",
+                        Extension = ".txt",
+                        DetectedCode = "JA",
+                        DetectedLabel = "Japanese",
+                        ProposedBaseName = "Test",
+                        IsSelected = true,
+                        Status = "Ready",
+                    },
+                };
+                var batch = UniTranslatorService.ApplyRenames(trItems);
+                bool renamedOk = File.Exists(Path.Combine(tmpTr, "Test.txt"));
+                var (restored, undoErrs) = UniTranslatorService.UndoBatch(batch.Applied);
+                bool undoneOk = File.Exists(origFile) && undoErrs == 0;
+                lines.Add($"UniTranslator: jaHint={jaHint} clean='{clean}' renamed={renamedOk} undone={undoneOk} restored={restored}");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpTr)) Directory.Delete(tmpTr, true);
+            }
+
+            // Phase 4 Bays Expansion: Stellar Viewer 3D/CSV/ZIP/Hex/Classifier probe
+            var tmpVw = Path.Combine(Path.GetTempPath(), $"mship_vw_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpVw);
+            try
+            {
+                var objPath = Path.Combine(tmpVw, "probe.obj");
+                File.WriteAllText(objPath, "o ProbeTri\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n");
+                var mesh = Mesh3DParser.Load(objPath);
+
+                var csvPath = Path.Combine(tmpVw, "probe.csv");
+                File.WriteAllText(csvPath, "Asset,Type,Size\nStarfighter,FBX,128KB\nCrystal,PNG,64KB\n");
+                var csv = AssetInspectors.ParseCsv(csvPath);
+
+                var zipPath = Path.Combine(tmpVw, "probe.zip");
+                using (var z = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    var ze = z.CreateEntry("manifest.txt");
+                    using var sw = new StreamWriter(ze.Open());
+                    sw.Write("Mothership Viewer Probe");
+                }
+                var zipEntries = AssetInspectors.InspectZip(zipPath);
+                var hex = AssetInspectors.BuildHexDump(objPath, 64);
+
+                lines.Add($"StellarViewer: mode={AssetInspectors.ClassifyFile(objPath)} objVerts={mesh.Vertices.Count} objTris={mesh.Triangles.Count} csvRows={csv.Rows.Count} zipEntries={zipEntries.Count} hexOk={hex.Contains("00000000")}");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpVw)) Directory.Delete(tmpVw, true);
             }
 
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");

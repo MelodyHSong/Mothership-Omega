@@ -47,13 +47,17 @@ function Show-MshipHelp {
     if ($inDeck) {
         Write-Host ""
         $bays = @(
-            (Format-MshipBayAction -Text "[$($g.Star) Forge]"    -Bay "forge"     -Color "Mint"),
-            (Format-MshipBayAction -Text "[$($g.Note) Audio]"    -Bay "audio"     -Color "Lavender"),
-            (Format-MshipBayAction -Text "[$($g.Diamond) Notes]" -Bay "notes"     -Color "Sky"),
-            (Format-MshipBayAction -Text "[Snooper]"             -Bay "snooper"   -Color "Peach"),
-            (Format-MshipBayAction -Text "[Visor]"               -Bay "visor"     -Color "Gold"),
-            (Format-MshipBayAction -Text "[Clipboard]"           -Bay "clipboard" -Color "Sky"),
-            (Format-MshipBayAction -Text "[Settings]"            -Bay "settings"  -Color "Muted")
+            (Format-MshipBayAction -Text "[$($g.Star) Forge]"      -Bay "forge"     -Color "Mint"),
+            (Format-MshipBayAction -Text "[$($g.Note) Audio]"      -Bay "audio"     -Color "Lavender"),
+            (Format-MshipBayAction -Text "[$($g.Diamond) Journal]" -Bay "journal"   -Color "Sky"),
+            (Format-MshipBayAction -Text "[Snooper]"               -Bay "snooper"   -Color "Peach"),
+            (Format-MshipBayAction -Text "[Sweeper]"               -Bay "sweeper"   -Color "Gold"),
+            (Format-MshipBayAction -Text "[Jiggler]"               -Bay "jiggler"   -Color "Mint"),
+            (Format-MshipBayAction -Text "[Inspector]"             -Bay "inspector" -Color "Mint"),
+            (Format-MshipBayAction -Text "[Purge]"                 -Bay "purge"     -Color "Coral"),
+            (Format-MshipBayAction -Text "[Lexicon]"               -Bay "lexicon"   -Color "Sky"),
+            (Format-MshipBayAction -Text "[Clipboard]"             -Bay "clipboard" -Color "Sky"),
+            (Format-MshipBayAction -Text "[Settings]"              -Bay "settings"  -Color "Muted")
         ) -join "  "
         Write-Host ("  " + (Format-MshipText "$($g.Sparkle) Bays  " "Gold" -Bold) + $bays)
     }
@@ -279,9 +283,36 @@ function Invoke-MshipCli {
         "deck"      { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
         "gui"       { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
         "notes"     { Start-MshipDeckGui -DeckArgs @("--notes") }
+        "journal"   { Start-MshipDeckGui -DeckArgs @("--journal") }
         "snooper"   { Start-MshipDeckGui -DeckArgs @("--snooper") }
         "visor"     { Start-MshipDeckGui -DeckArgs @("--visor") }
+        "sweeper"   { Start-MshipDeckGui -DeckArgs @("--sweeper") }
         "audio"     { Start-MshipDeckGui -DeckArgs @("--audio") }
+        "jiggler"   { Start-MshipDeckGui -DeckArgs @("--jiggler") }
+        "purge"     { Start-MshipDeckGui -DeckArgs @("--purge") }
+        "delete"    { Start-MshipDeckGui -DeckArgs @("--purge") }
+        "net-clean" { Start-MshipDeckGui -DeckArgs @("--net-clean") }
+        "translate" { Start-MshipDeckGui -DeckArgs @("--translator") }
+        "translator"{ Start-MshipDeckGui -DeckArgs @("--translator") }
+        "lexicon"   { Start-MshipDeckGui -DeckArgs @("--lexicon") }
+        "viewer"    {
+            if ($Rest -and $Rest.Count -gt 0) {
+                $targetPath = [string]$Rest[0]
+                try { $targetPath = (Resolve-Path -LiteralPath $targetPath -ErrorAction Stop).Path } catch {}
+                Start-MshipDeckGui -DeckArgs @("--viewer", $targetPath)
+            } else {
+                Start-MshipDeckGui -DeckArgs @("--viewer")
+            }
+        }
+        "inspector" {
+            if ($Rest -and $Rest.Count -gt 0) {
+                $targetPath = [string]$Rest[0]
+                try { $targetPath = (Resolve-Path -LiteralPath $targetPath -ErrorAction Stop).Path } catch {}
+                Start-MshipDeckGui -DeckArgs @("--inspector", $targetPath)
+            } else {
+                Start-MshipDeckGui -DeckArgs @("--inspector")
+            }
+        }
         "settings"  { Start-MshipDeckGui -DeckArgs @("--settings") }
         "forge"     { Start-MshipDeckGui -DeckArgs @("--forge") }
         "clip"      { Start-MshipDeckGui -DeckArgs @("--clipboard") }

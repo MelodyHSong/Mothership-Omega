@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Mothership.Core\Mothership.Core.csproj" />
+    <ProjectReference Include="..\Mothership.Maintenance\Mothership.Maintenance.csproj" />
   </ItemGroup>
 </Project>

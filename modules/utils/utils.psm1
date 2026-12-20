@@ -346,14 +346,38 @@ function Get-MshipIp {
     Write-Host ""
 }
 
-Set-Alias -Name "ports"       -Value "Get-MshipPorts"   -Scope Global -Force
-Set-Alias -Name "path-list"   -Value "Get-MshipPathList" -Scope Global -Force
-Set-Alias -Name "sizes"       -Value "Get-MshipSizes"   -Scope Global -Force
-Set-Alias -Name "search"      -Value "Search-MshipFiles" -Scope Global -Force
-Set-Alias -Name "clean-cache" -Value "Clear-MshipCache" -Scope Global -Force
-Set-Alias -Name "open-here"   -Value "Open-MshipHere"   -Scope Global -Force
-Set-Alias -Name "clip-path"   -Value "Copy-MshipPath"   -Scope Global -Force
-Set-Alias -Name "myip"        -Value "Get-MshipIp"      -Scope Global -Force
+function Invoke-MshipNetClean {
+    param(
+        [switch]$Full
+    )
+
+    Write-Host ""
+    Write-MshipLine "Starting Network Cache Cleanup..." -Level Info
+    ipconfig /flushdns | ForEach-Object { if ($_.Trim()) { Write-Host ("    " + $_.Trim()) } }
+
+    if ($Full) {
+        Write-MshipLine "Running full IP / Winsock / ARP reset (may require Administrator)..." -Level Warn
+        ipconfig /release | Out-Null
+        ipconfig /renew | Out-Null
+        netsh winsock reset
+        netsh int ip reset
+        arp -d *
+        Write-MshipLine "Full network cleanup complete. A system restart is recommended." -Level Ok
+    } else {
+        Write-MshipLine "DNS cache flushed. Run 'net-clean -Full' (or 'mship net-clean' for GUI) for Winsock/IP/ARP reset." -Level Ok
+    }
+    Write-Host ""
+}
+
+Set-Alias -Name "ports"       -Value "Get-MshipPorts"     -Scope Global -Force
+Set-Alias -Name "path-list"   -Value "Get-MshipPathList"  -Scope Global -Force
+Set-Alias -Name "sizes"       -Value "Get-MshipSizes"     -Scope Global -Force
+Set-Alias -Name "search"      -Value "Search-MshipFiles"  -Scope Global -Force
+Set-Alias -Name "clean-cache" -Value "Clear-MshipCache"   -Scope Global -Force
+Set-Alias -Name "open-here"   -Value "Open-MshipHere"     -Scope Global -Force
+Set-Alias -Name "clip-path"   -Value "Copy-MshipPath"     -Scope Global -Force
+Set-Alias -Name "myip"        -Value "Get-MshipIp"        -Scope Global -Force
+Set-Alias -Name "net-clean"   -Value "Invoke-MshipNetClean" -Scope Global -Force
 
 Export-ModuleMember -Function @(
     "Get-MshipPorts",
@@ -363,7 +387,8 @@ Export-ModuleMember -Function @(
     "Clear-MshipCache",
     "Open-MshipHere",
     "Copy-MshipPath",
-    "Get-MshipIp"
+    "Get-MshipIp",
+    "Invoke-MshipNetClean"
 ) -Alias @(
     "ports",
     "path-list",
@@ -372,5 +397,6 @@ Export-ModuleMember -Function @(
     "clean-cache",
     "open-here",
     "clip-path",
-    "myip"
+    "myip",
+    "net-clean"
 )

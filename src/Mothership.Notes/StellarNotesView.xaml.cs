@@ -76,12 +76,16 @@ public partial class StellarNotesView : UserControl, IDisposable
 
     public void RefreshCatalogAndSelectInitial()
     {
+        var all = _vault.ListNotes();
+        if (all.Count == 0)
+            _vault.EnsureDefaultGuideNote();
+
         var list = _vault.ListNotes(TxtSearch.Text, _pinnedOnly);
         RenderCatalog(list);
 
         if (_currentNotePath is null || !File.Exists(_currentNotePath))
         {
-            var all = _vault.ListNotes();
+            all = _vault.ListNotes();
             if (all.Count > 0)
                 LoadNote(all[0].FullPath, isExternal: false);
             else

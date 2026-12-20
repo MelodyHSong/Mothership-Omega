@@ -1,0 +1,355 @@
+<UserControl x:Class="Mothership.Jiggler.StellarJigglerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             Foreground="{DynamicResource BrushTextPrimary}"
+             Focusable="True"
+             PreviewKeyDown="UserControl_PreviewKeyDown">
+    <UserControl.Resources>
+        <Style x:Key="JigBtn" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="JigAccentBtn" TargetType="Button" BasedOn="{StaticResource JigBtn}">
+            <Setter Property="Background" Value="{DynamicResource BrushAccentPrimary}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushCanvasOpaque}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="JigDangerBtn" TargetType="Button" BasedOn="{StaticResource JigBtn}">
+            <Setter Property="Background" Value="{DynamicResource BrushDestructive}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushCanvasOpaque}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushDestructive}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="JigCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource BrushPanel}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusPanel}" />
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <Style x:Key="JigStatCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="12,9" />
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,14,6" />
+        </Style>
+
+        <Style TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,12,6" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="2,0,6,0">
+        <StackPanel Margin="2">
+            <!-- Header -->
+            <DockPanel Margin="4,0,4,10">
+                <Border x:Name="StatusBadgeBorder"
+                        DockPanel.Dock="Right"
+                        Background="{DynamicResource BrushPanelElevated}"
+                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="10,4"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtStatusBadge"
+                               Text="○ STANDBY"
+                               FontFamily="{DynamicResource FontMono}"
+                               FontSize="10.5"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource BrushTextMuted}" />
+                </Border>
+
+                <StackPanel>
+                    <TextBlock Text="🖱️ Jiggler — Idle Prevention &amp; Wake-Lock"
+                               FontFamily="{DynamicResource FontUi}"
+                               FontSize="15.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource BrushAccentPrimary}" />
+                    <TextBlock Text="Native Win32 kernel wake-lock, hardware mouse pulses, and Smart Activity Guard (zero admin required)"
+                               FontFamily="{DynamicResource FontUi}"
+                               FontSize="11"
+                               Foreground="{DynamicResource BrushTextMuted}"
+                               Margin="0,2,0,0" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- 1. HERO POWER CONTROL + COUNTDOWN + METRICS -->
+            <Border Style="{StaticResource JigCard}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Button x:Name="BtnToggleJiggler"
+                                Grid.Column="0"
+                                Content="✦  ENGAGE ORBITAL JIGGLER  (Space)"
+                                Style="{StaticResource JigAccentBtn}"
+                                Padding="16,10"
+                                FontSize="12.5"
+                                Click="BtnToggleJiggler_Click" />
+
+                        <Button x:Name="BtnTestPulse"
+                                Grid.Column="1"
+                                Content="⚡ Test Pulse"
+                                Style="{StaticResource JigBtn}"
+                                Padding="12,10"
+                                Margin="8,0,0,0"
+                                Click="BtnTestPulse_Click"
+                                ToolTip="Dispatch a single hardware pulse immediately" />
+
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="16,0,4,0" MinWidth="92">
+                            <TextBlock Text="NEXT PULSE"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="9"
+                                       Foreground="{DynamicResource BrushTextMuted}"
+                                       HorizontalAlignment="Right" />
+                            <TextBlock x:Name="TxtCountdown"
+                                       Text="Standby"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="16"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushWarmAlert}"
+                                       HorizontalAlignment="Right" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Zero-layout GPU ScaleTransform progress bar -->
+                    <Border Height="6"
+                            CornerRadius="3"
+                            Background="{DynamicResource BrushCanvas}"
+                            ClipToBounds="True"
+                            Margin="0,0,0,12">
+                        <Border x:Name="ProgressFill"
+                                HorizontalAlignment="Stretch"
+                                Background="{DynamicResource BrushAccentPrimary}"
+                                CornerRadius="3"
+                                RenderTransformOrigin="0,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="ProgressFillScale" ScaleX="0" />
+                            </Border.RenderTransform>
+                        </Border>
+                    </Border>
+
+                    <!-- 3 Telemetry Metric Cards -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource JigStatCard}">
+                            <StackPanel>
+                                <TextBlock Text="PULSES SENT" FontFamily="{DynamicResource FontMono}" FontSize="9" Foreground="{DynamicResource BrushTextMuted}" />
+                                <TextBlock x:Name="TxtStatPulses" Text="0" FontFamily="{DynamicResource FontMono}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource BrushAccentPrimary}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Style="{StaticResource JigStatCard}">
+                            <StackPanel>
+                                <TextBlock Text="ACTIVE UPTIME" FontFamily="{DynamicResource FontMono}" FontSize="9" Foreground="{DynamicResource BrushTextMuted}" />
+                                <TextBlock x:Name="TxtStatUptime" Text="00:00:00" FontFamily="{DynamicResource FontMono}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource BrushSuccess}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="4" Style="{StaticResource JigStatCard}">
+                            <StackPanel>
+                                <TextBlock Text="LAST PULSE" FontFamily="{DynamicResource FontMono}" FontSize="9" Foreground="{DynamicResource BrushTextMuted}" />
+                                <TextBlock x:Name="TxtStatLastPulse" Text="--:--:--" FontFamily="{DynamicResource FontMono}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource BrushAccentSecondary}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. TRAJECTORY MODE + INTERVAL & SAFEGUARDS -->
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left Card: Trajectory Mode -->
+                <Border Grid.Column="0" Style="{StaticResource JigCard}" Margin="0">
+                    <StackPanel>
+                        <TextBlock Text="🎯 TRAJECTORY MODE"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource BrushAccentSecondary}"
+                                   Margin="0,0,0,8" />
+
+                        <WrapPanel Margin="0,0,0,6">
+                            <RadioButton x:Name="RbSubtle" GroupName="JigMode" Content="Subtle (±1px)" Checked="ModeRadio_Checked" />
+                            <RadioButton x:Name="RbZen" GroupName="JigMode" Content="Zen Ghost (0px)" Checked="ModeRadio_Checked" />
+                            <RadioButton x:Name="RbOrbital" GroupName="JigMode" Content="Orbital Circle" Checked="ModeRadio_Checked" />
+                            <RadioButton x:Name="RbRandom" GroupName="JigMode" Content="Random Jitter" Checked="ModeRadio_Checked" />
+                        </WrapPanel>
+
+                        <Border Background="{DynamicResource BrushCanvas}"
+                                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="9,7">
+                            <TextBlock x:Name="TxtModeDesc"
+                                       Text="Hardware micro-nudge (±1px). Virtually invisible, resets idle timers without interrupting work."
+                                       FontSize="11"
+                                       Foreground="{DynamicResource BrushTextSecondary}"
+                                       TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Right Card: Interval & Protection -->
+                <Border Grid.Column="2" Style="{StaticResource JigCard}" Margin="0">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBlock x:Name="TxtIntervalVal"
+                                       DockPanel.Dock="Right"
+                                       Text="30s"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushAccentPrimary}" />
+                            <TextBlock Text="⏱ PULSE FREQUENCY &amp; GUARDS"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushWarmAlert}" />
+                        </DockPanel>
+
+                        <Slider x:Name="SliderInterval"
+                                Minimum="5"
+                                Maximum="300"
+                                Value="30"
+                                TickFrequency="5"
+                                IsSnapToTickEnabled="True"
+                                Margin="0,0,0,6"
+                                ValueChanged="SliderInterval_ValueChanged" />
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="10s" Style="{StaticResource JigBtn}" Padding="8,3" FontSize="10.5" Margin="0,0,5,4" Tag="10" Click="BtnPresetInterval_Click" />
+                            <Button Content="30s" Style="{StaticResource JigBtn}" Padding="8,3" FontSize="10.5" Margin="0,0,5,4" Tag="30" Click="BtnPresetInterval_Click" />
+                            <Button Content="60s" Style="{StaticResource JigBtn}" Padding="8,3" FontSize="10.5" Margin="0,0,5,4" Tag="60" Click="BtnPresetInterval_Click" />
+                            <Button Content="2m"  Style="{StaticResource JigBtn}" Padding="8,3" FontSize="10.5" Margin="0,0,5,4" Tag="120" Click="BtnPresetInterval_Click" />
+                            <Button Content="5m"  Style="{StaticResource JigBtn}" Padding="8,3" FontSize="10.5" Margin="0,0,0,4" Tag="300" Click="BtnPresetInterval_Click" />
+                        </WrapPanel>
+
+                        <CheckBox x:Name="ChkSmartGuard"
+                                  Content="🛡 Smart Activity Guard (defer pulse while you're typing/moving)"
+                                  Click="GuardOption_Click" />
+                        <CheckBox x:Name="ChkWakeLock"
+                                  Content="⚡ Windows Kernel Wake-Lock (prevent screen sleep &amp; lock)"
+                                  Click="GuardOption_Click" />
+                        <CheckBox x:Name="ChkAutoEngage"
+                                  Content="🚀 Auto-Engage on Møthership Ω launch"
+                                  Click="GuardOption_Click" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 3. ACTIVITY CONSOLE LOG -->
+            <Border Style="{StaticResource JigCard}" Margin="0">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right"
+                                Content="Clear Log"
+                                Style="{StaticResource JigBtn}"
+                                Padding="8,2"
+                                FontSize="10"
+                                Click="BtnClearLog_Click" />
+                        <TextBlock Text="✦ TELEMETRY ACTIVITY LOG"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <Border Background="{DynamicResource BrushCanvas}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="8"
+                            Height="145">
+                        <ListBox x:Name="LogListBox"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.ScrollUnit="Pixel">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="2,1" />
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Focusable" Value="False" />
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding TimeDisplay}" FontFamily="{DynamicResource FontMono}" FontSize="10.5" Foreground="{DynamicResource BrushTextMuted}" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding LevelDisplay}" FontFamily="{DynamicResource FontMono}" FontSize="10.5" FontWeight="Bold" Foreground="{Binding LevelBrush}" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding Message}" FontFamily="{DynamicResource FontMono}" FontSize="10.5" Foreground="{DynamicResource BrushTextSecondary}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

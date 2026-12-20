@@ -163,8 +163,9 @@
                                         CornerRadius="10"
                                         Padding="8"
                                         Width="262">
+                                    <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
-                                        <TextBlock Text="✦ STELLAR BAYS"
+                                        <TextBlock Text="✦ COMMAND BAYS"
                                                    FontFamily="{DynamicResource FontMono}"
                                                    FontSize="9.5"
                                                    FontWeight="Bold"
@@ -178,8 +179,8 @@
                                                 Padding="10,7"
                                                 Click="BtnBayNotes_Click">
                                             <StackPanel>
-                                                <TextBlock Text="☆  Stellar Notes" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushWarmAlert}" />
-                                                <TextBlock Text="Cosmic catalog, pins, &amp; Talking Notes audio" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                                <TextBlock Text="☆  Journal" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushWarmAlert}" />
+                                                <TextBlock Text="Notes catalog, pins, &amp; voice read-aloud" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
                                             </StackPanel>
                                         </Button>
 
@@ -190,7 +191,7 @@
                                                 Padding="10,7"
                                                 Click="BtnBaySnooper_Click">
                                             <StackPanel>
-                                                <TextBlock Text="🔍  Stellar Snooper" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushSuccess}" />
+                                                <TextBlock Text="🔍  Snooper" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushSuccess}" />
                                                 <TextBlock Text="Storage analyzer, relevance search, &amp; ASCII tree" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
                                             </StackPanel>
                                         </Button>
@@ -202,8 +203,8 @@
                                                 Padding="10,7"
                                                 Click="BtnBayVisor_Click">
                                             <StackPanel>
-                                                <TextBlock Text="📡  Stellar Visor" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentSecondary}" />
-                                                <TextBlock Text="Live network hologram, latency radar, &amp; alien pilot" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                                <TextBlock Text="📡  Sweeper" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentSecondary}" />
+                                                <TextBlock Text="Network radar, bandwidth hologram, &amp; cache cleanup" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
                                             </StackPanel>
                                         </Button>
 
@@ -222,6 +223,54 @@
                                         <Button Style="{StaticResource CozyButton}"
                                                 HorizontalAlignment="Stretch"
                                                 HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayJiggler_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="🖱️  Jiggler" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushSuccess}" />
+                                                <TextBlock Text="Native wake-lock, 4 mouse trajectories, &amp; activity guard" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayPurge_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="🔥  Purge" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushDestructive}" />
+                                                <TextBlock Text="Force delete, lock scanner, Robocopy wipe, &amp; reboot erase" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayTranslator_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="🌐  Lexicon" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentSecondary}" />
+                                                <TextBlock Text="Bulk translate file &amp; folder names with preview &amp; undo" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayViewer_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="🧊  Inspector" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentPrimary}" />
+                                                <TextBlock Text="Universal 3D, RGBA texture, font, audio, &amp; hex viewer" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
                                                 Padding="10,7"
                                                 Click="BtnBayImpact_Click">
                                             <StackPanel>
@@ -230,6 +279,7 @@
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
+                                    </ScrollViewer>
                                 </Border>
                             </Popup>
                         </StackPanel>
@@ -493,6 +543,10 @@
                         <ContentControl x:Name="SnooperHost" Visibility="Collapsed" />
                         <ContentControl x:Name="VisorHost" Visibility="Collapsed" />
                         <ContentControl x:Name="AudioHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="JigglerHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="PurgeHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="TranslatorHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="ViewerHost" Visibility="Collapsed" />
                         <ContentControl x:Name="ImpactMapHost" Visibility="Collapsed" />
                         <editor:DeckEditorView x:Name="DeckEditor" Visibility="Collapsed" />
                         <ContentControl x:Name="SettingsHost" Visibility="Collapsed" />
@@ -664,6 +718,37 @@
                                            Foreground="{DynamicResource BrushWarmAlert}"
                                            VerticalAlignment="Center"
                                            Margin="5,0,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Subtle Auto-Hiding Awake Pill (visible only while Stellar Jiggler is engaged) -->
+                        <Border x:Name="JigglerPillBorder"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource BrushPanelElevated}"
+                                BorderBrush="{DynamicResource BrushSuccess}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="8,1"
+                                Margin="6,0,0,0"
+                                Cursor="Hand"
+                                VerticalAlignment="Center"
+                                MouseLeftButtonUp="JigglerPill_Click"
+                                MouseDown="JigglerPill_MouseDown"
+                                ToolTip="Stellar Jiggler Engaged  •  Click: Open Jiggler Bay  •  Right/Middle-click: Disengage">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtJigglerPillDot"
+                                           Text="●"
+                                           FontSize="9.5"
+                                           Foreground="{DynamicResource BrushSuccess}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,4,0" />
+                                <TextBlock x:Name="TxtJigglerPillText"
+                                           Text="Awake 30s"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource BrushTextPrimary}"
+                                           VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
 

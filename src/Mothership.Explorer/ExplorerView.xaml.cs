@@ -52,6 +52,9 @@ public partial class ExplorerView : UserControl
     public event EventHandler<string>? OpenInNotesRequested;
     public event EventHandler<string>? SnoopFolderRequested;
     public event EventHandler<string>? MapTreeRequested;
+    public event EventHandler<string>? ForceDeleteRequested;
+    public event EventHandler<string>? TranslateFolderRequested;
+    public event EventHandler<string>? PreviewInViewerRequested;
 
     private ExplorerTabState? ActiveTab =>
         (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
@@ -630,6 +633,7 @@ public partial class ExplorerView : UserControl
             AddMenuItem("⚒ Open Folder in Forge", () => OpenFolderInForgeRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("🔍 Snoop Storage Here", () => SnoopFolderRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("🗺 Map ASCII Tree Here", () => MapTreeRequested?.Invoke(this, primary.FullPath));
+            AddMenuItem("🌐 Bulk Translate Names Here...", () => TranslateFolderRequested?.Invoke(this, primary.FullPath));
             ItemContextMenu.Items.Add(new Separator());
             AddMenuItem("Ω Open PowerShell 7 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell7, primary.FullPath, null, $"Ω {primary.Name}")));
             AddMenuItem("Open Windows PowerShell 5.1 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell51, primary.FullPath, null, $"PS5.1 {primary.Name}")));
@@ -638,8 +642,9 @@ public partial class ExplorerView : UserControl
         {
             var ext = primary.Extension.ToLowerInvariant();
             AddMenuItem("Open", OpenSelectedEntry);
+            AddMenuItem("🧊 Preview in Inspector", () => PreviewInViewerRequested?.Invoke(this, primary.FullPath));
             if (ext is ".md" or ".markdown" or ".txt" or ".note")
-                AddMenuItem("☆ Open in Stellar Notes", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
+                AddMenuItem("☆ Open in Journal", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
             AddMenuItem("⚒ Open in Forge", () => OpenInEditorRequested?.Invoke(this, primary.FullPath));
             ItemContextMenu.Items.Add(new Separator());
 
@@ -708,6 +713,7 @@ public partial class ExplorerView : UserControl
         ItemContextMenu.Items.Add(new Separator());
         AddMenuItem("Copy Full Path", () => Clipboard.SetText(string.Join(Environment.NewLine, selected.Select(s => s.FullPath))));
         AddMenuItem("Open in VS Code", () => OpenInVsCode(primary.FullPath));
+        AddMenuItem("🔥 Force Unlock & Delete...", () => ForceDeleteRequested?.Invoke(this, primary.FullPath));
         AddMenuItem("Reveal in Windows Explorer", () => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{primary.FullPath}\"") { UseShellExecute = true }));
         ItemContextMenu.Items.Add(new Separator());
         AddMenuItem($"Send to Recycle Bin ({selected.Count})", () => DeleteSelectedToRecycleBin(selected));

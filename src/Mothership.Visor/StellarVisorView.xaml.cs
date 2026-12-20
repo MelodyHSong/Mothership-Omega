@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Mothership.Maintenance;
 
 namespace Mothership.Visor;
 
@@ -18,6 +19,7 @@ public partial class StellarVisorView : UserControl, IDisposable
 
     private bool _paused;
     private bool _pingInFlight;
+    private bool _cleanupBusy;
     private bool _ready;
     private bool _disposed;
     private int _loreTick;
@@ -377,6 +379,73 @@ public partial class StellarVisorView : UserControl, IDisposable
         BtnPause.Content = _paused ? "▶ Resume" : "⏸ Pause";
         if (_paused) StopTimers();
         else StartTimers();
+    }
+
+    public void OpenNetworkCleanupPanel()
+    {
+        NetCleanupPanel.Visibility = Visibility.Visible;
+    }
+
+    private void BtnNetCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        NetCleanupPanel.Visibility = NetCleanupPanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void BtnQuickFlushDns_Click(object sender, RoutedEventArgs e)
+    {
+        _ = ExecuteNetworkCleanupAsync(new NetworkCleanupOptions
+        {
+            FlushDns = true,
+            ReleaseRenewIp = false,
+            ResetWinsock = false,
+            ResetIpStack = false,
+            ClearArp = false,
+        });
+    }
+
+    private void BtnRunNetCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        _ = ExecuteNetworkCleanupAsync(new NetworkCleanupOptions
+        {
+            FlushDns = ChkCleanDns.IsChecked == true,
+            ReleaseRenewIp = ChkCleanIp.IsChecked == true,
+            ResetWinsock = ChkCleanWinsock.IsChecked == true,
+            ResetIpStack = ChkCleanIpStack.IsChecked == true,
+            ClearArp = ChkCleanArp.IsChecked == true,
+        });
+    }
+
+    private async Task ExecuteNetworkCleanupAsync(NetworkCleanupOptions options)
+    {
+        if (_cleanupBusy) return;
+        _cleanupBusy = true;
+        BtnRunNetCleanup.IsEnabled = false;
+        BtnQuickFlushDns.IsEnabled = false;
+        TxtNetCleanupLog.Text = $"[{DateTime.Now:HH:mm:ss}] Starting Network Cache Cleanup...";
+
+        try
+        {
+            var lines = new List<string> { $"[{DateTime.Now:HH:mm:ss}] Starting Network Cache Cleanup..." };
+            var progress = new Progress<string>(msg =>
+            {
+                lines.Add(msg);
+                TxtNetCleanupLog.Text = string.Join(Environment.NewLine, lines);
+            });
+
+            var res = await NetworkCleanupService.RunAsync(options, progress);
+            RefreshAdapterInfo();
+            TxtChatter.Text = res.Success
+                ? (res.RestartRecommended ? "✓ Network cleanup complete (system restart recommended)." : "✓ Network cache cleanup complete!")
+                : $"! Network cleanup: {res.OutputLog}";
+        }
+        finally
+        {
+            _cleanupBusy = false;
+            BtnRunNetCleanup.IsEnabled = true;
+            BtnQuickFlushDns.IsEnabled = true;
+        }
     }
 
     private void BtnReset_Click(object sender, RoutedEventArgs e)

@@ -31,6 +31,10 @@
     <ProjectReference Include="..\Mothership.Snooper\Mothership.Snooper.csproj" />
     <ProjectReference Include="..\Mothership.Visor\Mothership.Visor.csproj" />
     <ProjectReference Include="..\Mothership.Audio\Mothership.Audio.csproj" />
+    <ProjectReference Include="..\Mothership.Jiggler\Mothership.Jiggler.csproj" />
+    <ProjectReference Include="..\Mothership.Maintenance\Mothership.Maintenance.csproj" />
+    <ProjectReference Include="..\Mothership.Translator\Mothership.Translator.csproj" />
+    <ProjectReference Include="..\Mothership.Viewer\Mothership.Viewer.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="EasyWindowsTerminalControl" Version="1.0.38" />

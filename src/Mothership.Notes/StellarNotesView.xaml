@@ -61,7 +61,7 @@
             <!-- Row 0: Cosmic Notes Toolbar -->
             <DockPanel Grid.Row="0" Margin="0,0,0,8">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="☆ STELLAR NOTES"
+                    <TextBlock Text="☆ JOURNAL"
                                FontFamily="{DynamicResource FontMono}"
                                FontSize="12"
                                FontWeight="Bold"
@@ -87,7 +87,7 @@
                         Foreground="{DynamicResource BrushTextSecondary}"
                         HorizontalAlignment="Right"
                         Click="BtnChooseVault_Click"
-                        ToolTip="Click to change Stellar Notes vault folder" />
+                        ToolTip="Click to change Journal notes vault folder" />
             </DockPanel>
 
             <!-- Row 1: 2-Pane ClearGlass Catalog + Transmission Editor -->

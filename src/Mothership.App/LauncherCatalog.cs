@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using Mothership.Audio;
 using Mothership.Core;
+using Mothership.Jiggler;
 using Mothership.Notes;
 using Mothership.PowerShell;
 using Mothership.Search;
@@ -27,9 +28,15 @@ public sealed class LauncherCatalog
     private readonly Action<string?, bool>? _openStellarSnooper;
     private readonly Action? _openStellarVisor;
     private readonly Action? _openAudioDeck;
+    private readonly Action? _openStellarJiggler;
+    private readonly Action? _openForceDeleter;
+    private readonly Action? _openNetworkCleanup;
+    private readonly Action? _openUniTranslator;
+    private readonly Action? _openStellarViewer;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
+    private readonly StellarJigglerService? _jiggler;
     private readonly Lock _sync = new();
 
     private List<InstalledWindowsApp> _windowsApps = [];
@@ -47,7 +54,13 @@ public sealed class LauncherCatalog
         Action? openClipboardVault = null,
         ClipboardHistoryService? clipboard = null,
         Action? openAudioDeck = null,
-        AudioControlService? audio = null)
+        AudioControlService? audio = null,
+        Action? openStellarJiggler = null,
+        StellarJigglerService? jiggler = null,
+        Action? openForceDeleter = null,
+        Action? openNetworkCleanup = null,
+        Action? openUniTranslator = null,
+        Action? openStellarViewer = null)
     {
         _themes = themes;
         _db = db;
@@ -61,6 +74,12 @@ public sealed class LauncherCatalog
         _clipboard = clipboard;
         _openAudioDeck = openAudioDeck;
         _audio = audio;
+        _openStellarJiggler = openStellarJiggler;
+        _jiggler = jiggler;
+        _openForceDeleter = openForceDeleter;
+        _openNetworkCleanup = openNetworkCleanup;
+        _openUniTranslator = openUniTranslator;
+        _openStellarViewer = openStellarViewer;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -150,7 +169,7 @@ public sealed class LauncherCatalog
         // 1. Quick Shell Launchers & Stellar Bays
         if (_openStellarNotes is not null)
         {
-            entries.Add(new("bay:stellar-notes", "Bay", "☆ Stellar Notes", "Open Stellar Notes Bay (catalog, pins, Talking Notes audio)",
+            entries.Add(new("bay:stellar-notes", "Bay", "☆ Journal", "Notes catalog, pins, & voice read-aloud",
                 () => _openStellarNotes(null)));
 
             try
@@ -173,7 +192,7 @@ public sealed class LauncherCatalog
 
         if (_openStellarSnooper is not null)
         {
-            entries.Add(new("bay:stellar-snooper", "Bay", "🔍 Stellar Snooper", "Storage analyzer, relevance file searcher, & ASCII tree mapper",
+            entries.Add(new("bay:stellar-snooper", "Bay", "🔍 Snooper", "Storage analyzer, relevance file search, & ASCII tree mapper",
                 () => _openStellarSnooper(null, false)));
             entries.Add(new("bay:stellar-mapper", "Bay", "🗺 Map Directory Tree (Snooper)", "Generate a visual ASCII directory map (├──, └──)",
                 () => _openStellarSnooper(MothershipPaths.Root, true)));
@@ -181,7 +200,7 @@ public sealed class LauncherCatalog
 
         if (_openStellarVisor is not null)
         {
-            entries.Add(new("bay:stellar-visor", "Bay", "📡 Stellar Visor", "Live network bandwidth hologram, latency radar, & alien co-pilot",
+            entries.Add(new("bay:stellar-visor", "Bay", "📡 Sweeper", "Network monitor, bandwidth hologram, latency radar, & cache cleanup",
                 () => _openStellarVisor()));
         }
 
@@ -189,6 +208,45 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:audio-deck", "Audio", "♫ Audio Deck", "Master volume, output/input device switcher, per-app mixer & Cozy profiles",
                 () => _openAudioDeck()));
+        }
+
+        if (_openStellarJiggler is not null)
+        {
+            entries.Add(new("bay:stellar-jiggler", "Bay", "🖱️ Jiggler", "Keep awake, native Windows wake-lock, 4 mouse trajectories, & activity guard",
+                () => _openStellarJiggler()));
+        }
+
+        if (_openForceDeleter is not null)
+        {
+            entries.Add(new("bay:force-deleter", "Bay", "🔥 Purge", "Force delete locked files, Restart Manager lock scanner, Robocopy wipe, & reboot erase",
+                () => _openForceDeleter()));
+        }
+
+        if (_openNetworkCleanup is not null)
+        {
+            entries.Add(new("bay:net-cleanup", "Bay", "🧹 Network Cache Cleanup (Sweeper)", "Flush DNS, release/renew IP, reset Winsock & TCP/IP stack, clear ARP",
+                () => _openNetworkCleanup()));
+        }
+
+        if (_openUniTranslator is not null)
+        {
+            entries.Add(new("bay:uni-translator", "Bay", "🌐 Lexicon", "Bulk translate file & folder names with dry-run preview, inline edit & undo",
+                () => _openUniTranslator()));
+        }
+
+        if (_openStellarViewer is not null)
+        {
+            entries.Add(new("bay:stellar-viewer", "Bay", "🧊 Inspector", "Universal 3D viewer (FBX/OBJ/STL/GLB/PLY), RGBA texture, font, audio waveform, CSV/ZIP & Hex",
+                () => _openStellarViewer()));
+        }
+
+        if (_jiggler is not null)
+        {
+            var snap = _jiggler.GetSnapshot();
+            entries.Add(new("jiggler:toggle", "Bay",
+                snap.IsEngaged ? "⏸ Disengage Jiggler" : "✦ Engage Jiggler (Keep Awake)",
+                snap.IsEngaged ? $"Currently ENGAGED ({snap.Mode}, {snap.IntervalSeconds}s)" : "Start wake-lock & idle prevention immediately",
+                () => _jiggler.Toggle()));
         }
 
         if (_audio is not null)
