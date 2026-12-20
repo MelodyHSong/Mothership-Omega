@@ -4,7 +4,7 @@
 ; ==============================================================================
 
 #define MyAppName "Møthership Ω"
-#define MyAppVersion "1.1.2"
+#define MyAppVersion "1.1.3"
 #define MyAppPublisher "Paper Saucer Softworks, a division of Cassiopeia Studios"
 #define MyAppURL "https://papersaucer.com"
 #define MyAppSupportURL "https://github.com/melodyhsong"

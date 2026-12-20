@@ -514,7 +514,7 @@
                                    FontSize="13.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource BrushAccentPrimary}"
                                    VerticalAlignment="Center" />
-                        <TextBlock Text="v1.1.2  •  .NET 10 LTS"
+                        <TextBlock Text="v1.1.3  •  .NET 10 LTS"
                                    FontFamily="{DynamicResource FontMono}"
                                    FontSize="10.5"
                                    Foreground="{DynamicResource BrushTextMuted}"
