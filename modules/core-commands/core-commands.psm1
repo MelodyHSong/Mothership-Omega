@@ -150,9 +150,10 @@ function Start-MshipDeckGui {
     )
 
     $root = Get-MshipRoot
-    $relExe = Join-Path $root "src\Mothership.App\bin\Release\net10.0-windows10.0.19041.0\MothershipCommandDeck.exe"
-    $dbgExe = Join-Path $root "src\Mothership.App\bin\Debug\net10.0-windows10.0.19041.0\MothershipCommandDeck.exe"
-    $exe = if (Test-Path -LiteralPath $relExe) { $relExe } elseif (Test-Path -LiteralPath $dbgExe) { $dbgExe } else { $null }
+    $instExe = Join-Path $root "MothershipCommandDeck.exe"
+    $relExe  = Join-Path $root "src\Mothership.App\bin\Release\net10.0-windows10.0.19041.0\MothershipCommandDeck.exe"
+    $dbgExe  = Join-Path $root "src\Mothership.App\bin\Debug\net10.0-windows10.0.19041.0\MothershipCommandDeck.exe"
+    $exe = if (Test-Path -LiteralPath $instExe) { $instExe } elseif (Test-Path -LiteralPath $relExe) { $relExe } elseif (Test-Path -LiteralPath $dbgExe) { $dbgExe } else { $null }
 
     if (-not $exe) {
         Write-MshipLine "Command Deck binary not found yet. Run '.\build.bat' in $root first." -Level Warn
