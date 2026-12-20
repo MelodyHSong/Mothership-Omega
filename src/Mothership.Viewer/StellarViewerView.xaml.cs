@@ -31,9 +31,12 @@ public partial class StellarViewerView : UserControl, IDisposable
     private Point3D _camTarget = new(0, 0, 0);
     private bool _orbiting;
     private bool _panning;
+    private bool _dollying;
     private Point _lastMouse;
     private string _materialPreset = "cosmic";
     private readonly DispatcherTimer _turntableTimer;
+    private bool _telemetryVisible = true;
+    private GridLength _lastTelemetryWidth = new(265);
 
     // Image inspector state
     private BitmapSource? _sourceBitmap;
@@ -98,8 +101,10 @@ public partial class StellarViewerView : UserControl, IDisposable
         _turntableTimer.Stop();
         _currentFile = Path.GetFullPath(filePath);
         _hexOverride = false;
+        BtnHexToggle.Style = (Style)Resources["VwBtn"];
         BtnHexToggle.IsEnabled = true;
         BtnOpenForge.IsEnabled = true;
+        BtnCloseAsset.IsEnabled = true;
         TxtFileName.Text = Path.GetFileName(_currentFile);
         TxtFileName.ToolTip = _currentFile;
 
@@ -107,6 +112,40 @@ public partial class StellarViewerView : UserControl, IDisposable
 
         _currentMode = AssetInspectors.ClassifyFile(_currentFile);
         RenderCurrentMode();
+    }
+
+    public void CloseAsset()
+    {
+        StopAudioInternal();
+        try { _audioPlayer.Close(); } catch { }
+        _turntableTimer.Stop();
+
+        _currentFile = null;
+        _currentMode = "WELCOME";
+        _hexOverride = false;
+        _currentMesh = null;
+        SceneRoot3D.Content = null;
+        _sourceBitmap = null;
+        _rawBgra = null;
+        ImgPreview.Source = null;
+        _waveform = null;
+        _siblingFiles = [];
+        _siblingIndex = -1;
+
+        HideAllPanels();
+        PanelWelcome.Visibility = Visibility.Visible;
+        InspectorStack.Children.Clear();
+
+        TxtModeBadge.Text = "READY";
+        TxtFileName.Text = "Drop any 3D model, texture, font, audio, CSV, ZIP, or file";
+        TxtFileName.ToolTip = null;
+
+        BtnHexToggle.Style = (Style)Resources["VwBtn"];
+        BtnHexToggle.IsEnabled = false;
+        BtnOpenForge.IsEnabled = false;
+        BtnCloseAsset.IsEnabled = false;
+        BtnPrevFile.IsEnabled = false;
+        BtnNextFile.IsEnabled = false;
     }
 
     private void RefreshSiblingList(string filePath)
@@ -388,23 +427,40 @@ public partial class StellarViewerView : UserControl, IDisposable
 
     private void Viewport3D_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (e.ChangedButton is not (MouseButton.Middle or MouseButton.Left or MouseButton.Right))
+            return;
+
+        ViewportHost.Focus();
         _lastMouse = e.GetPosition(ViewportHost);
-        bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-        _panning = e.ChangedButton == MouseButton.Right || shift;
-        _orbiting = !_panning;
+        var mods = Keyboard.Modifiers;
+        bool shift = mods.HasFlag(ModifierKeys.Shift);
+        bool ctrl = mods.HasFlag(ModifierKeys.Control);
+
+        // Blender-native navigation:
+        //   MMB = Orbit, Shift+MMB = Pan, Ctrl+MMB = Dolly Zoom
+        // Trackpad / 2-button fallback:
+        //   Left = Orbit, Shift+Left or Right = Pan, Ctrl+Left = Dolly Zoom
+        _dollying = ctrl && (e.ChangedButton is MouseButton.Middle or MouseButton.Left);
+        _panning = !_dollying && (shift || e.ChangedButton == MouseButton.Right);
+        _orbiting = !_dollying && !_panning;
+
         ViewportHost.CaptureMouse();
+        e.Handled = true;
     }
 
     private void Viewport3D_MouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (!_orbiting && !_panning && !_dollying) return;
         _orbiting = false;
         _panning = false;
+        _dollying = false;
         ViewportHost.ReleaseMouseCapture();
+        e.Handled = true;
     }
 
     private void Viewport3D_MouseMove(object sender, MouseEventArgs e)
     {
-        if (!_orbiting && !_panning) return;
+        if (!_orbiting && !_panning && !_dollying) return;
         var cur = e.GetPosition(ViewportHost);
         double dx = cur.X - _lastMouse.X;
         double dy = cur.Y - _lastMouse.Y;
@@ -417,12 +473,25 @@ public partial class StellarViewerView : UserControl, IDisposable
         }
         else if (_panning)
         {
-            double panScale = _camDist * 0.0022;
-            var right = new Vector3D(Math.Cos(_camYaw), 0, -Math.Sin(_camYaw));
+            // True screen-space camera-right & camera-up vectors (works cleanly at any pitch, like Blender)
+            double panScale = _camDist * 0.0019;
+            var look = Cam3D.LookDirection;
+            if (look.LengthSquared > 1e-9) look.Normalize();
+            var right = Vector3D.CrossProduct(look, new Vector3D(0, 1, 0));
+            if (right.LengthSquared < 1e-9) right = new Vector3D(1, 0, 0);
+            else right.Normalize();
+            var up = Vector3D.CrossProduct(right, look);
+            up.Normalize();
+
             _camTarget = new Point3D(
-                _camTarget.X - right.X * dx * panScale,
-                _camTarget.Y + dy * panScale,
-                _camTarget.Z - right.Z * dx * panScale);
+                _camTarget.X - right.X * dx * panScale + up.X * dy * panScale,
+                _camTarget.Y - right.Y * dx * panScale + up.Y * dy * panScale,
+                _camTarget.Z - right.Z * dx * panScale + up.Z * dy * panScale);
+        }
+        else if (_dollying)
+        {
+            // Blender Ctrl+MMB vertical dolly zoom
+            _camDist *= Math.Exp(dy * 0.012);
         }
         UpdateCamera3D();
     }
@@ -995,7 +1064,7 @@ public partial class StellarViewerView : UserControl, IDisposable
     {
         var dlg = new OpenFileDialog
         {
-            Title = "Open Asset in Stellar Viewer",
+            Title = "Open Asset in Inspector",
             Filter = "All Supported Assets|*.fbx;*.obj;*.stl;*.glb;*.gltf;*.ply;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.ico;*.ttf;*.otf;*.woff;*.wav;*.mp3;*.flac;*.ogg;*.csv;*.tsv;*.zip;*.json;*.md;*.txt;*.cs;*.py;*.ps1|All Files|*.*",
         };
         if (dlg.ShowDialog() == true)
@@ -1028,6 +1097,33 @@ public partial class StellarViewerView : UserControl, IDisposable
     {
         if (!string.IsNullOrWhiteSpace(_currentFile))
             OpenInForgeRequested?.Invoke(this, _currentFile);
+    }
+
+    private void BtnCloseAsset_Click(object sender, RoutedEventArgs e) => CloseAsset();
+
+    private void BtnToggleTelemetry_Click(object sender, RoutedEventArgs e)
+    {
+        _telemetryVisible = !_telemetryVisible;
+        if (_telemetryVisible)
+        {
+            TelemetryPanel.Visibility = Visibility.Visible;
+            TelemetrySplitter.Visibility = Visibility.Visible;
+            TelemetrySplitterCol.Width = new GridLength(8);
+            TelemetryCol.MinWidth = 165;
+            TelemetryCol.Width = _lastTelemetryWidth.Value >= 165 ? _lastTelemetryWidth : new GridLength(265);
+            BtnToggleTelemetry.Style = (Style)Resources["VwAccentBtn"];
+        }
+        else
+        {
+            if (TelemetryCol.ActualWidth >= 165)
+                _lastTelemetryWidth = new GridLength(TelemetryCol.ActualWidth);
+            TelemetryPanel.Visibility = Visibility.Collapsed;
+            TelemetrySplitter.Visibility = Visibility.Collapsed;
+            TelemetrySplitterCol.Width = new GridLength(0);
+            TelemetryCol.MinWidth = 0;
+            TelemetryCol.Width = new GridLength(0);
+            BtnToggleTelemetry.Style = (Style)Resources["VwBtn"];
+        }
     }
 
     private void Root_DragOver(object sender, DragEventArgs e)
@@ -1070,16 +1166,44 @@ public partial class StellarViewerView : UserControl, IDisposable
         {
             BtnOpenFile_Click(sender, e);
             e.Handled = true;
+            return;
         }
-        else if ((Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.Left) || e.Key == Key.PageUp)
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.W && !string.IsNullOrWhiteSpace(_currentFile))
+        {
+            CloseAsset();
+            e.Handled = true;
+            return;
+        }
+        if ((Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.Left) || e.Key == Key.PageUp)
         {
             BtnPrevFile_Click(sender, e);
             e.Handled = true;
+            return;
         }
-        else if ((Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.Right) || e.Key == Key.PageDown)
+        if ((Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.Right) || e.Key == Key.PageDown)
         {
             BtnNextFile_Click(sender, e);
             e.Handled = true;
+            return;
+        }
+
+        // Blender Numpad camera shortcuts in 3D mode (skip when typing inside a TextBox)
+        if (_currentMode == "3D" && !_hexOverride && Keyboard.FocusedElement is not TextBox)
+        {
+            bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+            switch (e.Key)
+            {
+                case Key.NumPad1:
+                    _camYaw = ctrl ? Math.PI : 0.0; _camPitch = 0.0; _camTarget = new Point3D(0, 0, 0); UpdateCamera3D(); e.Handled = true; break;
+                case Key.NumPad3:
+                    _camYaw = ctrl ? -Math.PI / 2 : Math.PI / 2; _camPitch = 0.0; _camTarget = new Point3D(0, 0, 0); UpdateCamera3D(); e.Handled = true; break;
+                case Key.NumPad7:
+                    _camYaw = 0.0; _camPitch = ctrl ? -1.45 : 1.45; _camTarget = new Point3D(0, 0, 0); UpdateCamera3D(); e.Handled = true; break;
+                case Key.NumPad0:
+                case Key.Decimal:
+                case Key.Home:
+                    _camYaw = 0.72; _camPitch = 0.38; _camDist = 5.4; _camTarget = new Point3D(0, 0, 0); UpdateCamera3D(); e.Handled = true; break;
+            }
         }
     }
 
