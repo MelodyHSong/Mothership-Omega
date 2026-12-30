@@ -4,6 +4,18 @@ All notable changes to **Møthership Ω** by **Paper Saucer Softworks** (a divis
 
 ---
 
+## [1.5.0] — 2026-12-30
+
+### Added — 📡 Holodeck (VRChat-Style Link Video Player & Floating PiP)
+- **Toggleable Terminal Dock & Floating Pop-Out PiP (`⧉` / `⤓`):** Toggle Holodeck cleanly beside your Terminal with a resizable, persisted splitter; popping out reparents the live player with zero reload into an always-on-top floating window while immediately restoring the Terminal to full width.
+- **Universal Link & Local Media Engine (`HolodeckUrlResolver` + `Assets/holodeck/player.html`):** Supports YouTube (`watch`, `youtu.be`, `shorts`, `live`, playlists via IFrame API), Twitch (channels & VODs), Vimeo, Streamable, SoundCloud, direct media streams, and drag-and-drop / Explorer right-click local files (`📡 Play in Holodeck`, `+ Queue in Holodeck`), plus a 1-click **`🌐` Direct Web** fallback mode.
+- **Curved CRT Monitor Screen Effect:** Recessed dark bezel (zero edge/corner clipping) with pre-baked radial SVG `feDisplacementMap` barrel warp, scanlines, glass sheen, and theme-accented glow (toggleable inside Holodeck or Settings Studio).
+- **VRChat-Style Queue, Favorites, History & Independent Controls:** **`📋` Paste & Play**, **Up Next Queue** (with `↑`/`↓` reorder), **☆ Saved Favorites**, **🕒 Recently Watched (last 15)**, crisp **`↻` Loop**, **Speed (`0.5x`–`2x`)**, and independent **Volume / Mute (`🔊`, scroll-wheel ±5%)**.
+- **Pop-Out PiP Opacity (`45%`–`100%`) & Click-Through Lock (`🔒 Pass`):** Watch tutorials or streams transparently over games or 3D apps, with 1-click **`🔓 Unlock PiP`** back on the Command Deck.
+- **Background Playback, Multi-Source Media Pill & Routines:** Hiding Holodeck continues audio seamlessly in the background; the bottom Media Pill detects both **Holodeck (`📡`)** and **Windows System Media (`♫`)** with a `⇄` source switcher and **`⏹`** unload button. **⏱️ Routines** scenes can now auto-launch a Holodeck link too!
+
+---
+
 ## [1.4.1] — 2026-12-29
 
 ### Polish
