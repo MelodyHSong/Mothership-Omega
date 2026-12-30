@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Møthership Ω — Holodeck</title>
+<style>
+  :root {
+    --accent: #5ED6C6;
+    --accent2: #A79BFF;
+    --bg: rgba(11, 16, 23, 0.35);
+    --text: #E6EEF5;
+    --muted: #8FA3B8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    user-select: none;
+  }
+  #stage {
+    position: relative;
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: rgba(8, 12, 18, 0.52);
+  }
+  #idle {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 7px; padding: 18px; text-align: center;
+  }
+  .idle-emblem {
+    font-size: 26px;
+    color: var(--accent);
+    text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  .idle-title {
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 12px; font-weight: 700; letter-spacing: 1.4px;
+    color: var(--accent);
+  }
+  .idle-sub {
+    font-size: 11.5px; color: var(--muted); max-width: 290px; line-height: 1.45;
+  }
+  #ytHost, #frameHost, #mediaHost {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: none;
+  }
+  #ytPlayer, #frameEl {
+    width: 100%; height: 100%; border: 0; background: #070B10;
+  }
+  #videoEl {
+    width: 100%; height: 100%;
+    background: #06090E;
+    object-fit: contain;
+    outline: none;
+  }
+  #audioCard {
+    position: absolute; inset: 0;
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 12px; padding: 18px;
+    background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 16%, transparent), rgba(8, 12, 18, 0.85));
+  }
+  #audioTitle {
+    font-size: 13px; font-weight: 600; color: var(--text);
+    max-width: 90%; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #audioEl { width: 88%; max-width: 360px; }
+
+  #fallbackBanner {
+    position: absolute; inset: 0;
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 10px; padding: 18px; text-align: center;
+    background: rgba(9, 13, 20, 0.90);
+    z-index: 15;
+  }
+  #fallbackBanner p { font-size: 12px; color: var(--muted); max-width: 310px; }
+  #fallbackBtn {
+    background: var(--accent); color: #0B1017;
+    border: 0; border-radius: 7px; padding: 7px 14px;
+    font-weight: 700; font-size: 11.5px; cursor: pointer;
+  }
+  #fallbackBtn:hover { opacity: 0.9; }
+
+  /* Integrated Cozy CRT Monitor Screen Overlay (pointer-events: none so controls stay 100% clickable!) */
+  #crtGlass {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    z-index: 25;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+  body.crt-on #stage {
+    border-radius: 10px;
+  }
+  body.crt-on #crtGlass {
+    opacity: 1;
+    border-radius: 10px;
+    background:
+      repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.0) 0px,
+        rgba(0, 0, 0, 0.0) 2px,
+        rgba(0, 0, 0, 0.22) 3px,
+        rgba(0, 0, 0, 0.22) 4px
+      ),
+      radial-gradient(
+        ellipse at center,
+        rgba(255, 255, 255, 0.02) 52%,
+        rgba(0, 0, 0, 0.42) 100%
+      );
+    box-shadow:
+      inset 0 0 18px rgba(0, 0, 0, 0.65),
+      inset 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent),
+      inset 0 1px 10px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  body.crt-on #stage::after {
+    content: "";
+    position: absolute; inset: 0;
+    pointer-events: none;
+    z-index: 26;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(255,255,255,0.06) 0%, transparent 32%, transparent 80%, rgba(0,0,0,0.22) 100%);
+  }
+</style>
+</head>
+<body class="crt-on">
+<div id="stage">
+  <div id="idle">
+    <div class="idle-emblem">📡</div>
+    <div class="idle-title">HOLODECK LINK PLAYER</div>
+    <div class="idle-sub">Paste a YouTube, Twitch, Vimeo, SoundCloud, or direct video link above — or drop any local <code>.mp4</code> / <code>.webm</code> file here.</div>
+  </div>
+
+  <div id="ytHost"><div id="ytPlayer"></div></div>
+  <div id="frameHost"><iframe id="frameEl" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe></div>
+  <div id="mediaHost">
+    <video id="videoEl" controls playsinline></video>
+    <div id="audioCard">
+      <div style="font-size:28px;color:var(--accent);">♫</div>
+      <div id="audioTitle">Audio</div>
+      <audio id="audioEl" controls></audio>
+    </div>
+  </div>
+
+  <div id="fallbackBanner">
+    <div style="font-size:22px;color:var(--accent);">🌐</div>
+    <p id="fallbackMsg">This creator disabled embedded playback. Switch to Direct Web mode to watch it right here.</p>
+    <button id="fallbackBtn" onclick="post({type:'requestDirectWeb'})">Open in Direct Web Mode</button>
+  </div>
+
+  <div id="crtGlass"></div>
+</div>
+
+<script>
+  let ytApiLoaded = false;
+  let ytApiReady = false;
+  let ytPlayer = null;
+  let pendingYtPayload = null;
+  let currentMode = "idle"; // idle | yt | frame | video | audio
+  let isLooping = false;
+  let isPlaying = false;
+  let currentTitle = "";
+
+  function post(obj) {
+    try {
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage(obj);
+      }
+    } catch {}
+  }
+
+  function emitState(ended = false) {
+    post({
+      type: "state",
+      active: currentMode !== "idle",
+      playing: isPlaying,
+      title: currentTitle,
+      ended: ended
+    });
+  }
+
+  function hideAll() {
+    document.getElementById("idle").style.display = "none";
+    document.getElementById("ytHost").style.display = "none";
+    document.getElementById("frameHost").style.display = "none";
+    document.getElementById("mediaHost").style.display = "none";
+    document.getElementById("videoEl").style.display = "none";
+    document.getElementById("audioCard").style.display = "none";
+    document.getElementById("fallbackBanner").style.display = "none";
+  }
+
+  function stopEverything(showIdle) {
+    try { if (ytPlayer && ytPlayer.stopVideo) ytPlayer.stopVideo(); } catch {}
+    const fr = document.getElementById("frameEl");
+    fr.src = "about:blank";
+    const vid = document.getElementById("videoEl");
+    vid.pause(); vid.removeAttribute("src"); vid.load();
+    const aud = document.getElementById("audioEl");
+    aud.pause(); aud.removeAttribute("src"); aud.load();
+    isPlaying = false;
+    if (showIdle) {
+      currentMode = "idle";
+      currentTitle = "";
+      hideAll();
+      document.getElementById("idle").style.display = "flex";
+      emitState(false);
+    }
+  }
+
+  function ensureYtApi() {
+    if (ytApiLoaded) return;
+    ytApiLoaded = true;
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(s);
+  }
+
+  window.onYouTubeIframeAPIReady = function () {
+    ytApiReady = true;
+    if (pendingYtPayload) {
+      const p = pendingYtPayload;
+      pendingYtPayload = null;
+      loadYouTube(p);
+    }
+  };
+
+  function loadYouTube(payload) {
+    stopEverything(false);
+    hideAll();
+    currentMode = "yt";
+    currentTitle = payload.title || "YouTube";
+    document.getElementById("ytHost").style.display = "block";
+
+    if (!ytApiReady) {
+      pendingYtPayload = payload;
+      ensureYtApi();
+      return;
+    }
+
+    const vars = { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1, origin: window.location.origin };
+    if (payload.playlistId) {
+      vars.listType = "playlist";
+      vars.list = payload.playlistId;
+    }
+
+    if (ytPlayer && typeof ytPlayer.loadVideoById === "function") {
+      try {
+        if (payload.videoId) {
+          ytPlayer.loadVideoById({ videoId: payload.videoId, startSeconds: payload.startSeconds || 0 });
+        } else if (payload.playlistId) {
+          ytPlayer.loadPlaylist({ list: payload.playlistId, listType: "playlist" });
+        }
+        return;
+      } catch {}
+    }
+
+    document.getElementById("ytHost").innerHTML = '<div id="ytPlayer"></div>';
+    ytPlayer = new YT.Player("ytPlayer", {
+      width: "100%",
+      height: "100%",
+      videoId: payload.videoId || undefined,
+      playerVars: vars,
+      events: {
+        onReady: (ev) => {
+          try {
+            if (payload.startSeconds > 0 && payload.videoId) ev.target.seekTo(payload.startSeconds, true);
+            ev.target.playVideo();
+          } catch {}
+        },
+        onStateChange: (ev) => {
+          try {
+            const d = ev.target.getVideoData ? ev.target.getVideoData() : null;
+            if (d && d.title) currentTitle = d.title;
+          } catch {}
+          if (ev.data === YT.PlayerState.PLAYING) {
+            isPlaying = true;
+            emitState(false);
+          } else if (ev.data === YT.PlayerState.PAUSED) {
+            isPlaying = false;
+            emitState(false);
+          } else if (ev.data === YT.PlayerState.ENDED) {
+            if (isLooping) {
+              try { ev.target.seekTo(0, true); ev.target.playVideo(); } catch {}
+            } else {
+              isPlaying = false;
+              emitState(true);
+            }
+          }
+        },
+        onError: (ev) => {
+          // 101 / 150 / 153 = uploader blocked iframe embedding -> offer instant Direct Web fallback!
+          if (ev.data === 101 || ev.data === 150 || ev.data === 153) {
+            document.getElementById("fallbackMsg").textContent =
+              "This YouTube video restricts embedded players (code " + ev.data + "). Click below to play it in Direct Web Mode.";
+            document.getElementById("fallbackBanner").style.display = "flex";
+          }
+        }
+      }
+    });
+  }
+
+  function loadIframe(payload) {
+    stopEverything(false);
+    hideAll();
+    currentMode = "frame";
+    currentTitle = payload.title || payload.sourceLabel || "Stream";
+    isPlaying = true;
+    document.getElementById("frameHost").style.display = "block";
+    document.getElementById("frameEl").src = payload.embedUrl;
+    emitState(false);
+  }
+
+  function loadMedia(payload, isAudio) {
+    stopEverything(false);
+    hideAll();
+    currentMode = isAudio ? "audio" : "video";
+    currentTitle = payload.title || "Media";
+    document.getElementById("mediaHost").style.display = "block";
+
+    const el = isAudio ? document.getElementById("audioEl") : document.getElementById("videoEl");
+    if (isAudio) {
+      document.getElementById("audioTitle").textContent = currentTitle;
+      document.getElementById("audioCard").style.display = "flex";
+    } else {
+      document.getElementById("videoEl").style.display = "block";
+    }
+    el.loop = isLooping;
+    el.src = payload.mediaUrl;
+    el.play().catch(() => {});
+    emitState(false);
+  }
+
+  // Wire native HTML5 video/audio events
+  for (const id of ["videoEl", "audioEl"]) {
+    const el = document.getElementById(id);
+    el.addEventListener("play", () => { isPlaying = true; emitState(false); });
+    el.addEventListener("pause", () => { isPlaying = false; emitState(false); });
+    el.addEventListener("ended", () => {
+      if (!isLooping) { isPlaying = false; emitState(true); }
+    });
+  }
+
+  // Commands sent from C# HolodeckControl
+  window.holodeckCommand = function (cmd) {
+    if (!cmd || !cmd.action) return;
+    switch (cmd.action) {
+      case "loadYouTube": loadYouTube(cmd); break;
+      case "loadIframe": loadIframe(cmd); break;
+      case "loadVideo": loadMedia(cmd, false); break;
+      case "loadAudio": loadMedia(cmd, true); break;
+      case "stop": stopEverything(true); break;
+      case "setCrt":
+        document.body.classList.toggle("crt-on", !!cmd.enabled);
+        break;
+      case "setTheme":
+        if (cmd.accent) document.documentElement.style.setProperty("--accent", cmd.accent);
+        if (cmd.accent2) document.documentElement.style.setProperty("--accent2", cmd.accent2);
+        break;
+      case "setLoop":
+        isLooping = !!cmd.loop;
+        document.getElementById("videoEl").loop = isLooping;
+        document.getElementById("audioEl").loop = isLooping;
+        break;
+      case "togglePlayPause":
+        if (currentMode === "yt" && ytPlayer) {
+          try {
+            const st = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+            if (st === 1) ytPlayer.pauseVideo();
+            else ytPlayer.playVideo();
+          } catch {}
+        } else if (currentMode === "video") {
+          const v = document.getElementById("videoEl");
+          if (v.paused) v.play().catch(() => {}); else v.pause();
+        } else if (currentMode === "audio") {
+          const a = document.getElementById("audioEl");
+          if (a.paused) a.play().catch(() => {}); else a.pause();
+        }
+        break;
+    }
+  };
+
+  post({ type: "ready" });
+</script>
+</body>
+</html>

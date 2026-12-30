@@ -585,7 +585,7 @@
                                   VerticalAlignment="Center"
                                   Background="Transparent" />
 
-                    <!-- Multi-Tab ConPTY Terminal Host -->
+                    <!-- Multi-Tab ConPTY Terminal Host + Toggleable Holodeck Link Video Player -->
                     <Border x:Name="TerminalPanel"
                             Grid.Row="2"
                             Background="{DynamicResource BrushPanel}"
@@ -594,61 +594,96 @@
                             CornerRadius="{DynamicResource RadiusPanel}"
                             Padding="8"
                             SizeChanged="TerminalPanel_SizeChanged">
-                        <TabControl x:Name="TerminalTabs"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    SelectionChanged="TerminalTabs_SelectionChanged">
-                            <TabControl.Template>
-                                <ControlTemplate TargetType="TabControl">
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="*" />
-                                        </Grid.RowDefinitions>
-                                        <WrapPanel Grid.Row="0"
-                                                   IsItemsHost="True"
-                                                   Margin="0,0,0,6" />
-                                        <ContentPresenter x:Name="PART_SelectedContentHost"
-                                                          Grid.Row="1"
-                                                          ContentSource="SelectedContent" />
-                                    </Grid>
-                                </ControlTemplate>
-                            </TabControl.Template>
-                            <TabControl.Resources>
-                                <Style TargetType="TabItem">
-                                    <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
-                                    <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
-                                    <Setter Property="Margin" Value="0" />
-                                    <Setter Property="Padding" Value="10,5" />
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="TabItem">
-                                                <Border x:Name="Bd"
-                                                        Margin="0,0,6,2"
-                                                        Background="{TemplateBinding Background}"
-                                                        BorderBrush="{DynamicResource BrushBorderSubtle}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="{DynamicResource RadiusControl}"
-                                                        Padding="{TemplateBinding Padding}"
-                                                        SnapsToDevicePixels="True">
-                                                    <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsSelected" Value="True">
-                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
-                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
-                                                    </Trigger>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </TabControl.Resources>
-                        </TabControl>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MinWidth="240" />
+                                <ColumnDefinition x:Name="HolodeckSplitterCol" Width="0" />
+                                <ColumnDefinition x:Name="HolodeckCol" Width="0" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0">
+                                <TabControl x:Name="TerminalTabs"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            SelectionChanged="TerminalTabs_SelectionChanged">
+                                    <TabControl.Template>
+                                        <ControlTemplate TargetType="TabControl">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="*" />
+                                                </Grid.RowDefinitions>
+                                                <WrapPanel Grid.Row="0"
+                                                           IsItemsHost="True"
+                                                           Margin="0,0,104,6" />
+                                                <ContentPresenter x:Name="PART_SelectedContentHost"
+                                                                  Grid.Row="1"
+                                                                  ContentSource="SelectedContent" />
+                                            </Grid>
+                                        </ControlTemplate>
+                                    </TabControl.Template>
+                                    <TabControl.Resources>
+                                        <Style TargetType="TabItem">
+                                            <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
+                                            <Setter Property="Margin" Value="0" />
+                                            <Setter Property="Padding" Value="10,5" />
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="TabItem">
+                                                        <Border x:Name="Bd"
+                                                                Margin="0,0,6,2"
+                                                                Background="{TemplateBinding Background}"
+                                                                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="{DynamicResource RadiusControl}"
+                                                                Padding="{TemplateBinding Padding}"
+                                                                SnapsToDevicePixels="True">
+                                                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
+                                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+                                                            </Trigger>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </TabControl.Resources>
+                                </TabControl>
+
+                                <Button x:Name="BtnToggleHolodeck"
+                                        Content="📡 Holodeck"
+                                        Style="{StaticResource CozyButton}"
+                                        Padding="8,4"
+                                        FontSize="10.5"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Top"
+                                        Panel.ZIndex="5"
+                                        Click="BtnToggleHolodeck_Click"
+                                        ToolTip="Toggle Holodeck link video player beside Terminal (keeps playing in background when hidden)" />
+                            </Grid>
+
+                            <GridSplitter x:Name="HolodeckSplitter"
+                                          Grid.Column="1"
+                                          Width="6"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Stretch"
+                                          Background="Transparent"
+                                          Visibility="Collapsed"
+                                          DragCompleted="HolodeckSplitter_DragCompleted" />
+
+                            <ContentControl x:Name="HolodeckDockHost"
+                                            Grid.Column="2"
+                                            Opacity="0"
+                                            IsHitTestVisible="False" />
+                        </Grid>
                     </Border>
                 </Grid>
             </Grid>
@@ -681,18 +716,29 @@
 
                     <!-- Center Strip: Now-Playing SMTC Pill + Compact Audio Volume Pill -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
-                        <!-- Sleek Now-Playing SMTC Pill (auto-hides when nothing is playing) -->
+                        <!-- Sleek Multi-Source Now-Playing Pill (System SMTC + Holodeck switcher) -->
                         <Border x:Name="MediaPillBorder"
                                 Visibility="Collapsed"
                                 Background="{DynamicResource BrushPanelElevated}"
                                 BorderBrush="{DynamicResource BrushBorderSubtle}"
                                 BorderThickness="1"
                                 CornerRadius="10"
-                                Padding="8,1"
+                                Padding="6,1,8,1"
                                 Margin="0,0,6,0"
                                 VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Width="16" Height="16" CornerRadius="3" ClipToBounds="True" Margin="0,0,6,0" Background="{DynamicResource BrushCanvas}">
+                                <Button x:Name="BtnMediaSourceBadge"
+                                        Content="♫"
+                                        Style="{StaticResource CozyButton}"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Padding="4,0"
+                                        Margin="0,0,4,0"
+                                        FontSize="10.5"
+                                        Foreground="{DynamicResource BrushAccentPrimary}"
+                                        Click="BtnMediaSourceBadge_Click"
+                                        ToolTip="Media source (click to switch between Holodeck &amp; System Media when both are active)" />
+                                <Border x:Name="MediaArtFrame" Width="16" Height="16" CornerRadius="3" ClipToBounds="True" Margin="0,0,6,0" Background="{DynamicResource BrushCanvas}">
                                     <Image x:Name="ImgMediaArt" Stretch="UniformToFill" />
                                 </Border>
                                 <TextBlock x:Name="TxtMediaTrack"
@@ -700,13 +746,16 @@
                                            FontFamily="{DynamicResource FontUi}"
                                            FontSize="10.5"
                                            Foreground="{DynamicResource BrushTextPrimary}"
-                                           MaxWidth="240"
+                                           MaxWidth="220"
                                            TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center"
-                                           Margin="0,0,8,0" />
+                                           Cursor="Hand"
+                                           MouseLeftButtonUp="TxtMediaTrack_Click"
+                                           Margin="0,0,6,0" />
                                 <Button Content="⏮" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="4,0" FontSize="10" Click="BtnMediaPrev_Click" ToolTip="Previous track" />
                                 <Button x:Name="BtnMediaPlayPause" Content="⏯" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="5,0" FontSize="10.5" Foreground="{DynamicResource BrushAccentPrimary}" Click="BtnMediaPlayPause_Click" ToolTip="Play / Pause" />
                                 <Button Content="⏭" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="4,0" FontSize="10" Click="BtnMediaNext_Click" ToolTip="Next track" />
+                                <Button x:Name="BtnMediaStop" Content="⏹" Visibility="Collapsed" Style="{StaticResource CozyButton}" Background="Transparent" BorderThickness="0" Padding="4,0" FontSize="9.5" Foreground="{DynamicResource BrushTextMuted}" Click="BtnMediaStop_Click" ToolTip="Stop Holodeck playback" />
                             </StackPanel>
                         </Border>
 

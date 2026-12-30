@@ -65,6 +65,14 @@ public partial class MainWindow : Window
     private SnapshotBayView? _captureView;
     private RoutinesView? _routinesView;
     private QuickLookWindow? _quickLookWindow;
+    private HolodeckControl? _holodeck;
+    private HolodeckPopoutWindow? _holodeckPopout;
+    private bool _holodeckDockedOpen;
+    private bool _holodeckPoppedOut;
+    private double _holodeckSavedWidth = 420;
+    private MediaTrackSnapshot? _lastSystemMedia;
+    private HolodeckPlaybackSnapshot? _lastHolodeckMedia;
+    private bool _preferHolodeckMediaPill;
     private ImpactMapView? _impactMapView;
     private SettingsView? _settingsView;
     private TerminalCrtOverlay? _crtOverlay;
@@ -1053,6 +1061,7 @@ public partial class MainWindow : Window
             _settingsView.ProfileImported += (_, _) => ReloadAllAfterProfileImport();
             _settingsView.ShowOnboardingRequested += (_, _) => ShowOnboardingWizard();
             _settingsView.DownloadUpdateRequested += (_, upd) => ShowUpdateToast(upd, autoStartDownload: true);
+            _settingsView.HolodeckCrtChanged += (_, enabled) => _holodeck?.SetCrtEnabled(enabled, notify: false);
             SettingsHost.Content = _settingsView;
         }
         else
@@ -1223,17 +1232,234 @@ public partial class MainWindow : Window
 
     private void RenderMediaPill(MediaTrackSnapshot snap)
     {
-        if (!_appearance.ShowMediaPill || !snap.HasSession)
+        _lastSystemMedia = snap;
+        // If System Media starts playing while Holodeck isn't playing, automatically show System Media
+        if (snap.HasSession && snap.IsPlaying && (_lastHolodeckMedia is null || !_lastHolodeckMedia.IsPlaying))
+            _preferHolodeckMediaPill = false;
+        RefreshUnifiedMediaPill();
+    }
+
+    private void RefreshUnifiedMediaPill()
+    {
+        if (!_appearance.ShowMediaPill)
         {
             MediaPillBorder.Visibility = Visibility.Collapsed;
             return;
         }
 
-        ImgMediaArt.Source = snap.Thumbnail;
-        var label = string.IsNullOrWhiteSpace(snap.Artist) ? snap.Title : $"{snap.Title} — {snap.Artist}";
-        TxtMediaTrack.Text = $"♫ {label}";
-        BtnMediaPlayPause.Content = snap.IsPlaying ? "⏸" : "▶";
+        bool hasHolo = _lastHolodeckMedia is { IsActive: true };
+        bool hasSys = _lastSystemMedia is { HasSession: true };
+
+        if (!hasHolo && !hasSys)
+        {
+            MediaPillBorder.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        bool showHolo = hasHolo && (_preferHolodeckMediaPill || !hasSys);
+        bool bothActive = hasHolo && hasSys;
+
+        if (showHolo && _lastHolodeckMedia is not null)
+        {
+            MediaArtFrame.Visibility = Visibility.Collapsed;
+            ImgMediaArt.Source = null;
+            BtnMediaSourceBadge.Content = bothActive ? "📡 ⇄" : "📡";
+            BtnMediaSourceBadge.ToolTip = bothActive
+                ? "Controlling Holodeck — click to switch to System Media (Spotify / Browser)"
+                : "Controlling Holodeck";
+            var title = string.IsNullOrWhiteSpace(_lastHolodeckMedia.Title)
+                ? _lastHolodeckMedia.SourceLabel
+                : _lastHolodeckMedia.Title;
+            TxtMediaTrack.Text = title;
+            TxtMediaTrack.ToolTip = $"Holodeck ({_lastHolodeckMedia.SourceLabel}) — click to open Holodeck";
+            BtnMediaPlayPause.Content = _lastHolodeckMedia.IsPlaying ? "⏸" : "▶";
+            BtnMediaStop.Visibility = Visibility.Visible;
+            MediaPillBorder.BorderBrush = (System.Windows.Media.Brush)Application.Current.Resources["BrushAccentPrimary"];
+        }
+        else if (_lastSystemMedia is not null)
+        {
+            MediaArtFrame.Visibility = _lastSystemMedia.Thumbnail is not null ? Visibility.Visible : Visibility.Collapsed;
+            ImgMediaArt.Source = _lastSystemMedia.Thumbnail;
+            BtnMediaSourceBadge.Content = bothActive ? "♫ ⇄" : "♫";
+            BtnMediaSourceBadge.ToolTip = bothActive
+                ? "Controlling System Media — click to switch to Holodeck"
+                : "Controlling Windows Media";
+            var label = string.IsNullOrWhiteSpace(_lastSystemMedia.Artist)
+                ? _lastSystemMedia.Title
+                : $"{_lastSystemMedia.Title} — {_lastSystemMedia.Artist}";
+            TxtMediaTrack.Text = label;
+            TxtMediaTrack.ToolTip = label;
+            BtnMediaPlayPause.Content = _lastSystemMedia.IsPlaying ? "⏸" : "▶";
+            BtnMediaStop.Visibility = Visibility.Collapsed;
+            MediaPillBorder.BorderBrush = (System.Windows.Media.Brush)Application.Current.Resources["BrushBorderSubtle"];
+        }
+
         MediaPillBorder.Visibility = Visibility.Visible;
+    }
+
+    // ------------------------------------------------------------------
+    // HOLODECK LINK VIDEO PLAYER (DOCKED BESIDE TERMINAL + FLOATING PIP)
+    // ------------------------------------------------------------------
+    private HolodeckControl EnsureHolodeck()
+    {
+        if (_holodeck is null)
+        {
+            if (double.TryParse(_db.GetSetting("holodeck_width", "420"), out var savedW))
+                _holodeckSavedWidth = Math.Clamp(savedW, 280, 760);
+
+            _holodeck = new HolodeckControl(_db, _themes.ActiveTheme);
+            _holodeck.StateChanged += (_, snap) => Dispatcher.BeginInvoke(() =>
+            {
+                bool becameActive = snap.IsActive && (_lastHolodeckMedia is null || !_lastHolodeckMedia.IsActive || snap.IsPlaying);
+                _lastHolodeckMedia = snap;
+                if (becameActive) _preferHolodeckMediaPill = true;
+                _holodeckPopout?.UpdateTitle(snap.Title);
+                UpdateHolodeckToggleButton();
+                RefreshUnifiedMediaPill();
+            });
+            _holodeck.PopoutToggleRequested += (_, _) => ToggleHolodeckPopout();
+            _holodeck.HideRequested += (_, _) => SetHolodeckDockedOpen(false);
+            _holodeck.CrtModeChanged += (_, _) => _settingsView?.LoadAllFields();
+            HolodeckDockHost.Content = _holodeck;
+        }
+        return _holodeck;
+    }
+
+    public void OpenHolodeck(string? urlOrFile = null)
+    {
+        ShowAndFocus();
+        if (_layoutMode is "explorer" or "settings")
+            ApplyLayoutMode("split");
+
+        var holo = EnsureHolodeck();
+        if (_holodeckPoppedOut && _holodeckPopout is not null)
+        {
+            _holodeckPopout.Activate();
+        }
+        else
+        {
+            SetHolodeckDockedOpen(true);
+        }
+
+        if (!string.IsNullOrWhiteSpace(urlOrFile))
+            holo.PlayUrlOrFile(urlOrFile, enqueueOnly: false);
+    }
+
+    private void BtnToggleHolodeck_Click(object sender, RoutedEventArgs e)
+    {
+        if (_holodeckPoppedOut && _holodeckPopout is not null)
+        {
+            DockHolodeckBack();
+            return;
+        }
+
+        EnsureHolodeck();
+        SetHolodeckDockedOpen(!_holodeckDockedOpen);
+    }
+
+    private void SetHolodeckDockedOpen(bool open)
+    {
+        _holodeckDockedOpen = open;
+        if (open && !_holodeckPoppedOut)
+        {
+            var holo = EnsureHolodeck();
+            if (!ReferenceEquals(HolodeckDockHost.Content, holo))
+                HolodeckDockHost.Content = holo;
+            HolodeckSplitterCol.Width = new GridLength(6);
+            HolodeckCol.Width = new GridLength(Math.Clamp(_holodeckSavedWidth, 280, 760));
+            HolodeckSplitter.Visibility = Visibility.Visible;
+            HolodeckDockHost.Opacity = 1;
+            HolodeckDockHost.IsHitTestVisible = true;
+        }
+        else
+        {
+            // Keep HolodeckDockHost alive in the tree at Width=0 so background audio NEVER suspends,
+            // while returning the Terminal to 100% of its normal full width!
+            HolodeckSplitterCol.Width = new GridLength(0);
+            HolodeckCol.Width = new GridLength(0);
+            HolodeckSplitter.Visibility = Visibility.Collapsed;
+            HolodeckDockHost.Opacity = 0;
+            HolodeckDockHost.IsHitTestVisible = false;
+        }
+
+        UpdateHolodeckToggleButton();
+        Dispatcher.BeginInvoke(SyncCrtOverlay);
+    }
+
+    private void ToggleHolodeckPopout()
+    {
+        if (_holodeckPoppedOut)
+        {
+            DockHolodeckBack();
+            return;
+        }
+
+        var holo = EnsureHolodeck();
+        _holodeckPoppedOut = true;
+        _holodeckDockedOpen = false;
+
+        // Immediately restore Terminal to 100% normal full width!
+        HolodeckDockHost.Content = null;
+        SetHolodeckDockedOpen(false);
+
+        _holodeckPopout = new HolodeckPopoutWindow();
+        _holodeckPopout.DockBackRequested += (_, _) => DockHolodeckBack();
+        holo.SetPoppedOutVisual(true);
+        _holodeckPopout.AttachHolodeck(holo);
+        _holodeckPopout.Show();
+        _holodeckPopout.Activate();
+        UpdateHolodeckToggleButton();
+    }
+
+    private void DockHolodeckBack()
+    {
+        if (!_holodeckPoppedOut || _holodeck is null) return;
+        _holodeckPoppedOut = false;
+
+        var pop = _holodeckPopout;
+        _holodeckPopout = null;
+        pop?.CloseForDock();
+
+        _holodeck.SetPoppedOutVisual(false);
+        HolodeckDockHost.Content = _holodeck;
+        SetHolodeckDockedOpen(true);
+    }
+
+    private void HolodeckSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (_holodeckDockedOpen && HolodeckCol.ActualWidth >= 260)
+        {
+            _holodeckSavedWidth = Math.Clamp(HolodeckCol.ActualWidth, 280, 760);
+            _db.SetSetting("holodeck_width", $"{_holodeckSavedWidth:0}");
+        }
+        Dispatcher.BeginInvoke(SyncCrtOverlay);
+    }
+
+    private void UpdateHolodeckToggleButton()
+    {
+        bool activeBg = _lastHolodeckMedia is { IsActive: true };
+        bool playing = _lastHolodeckMedia is { IsPlaying: true };
+
+        if (_holodeckPoppedOut)
+        {
+            BtnToggleHolodeck.Content = "📡 Popped";
+            BtnToggleHolodeck.Style = (Style)Resources["AccentButton"];
+        }
+        else if (_holodeckDockedOpen)
+        {
+            BtnToggleHolodeck.Content = "📡 Holodeck";
+            BtnToggleHolodeck.Style = (Style)Resources["AccentButton"];
+        }
+        else if (activeBg)
+        {
+            BtnToggleHolodeck.Content = playing ? "📡 Playing ●" : "📡 Paused";
+            BtnToggleHolodeck.Style = (Style)Resources["CozyButton"];
+        }
+        else
+        {
+            BtnToggleHolodeck.Content = "📡 Holodeck";
+            BtnToggleHolodeck.Style = (Style)Resources["CozyButton"];
+        }
     }
 
     private void SyncActiveTerminalToDirectory(string dir)
@@ -1596,6 +1822,7 @@ public partial class MainWindow : Window
         Dispatcher.Invoke(() =>
         {
             ApplyAppearanceLive(_appearance);
+            _holodeck?.ApplyTheme(theme);
             UpdateStatusBar();
         });
     }
@@ -1770,9 +1997,50 @@ public partial class MainWindow : Window
     private void BtnFocusPlayPause_Click(object sender, RoutedEventArgs e) { _widgets.StartOrPauseFocus(); RefreshWidgetControls(); }
     private void BtnFocusReset_Click(object sender, RoutedEventArgs e) { _widgets.ResetFocus(); RefreshWidgetControls(); }
 
-    private void BtnMediaPrev_Click(object sender, RoutedEventArgs e) => _ = _media.PreviousTrackAsync();
-    private void BtnMediaPlayPause_Click(object sender, RoutedEventArgs e) => _ = _media.TogglePlayPauseAsync();
-    private void BtnMediaNext_Click(object sender, RoutedEventArgs e) => _ = _media.NextTrackAsync();
+    private bool IsControllingHolodeckInPill =>
+        _lastHolodeckMedia is { IsActive: true } && (_preferHolodeckMediaPill || _lastSystemMedia is not { HasSession: true });
+
+    private void BtnMediaSourceBadge_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastHolodeckMedia is { IsActive: true } && _lastSystemMedia is { HasSession: true })
+        {
+            _preferHolodeckMediaPill = !_preferHolodeckMediaPill;
+            RefreshUnifiedMediaPill();
+        }
+        else if (IsControllingHolodeckInPill)
+        {
+            OpenHolodeck();
+        }
+    }
+
+    private void TxtMediaTrack_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (IsControllingHolodeckInPill)
+            OpenHolodeck();
+    }
+
+    private void BtnMediaPrev_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsControllingHolodeckInPill) _holodeck?.PlayPreviousInQueue();
+        else _ = _media.PreviousTrackAsync();
+    }
+
+    private void BtnMediaPlayPause_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsControllingHolodeckInPill && _holodeck is not null) _ = _holodeck.TogglePlayPauseAsync();
+        else _ = _media.TogglePlayPauseAsync();
+    }
+
+    private void BtnMediaNext_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsControllingHolodeckInPill) _holodeck?.PlayNextInQueue();
+        else _ = _media.NextTrackAsync();
+    }
+
+    private void BtnMediaStop_Click(object sender, RoutedEventArgs e)
+    {
+        _holodeck?.StopAndUnload();
+    }
 
     // ------------------------------------------------------------------
     // AUDIO PILL & QUICK-MIXER POPOVER (100% NON-BLOCKING)
@@ -2025,6 +2293,8 @@ public partial class MainWindow : Window
         try { _snooperView?.Dispose(); } catch { }
         try { _visorView?.Dispose(); } catch { }
         try { _viewerView?.Dispose(); } catch { }
+        try { _holodeckPopout?.CloseForDock(); } catch { }
+        try { _holodeck?.Dispose(); } catch { }
         try { _quickLookWindow?.Close(); } catch { }
         try { _snapHook.Dispose(); } catch { }
         try { _snapOverlay?.Close(); } catch { }
