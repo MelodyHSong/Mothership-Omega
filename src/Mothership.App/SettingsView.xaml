@@ -237,6 +237,7 @@
 
                     <WrapPanel Margin="0,0,0,8">
                         <CheckBox x:Name="ChkRetroCrt" Content="Enable Per-Character CRT Phosphor Bloom &amp; Scanlines" Click="AppearanceCheck_Changed" />
+                        <CheckBox x:Name="ChkHolodeckCrt" Content="📡 Holodeck Integrated CRT Monitor Screen (scanlines &amp; glowing bezel)" Margin="14,0,0,0" Click="ChkHolodeckCrt_Click" />
                     </WrapPanel>
 
                     <WrapPanel>

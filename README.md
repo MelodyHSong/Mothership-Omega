@@ -1,10 +1,17 @@
-# `Ω >_` Møthership Ω — v1.4.0 ☆
+# `Ω >_` Møthership Ω — v1.5.0 ☆
 
-> A native `.NET 10 LTS` **ClearGlass** cozy-alien Command Deck, full Windows File Explorer replacement (Thumbnail Grid + `Ctrl+Wheel` Zoom, Native Clipboard, ZIP, Undo, Live Auto-Refresh), GPU CRT-bloom ConPTY terminal with clickable OSC 8 links, Forge IDE, 11 Command Bays, Hybrid Sideloadable Desktop Widgets, System-Wide Window Snap Zones, Self-Updater, and Windows Setup Installer.
+> A native `.NET 10 LTS` cozy-alien Command Deck, full Windows File Explorer replacement (Thumbnail Grid + `Ctrl+Wheel` Zoom, Native Clipboard, ZIP, Undo, Live Auto-Refresh), GPU CRT-bloom ConPTY terminal with clickable OSC 8 links, **📡 Holodeck** VRChat-style link video player with curved CRT screen & floating PiP, Forge IDE, 11 Command Bays, Hybrid Sideloadable Desktop Widgets, System-Wide Window Snap Zones, Self-Updater, and Windows Setup Installer.
 
 ---
 
-## ☆ Highlights (v1.4.0)
+## ☆ Highlights (v1.5.0)
+
+### 📡 Holodeck — VRChat-Style Link Video Player & Floating PiP
+- **Toggleable Right Beside Your Terminal:** Click **`📡 Holodeck`** on the Terminal header bar (or launch via `Alt+Space`), resize smoothly with a persisted splitter, and return the Terminal to 100% normal width whenever hidden or popped out.
+- **Universal Link & Local Media Deck:** Paste any **YouTube** (`watch`, `youtu.be`, `shorts`, `live`, playlists), **Twitch** (channels & VODs), **Vimeo**, **Streamable**, **SoundCloud**, or direct `.mp4`/`.webm`/`.mp3` link — or drag-and-drop / right-click local media files in Explorer (**`📡 Play in Holodeck`** / **`+ Queue in Holodeck`**). Includes **`📋` Paste & Play**, **Up Next Queue** (with reorder), **☆ Saved Favorites**, **🕒 Recently Watched History**, **Loop (`↻`)**, **Speed (`0.5x`–`2x`)**, **Independent Volume/Mute (`🔊`)**, and a **`🌐` Direct Web** fallback toggle.
+- **Curved CRT Monitor Mode:** Integrated recessed bezel with subtle radial SVG barrel-warp curvature, scanlines, specular glass sheen, and theme-accented phosphor glow (toggleable inside Holodeck or Settings).
+- **Floating Pop-Out PiP (`⧉`) & Ghost Click-Through (`🔒`):** Pop the live video out without reloading into an always-on-top resizable window with an **Opacity Slider (`45%`–`100%`)** and **Click-Through Lock** for watching tutorials or streams over games/3D apps.
+- **Background Playback & Multi-Source Media Pill:** Hiding Holodeck keeps audio playing smoothly in the background; the bottom Media Pill recognizes both **Holodeck (`📡`)** and **Windows System Media (`♫`)** with a 1-click source switcher (`⇄`) and **`⏹`** unload button. Also integrates directly with **⏱️ Routines**!
 
 ### 📂 Full Windows File Explorer Replacement (`List` | `Grid` | `Columns`)
 - **Create, Rename, Undo & Live Auto-Refresh:** **`+ New ▾`** toolbar & empty-space context menu (`📁 New Folder`, `.txt`, `.md`, `.json`, `.ps1`, `.py`, `.html`, `Custom File...` with optional Forge open), **`F2`** ClearGlass Rename (stem selection, case-only renames, SQLite Color Tag & Folder Note migration), **`Ctrl+Z`** per-tab Undo, **`Shift+Delete`** Permanent Delete, and debounced live **`FileSystemWatcher`**.
@@ -63,14 +70,14 @@
 ## Quick Start
 
 ### Install on Windows (End Users)
-1. Download **`MothershipOmega-Setup-v1.4.0.exe`** (Windows Setup Wizard) or **`MothershipOmega-v1.4.0-win-x64-Portable.zip`** from GitHub Releases.
+1. Download **`MothershipOmega-Setup-v1.5.0.exe`** (Windows Setup Wizard) or **`MothershipOmega-v1.5.0-win-x64-Portable.zip`** from GitHub Releases.
 2. Installed binaries live in `%LOCALAPPDATA%\Programs\MothershipOmega\`; all personal themes, Journal notes, sideloaded widgets, CLI modules, and settings live safely in **`%LOCALAPPDATA%\MothershipOmega\`** and survive upgrades.
 
 ### Build, Run, Package & Clean Reset (Developers)
 ```bat
 build.bat                       :: Builds optimized Release binary (.NET 10 LTS, 18 projects)
 run.bat                         :: Launches MothershipCommandDeck.exe (auto-builds if missing)
-package.bat                     :: Builds Setup Wizard (dist\MothershipOmega-Setup-v1.4.0.exe) + Portable ZIP
+package.bat                     :: Builds Setup Wizard (dist\MothershipOmega-Setup-v1.5.0.exe) + Portable ZIP
 installer\clean-uninstall.bat   :: Dev-safe clean uninstall & fresh-install reset (never touches dev repo)
 ```
 

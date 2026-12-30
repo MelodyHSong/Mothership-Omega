@@ -220,6 +220,10 @@ public partial class App : Application
             () =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenStellarVisor(openPortRadar: true));
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenHolodeck());
             });
 
         _ = _catalog.PreloadWindowsAppsAsync();
@@ -955,6 +959,19 @@ public partial class App : Application
                                   !string.IsNullOrWhiteSpace(parsedUpd.PortableDownloadUrl) &&
                                   !string.IsNullOrWhiteSpace(parsedUpd.ReleaseNotes);
                 lines.Add($"AutoUpdater: parseOk={updParseOk} asset='{parsedUpd.InstallerFileName}' notes='{parsedUpd.ReleaseNotes}'");
+
+                // v1.5 Holodeck URL Resolver Probe
+                var ytWatch = HolodeckUrlResolver.Resolve("https://www.youtube.com/watch?v=jfKfPfyJRdk&t=1m30s");
+                var ytShort = HolodeckUrlResolver.Resolve("https://youtu.be/dQw4w9WgXcQ");
+                var twCh = HolodeckUrlResolver.Resolve("https://www.twitch.tv/lofi");
+                var vimeo = HolodeckUrlResolver.Resolve("https://vimeo.com/76979871");
+                var directMp4 = HolodeckUrlResolver.Resolve("https://example.invalid/clip.mp4");
+                bool holoOk = ytWatch is { Kind: HolodeckMediaKind.YouTube, VideoId: "jfKfPfyJRdk", StartSeconds: 90 } &&
+                              ytShort is { Kind: HolodeckMediaKind.YouTube, VideoId: "dQw4w9WgXcQ" } &&
+                              twCh is { Kind: HolodeckMediaKind.Twitch, VideoId: "lofi" } &&
+                              vimeo is { Kind: HolodeckMediaKind.Vimeo, VideoId: "76979871" } &&
+                              directMp4 is { Kind: HolodeckMediaKind.DirectVideo };
+                lines.Add($"Holodeck: resolveOk={holoOk} ytStart={ytWatch?.StartSeconds}s twitch='{twCh?.Title}'");
             }
             finally
             {

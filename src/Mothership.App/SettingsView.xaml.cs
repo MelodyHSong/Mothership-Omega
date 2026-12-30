@@ -35,6 +35,7 @@ public partial class SettingsView : UserControl
     public event EventHandler? ProfileImported;
     public event EventHandler? ShowOnboardingRequested;
     public event EventHandler<UpdateCheckResult>? DownloadUpdateRequested;
+    public event EventHandler<bool>? HolodeckCrtChanged;
     private string _latestReleaseUrl = $"https://github.com/{UpdateCheckService.DefaultRepoSlug}/releases";
     private UpdateCheckResult? _latestUpdateResult;
 
@@ -89,6 +90,7 @@ public partial class SettingsView : UserControl
 
         // 3. CRT & Terminal
         ChkRetroCrt.IsChecked = _appearance.TerminalRetroCrt;
+        ChkHolodeckCrt.IsChecked = _db.GetSetting("holodeck_crt_enabled", "true").Equals("true", StringComparison.OrdinalIgnoreCase);
         SliderScanlines.Value = _appearance.TerminalScanlineOpacity;
         SliderPhosphor.Value = _appearance.TerminalPhosphorGlow;
         SliderFontSize.Value = _appearance.TerminalFontSize;
@@ -1007,6 +1009,15 @@ public partial class SettingsView : UserControl
     private void BtnRerunOnboarding_Click(object sender, RoutedEventArgs e)
     {
         ShowOnboardingRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ChkHolodeckCrt_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        bool on = ChkHolodeckCrt.IsChecked == true;
+        _db.SetSetting("holodeck_crt_enabled", on ? "true" : "false");
+        HolodeckCrtChanged?.Invoke(this, on);
+        FlashStatus(on ? "📡 Holodeck CRT screen effect enabled" : "📡 Holodeck CRT screen effect disabled");
     }
 
     private void ChkCheckUpdatesOnLaunch_Click(object sender, RoutedEventArgs e)

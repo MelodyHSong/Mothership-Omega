@@ -26,6 +26,7 @@ public partial class DualExplorerView : UserControl
     public event EventHandler<string>? QuickPeekRequested;
     public event EventHandler<string>? SelectedFileChanged;
     public event EventHandler<string>? BrowseFolderInInspectorRequested;
+    public event EventHandler<(string Path, bool EnqueueOnly)>? PlayInHolodeckRequested;
 
     public DualExplorerView()
     {
@@ -63,6 +64,7 @@ public partial class DualExplorerView : UserControl
         pane.QuickPeekRequested += (_, file) => QuickPeekRequested?.Invoke(this, file);
         pane.SelectedFileChanged += (_, file) => SelectedFileChanged?.Invoke(this, file);
         pane.BrowseFolderInInspectorRequested += (_, dir) => BrowseFolderInInspectorRequested?.Invoke(this, dir);
+        pane.PlayInHolodeckRequested += (_, req) => PlayInHolodeckRequested?.Invoke(this, req);
     }
 
     public void AttachDatabase(MothershipDatabase db)

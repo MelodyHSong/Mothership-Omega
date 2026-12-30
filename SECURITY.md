@@ -6,8 +6,8 @@ Security fixes and updates are provided for the latest release of **Møthership 
 
 | Version | Supported |
 | :--- | :--- |
-| `1.4.x` (Latest) | ✅ Supported |
-| `< 1.4.0` | ❌ Please upgrade to the latest release |
+| `1.5.x` (Latest) | ✅ Supported |
+| `< 1.5.0` | ❌ Please upgrade to the latest release |
 
 ---
 

@@ -44,6 +44,7 @@ public sealed class LauncherCatalog
     private readonly Action? _openRoutinesBay;
     private readonly Action<WorkspaceRoutine>? _runRoutine;
     private readonly Action? _openPortRadar;
+    private readonly Action? _openHolodeck;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
@@ -80,7 +81,8 @@ public sealed class LauncherCatalog
         Action<string, bool, bool>? openSnapshotBay = null,
         Action? openRoutinesBay = null,
         Action<WorkspaceRoutine>? runRoutine = null,
-        Action? openPortRadar = null)
+        Action? openPortRadar = null,
+        Action? openHolodeck = null)
     {
         _themes = themes;
         _db = db;
@@ -105,6 +107,7 @@ public sealed class LauncherCatalog
         _openRoutinesBay = openRoutinesBay;
         _runRoutine = runRoutine;
         _openPortRadar = openPortRadar;
+        _openHolodeck = openHolodeck;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -374,6 +377,12 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:port-radar", "Bay", "🔌 Port & Localhost Radar (Sweeper)", "Inspect listening TCP ports, open http://localhost:PORT, or kill stuck dev servers",
                 () => _openPortRadar()));
+        }
+
+        if (_openHolodeck is not null)
+        {
+            entries.Add(new("bay:holodeck", "Bay", "📡 Holodeck — Link Video Player", "Watch YouTube, Twitch, Vimeo, SoundCloud & local videos beside Terminal or popped out with CRT mode",
+                () => _openHolodeck()));
         }
 
         if (_openRoutinesBay is not null)

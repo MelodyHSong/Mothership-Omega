@@ -103,6 +103,7 @@ public partial class ExplorerView : UserControl
     public event EventHandler<string>? QuickPeekRequested;
     public event EventHandler<string>? SelectedFileChanged;
     public event EventHandler<string>? BrowseFolderInInspectorRequested;
+    public event EventHandler<(string Path, bool EnqueueOnly)>? PlayInHolodeckRequested;
 
     private ExplorerTabState? ActiveTab =>
         (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
@@ -1152,6 +1153,11 @@ public partial class ExplorerView : UserControl
             Add("Open With...", () => ExplorerFileOps.ShowOpenWithDialog(primary.FullPath));
             Add("👁 Quick Peek (Space)", () => QuickPeekRequested?.Invoke(this, primary.FullPath));
             Add("🧊 Preview in Inspector", () => PreviewInViewerRequested?.Invoke(this, primary.FullPath));
+            if (ext is ".mp4" or ".webm" or ".mkv" or ".mov" or ".m4v" or ".ogv" or ".mp3" or ".wav" or ".ogg" or ".flac" or ".m4a" or ".aac")
+            {
+                Add("📡 Play in Holodeck", () => PlayInHolodeckRequested?.Invoke(this, (primary.FullPath, false)));
+                Add("📡 + Queue in Holodeck", () => PlayInHolodeckRequested?.Invoke(this, (primary.FullPath, true)));
+            }
             if (ext is ".md" or ".markdown" or ".txt" or ".note")
                 Add("☆ Open in Journal", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
             Add("⚒ Open in Forge", () => OpenInEditorRequested?.Invoke(this, primary.FullPath));
