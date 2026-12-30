@@ -9,8 +9,9 @@
 function Invoke-MshipForge {
     param(
         [Parameter(Position = 0)][string]$ProjectName,
+        [Alias("Profile")]
         [ValidateSet("minimal", "shell", "dist", "full")]
-        [string]$Profile = "shell",
+        [string]$Tier = "shell",
         [string]$Dest,
         [string]$TemplateDir,
         [switch]$Inspect,
@@ -42,7 +43,7 @@ function Invoke-MshipForge {
     if ($Inspect -or -not $ProjectName) {
         if (-not $Inspect) {
             Write-Host ""
-            Write-MshipLine "Usage: forge <ProjectName> [-Profile minimal|shell|dist|full] [-Dest <path>] [-TemplateDir <path>] [-Dock]" -Level Info
+            Write-MshipLine "Usage: forge <ProjectName> [-Tier minimal|shell|dist|full] [-Dest <path>] [-TemplateDir <path>] [-Dock]" -Level Info
             Write-MshipLine "       forge -Inspect   (view template tiers)" -Level Muted
             Write-Host ""
         }
@@ -51,11 +52,11 @@ function Invoke-MshipForge {
     }
 
     $targetDest = if ($Dest) { $Dest } else { Join-Path (Get-Location).ProviderPath $ProjectName }
-    Write-MshipLine "Forging '$ProjectName' (profile: $Profile) -> $targetDest" -Level Info
-    & $py.Source $scaffoldPy --create $ProjectName --dest $targetDest --profile $Profile
+    Write-MshipLine "Forging '$ProjectName' (tier: $Tier) -> $targetDest" -Level Info
+    & $py.Source $scaffoldPy --create $ProjectName --dest $targetDest --profile $Tier
 
     if ($LASTEXITCODE -eq 0 -and $Dock -and (Get-Command dock -ErrorAction SilentlyContinue)) {
-        dock add $ProjectName $targetDest "Forged via Mothership ($Profile)"
+        dock add $ProjectName $targetDest "Forged via Mothership ($Tier)"
     }
 }
 
