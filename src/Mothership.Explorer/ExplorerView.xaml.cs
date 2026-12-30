@@ -2,9 +2,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Mothership.Core;
 using Mothership.PowerShell;
 using Mothership.Win32;
@@ -29,6 +31,11 @@ public partial class ExplorerView : UserControl
     private Point _dragStartPoint;
     private bool _isDragging;
     private ListViewItem? _highlightedDropRow;
+    private readonly HashSet<string> _cutPaths = new(StringComparer.OrdinalIgnoreCase);
+    private static bool _lastOpenNewInForge;
+    private FileSystemWatcher? _watcher;
+    private readonly DispatcherTimer _watcherDebounce;
+    private int _suppressWatcherCount;
 
     private string? _defaultDirectory;
 
@@ -65,7 +72,15 @@ public partial class ExplorerView : UserControl
     public ExplorerView()
     {
         InitializeComponent();
+        _watcherDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _watcherDebounce.Tick += (_, _) =>
+        {
+            _watcherDebounce.Stop();
+            if (_suppressWatcherCount == 0 && ActiveTab is not null && Directory.Exists(ActiveTab.CurrentPath))
+                RefreshCurrentFolderPreservingSelection();
+        };
         Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
 
     public void AttachDatabase(MothershipDatabase db)
@@ -153,6 +168,128 @@ public partial class ExplorerView : UserControl
                 : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             OpenNewTab(Directory.Exists(startDir) ? startDir : MothershipPaths.Root);
         }
+        else if (ActiveTab is not null)
+        {
+            RestartWatcher(ActiveTab.CurrentPath);
+        }
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        DisposeWatcher();
+    }
+
+    private void DisposeWatcher()
+    {
+        _watcherDebounce.Stop();
+        if (_watcher is not null)
+        {
+            try
+            {
+                _watcher.EnableRaisingEvents = false;
+                _watcher.Dispose();
+            }
+            catch { }
+            _watcher = null;
+        }
+    }
+
+    private void RestartWatcher(string path)
+    {
+        DisposeWatcher();
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+            return;
+
+        try
+        {
+            var w = new FileSystemWatcher(path)
+            {
+                IncludeSubdirectories = false,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
+            };
+            FileSystemEventHandler onFs = (_, _) => ScheduleWatcherRefresh();
+            RenamedEventHandler onRen = (_, _) => ScheduleWatcherRefresh();
+            w.Created += onFs;
+            w.Deleted += onFs;
+            w.Changed += onFs;
+            w.Renamed += onRen;
+            w.EnableRaisingEvents = true;
+            _watcher = w;
+        }
+        catch
+        {
+            // Network shares or restricted folders may reject FileSystemWatcher; fall back cleanly to manual refresh
+        }
+    }
+
+    private void ScheduleWatcherRefresh()
+    {
+        if (_suppressWatcherCount > 0) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_suppressWatcherCount > 0) return;
+            _watcherDebounce.Stop();
+            _watcherDebounce.Start();
+        });
+    }
+
+    private IDisposable SuppressWatcher()
+    {
+        _suppressWatcherCount++;
+        return new ActionDisposable(() => _suppressWatcherCount = Math.Max(0, _suppressWatcherCount - 1));
+    }
+
+    private sealed class ActionDisposable(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
+    }
+
+    private void RefreshCurrentFolderPreservingSelection()
+    {
+        var tab = ActiveTab;
+        if (tab is null || !Directory.Exists(tab.CurrentPath)) return;
+
+        var selectedPaths = FileListView.SelectedItems.OfType<ExplorerEntry>()
+            .Select(x => x.FullPath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        tab.AllEntries = ExplorerService.ListDirectory(tab.CurrentPath, _db);
+        ApplyCutVisuals(tab.AllEntries);
+        ApplyFilter();
+
+        if (selectedPaths.Count > 0)
+            SelectPathsInView(selectedPaths);
+
+        if (_millerMode)
+            RenderMillerColumns(tab.CurrentPath);
+    }
+
+    private void ApplyCutVisuals(IEnumerable<ExplorerEntry> entries)
+    {
+        foreach (var e in entries)
+            e.IsCut = _cutPaths.Contains(e.FullPath);
+    }
+
+    private void SelectPathsInView(IEnumerable<string> paths)
+    {
+        var set = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (set.Count == 0) return;
+
+        FileListView.SelectedItems.Clear();
+        ExplorerEntry? first = null;
+        if (FileListView.ItemsSource is IEnumerable<ExplorerEntry> visible)
+        {
+            foreach (var entry in visible)
+            {
+                if (set.Contains(entry.FullPath))
+                {
+                    FileListView.SelectedItems.Add(entry);
+                    first ??= entry;
+                }
+            }
+        }
+        if (first is not null)
+            FileListView.ScrollIntoView(first);
     }
 
     public void OpenNewTab(string path)
@@ -277,7 +414,9 @@ public partial class ExplorerView : UserControl
         _suppressFilterEvent = false;
 
         tab.AllEntries = ExplorerService.ListDirectory(path, _db);
+        ApplyCutVisuals(tab.AllEntries);
         RenderActiveTab();
+        RestartWatcher(path);
         CurrentDirectoryChanged?.Invoke(this, path);
     }
 
@@ -485,6 +624,7 @@ public partial class ExplorerView : UserControl
                 FilterBox.Text = _tabs[idx].FilterText;
                 _suppressFilterEvent = false;
                 RenderActiveTab();
+                RestartWatcher(_tabs[idx].CurrentPath);
                 CurrentDirectoryChanged?.Invoke(this, _tabs[idx].CurrentPath);
             };
             TabStripPanel.Children.Add(btn);
@@ -498,6 +638,8 @@ public partial class ExplorerView : UserControl
         if (_activeTabIndex >= _tabs.Count)
             _activeTabIndex = _tabs.Count - 1;
         RenderActiveTab();
+        if (ActiveTab is not null)
+            RestartWatcher(ActiveTab.CurrentPath);
     }
 
     private void RenderBreadcrumbs(string path)
@@ -619,16 +761,36 @@ public partial class ExplorerView : UserControl
 
     private void FileListView_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
+        // Clicking empty space in the ListView clears selection so users get the folder/empty-space menu
+        var clickedRow = FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject);
+        if (clickedRow is null)
+            FileListView.SelectedItems.Clear();
+
         var selected = FileListView.SelectedItems.OfType<ExplorerEntry>().ToList();
         var primary = selected.FirstOrDefault();
         ItemContextMenu.Items.Clear();
 
+        bool hasClipFiles = ExplorerFileOps.HasWindowsClipboardFiles();
+        var topUndo = ActiveTab?.UndoStack.Count > 0 ? ActiveTab.UndoStack.Peek() : null;
+
         if (primary is null)
         {
+            var newMenu = new MenuItem { Header = "✨ New" };
+            foreach (var item in BuildNewMenuItems())
+                newMenu.Items.Add(item);
+            ItemContextMenu.Items.Add(newMenu);
+
+            if (hasClipFiles)
+                AddMenuItem("📋 Paste  (Ctrl+V)", () => PasteFromClipboard(CurrentDirectory));
+
+            if (topUndo is not null)
+                AddMenuItem($"↶ Undo {topUndo.Description}  (Ctrl+Z)", UndoLastAction);
+
+            ItemContextMenu.Items.Add(new Separator());
             AddMenuItem("Ω Open PowerShell 7 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell7, CurrentDirectory, null, $"Ω {ActiveTab?.TabTitle}")));
             AddMenuItem("Open Windows PowerShell 5.1 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell51, CurrentDirectory, null, $"PS5.1 {ActiveTab?.TabTitle}")));
             AddMenuItem("Open in Windows Explorer", () => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{CurrentDirectory}\"") { UseShellExecute = true }));
-            AddMenuItem("Refresh Folder", RefreshCurrentFolder);
+            AddMenuItem("Refresh Folder  (F5)", RefreshCurrentFolder);
             return;
         }
 
@@ -687,6 +849,18 @@ public partial class ExplorerView : UserControl
             }
         }
 
+        // Standard Windows Explorer Clipboard & File Ops
+        ItemContextMenu.Items.Add(new Separator());
+        AddMenuItem("✂ Cut  (Ctrl+X)", () => CopySelectedToClipboard(isCut: true));
+        AddMenuItem("📄 Copy  (Ctrl+C)", () => CopySelectedToClipboard(isCut: false));
+        if (primary.IsDirectory && selected.Count == 1 && hasClipFiles)
+            AddMenuItem($"📋 Paste into '{primary.Name}'", () => PasteFromClipboard(primary.FullPath));
+        AddMenuItem("📑 Duplicate  (Ctrl+D)", DuplicateSelected);
+        if (selected.Count == 1)
+            AddMenuItem("✎ Rename  (F2)", PromptRenameSelected);
+        if (topUndo is not null)
+            AddMenuItem($"↶ Undo {topUndo.Description}  (Ctrl+Z)", UndoLastAction);
+
         // SQLite Color Tag submenu (XYplorer-inspired)
         if (_db is not null)
         {
@@ -730,12 +904,14 @@ public partial class ExplorerView : UserControl
         }
 
         ItemContextMenu.Items.Add(new Separator());
+        AddMenuItem("Copy as Path  (Ctrl+Shift+C)", CopySelectedAsQuotedPath);
         AddMenuItem("Copy Full Path", () => Clipboard.SetText(string.Join(Environment.NewLine, selected.Select(s => s.FullPath))));
         AddMenuItem("Open in VS Code", () => OpenInVsCode(primary.FullPath));
         AddMenuItem("🔥 Force Unlock & Delete...", () => ForceDeleteRequested?.Invoke(this, primary.FullPath));
         AddMenuItem("Reveal in Windows Explorer", () => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{primary.FullPath}\"") { UseShellExecute = true }));
         ItemContextMenu.Items.Add(new Separator());
         AddMenuItem($"Send to Recycle Bin ({selected.Count})", () => DeleteSelectedToRecycleBin(selected));
+        AddMenuItem($"⚠ Permanent Delete ({selected.Count})  (Shift+Del)", () => PermanentDeleteSelected(selected));
         AddMenuItem("Windows Properties...", () => ShellInteropService.ShowPropertiesDialog(primary.FullPath, GetOwnerHwnd()));
         AddMenuItem("Native Windows Shell Menu...", () =>
         {
@@ -928,16 +1104,44 @@ public partial class ExplorerView : UserControl
         ExecuteFileDropTransfer(paths, destDir, move: !isCopy);
     }
 
-    private void ExecuteFileDropTransfer(string[] sourcePaths, string destDir, bool move)
+    private TransferSummary ExecuteFileDropTransfer(string[] sourcePaths, string destDir, bool move, bool selectResults = false)
     {
-        var summary = ExplorerTransferHelper.TransferPaths(sourcePaths, destDir, move);
+        TransferSummary summary;
+        using (SuppressWatcher())
+        {
+            summary = ExplorerTransferHelper.TransferPaths(sourcePaths, destDir, move);
+            if (move && _db is not null)
+            {
+                foreach (var item in summary.Transferred)
+                    _db.MigrateItemTagPath(item.SourcePath, item.TargetPath);
+            }
+        }
+
+        if (summary.Transferred.Count > 0 && ActiveTab is not null)
+        {
+            var verbLower = move ? "Move" : "Copy";
+            var label = summary.Transferred.Count == 1
+                ? $"{verbLower} '{Path.GetFileName(summary.Transferred[0].TargetPath)}'"
+                : $"{verbLower} {summary.Transferred.Count} items";
+            ActiveTab.PushUndo(new ExplorerUndoRecord(
+                move ? ExplorerUndoKind.Move : ExplorerUndoKind.Copy,
+                label,
+                summary.Transferred));
+        }
+
         RefreshCurrentFolder();
         RefreshOtherPane?.Invoke();
+
+        if (selectResults && summary.Transferred.Count > 0 &&
+            destDir.TrimEnd('\\').Equals(CurrentDirectory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+        {
+            SelectPathsInView(summary.Transferred.Select(t => t.TargetPath));
+        }
 
         var verb = move ? "Moved" : "Copied";
         var destLeaf = Path.GetFileName(destDir.TrimEnd('\\')) is { Length: > 0 } leaf ? leaf : destDir;
         if (summary.Succeeded > 0)
-            TxtSyncHint.Text = $"☆ {verb} {summary.Succeeded} item(s) → {destLeaf}";
+            TxtSyncHint.Text = $"☆ {verb} {summary.Succeeded} item(s) → {destLeaf}  (Ctrl+Z to undo)";
 
         if (summary.Errors.Count > 0)
         {
@@ -947,6 +1151,271 @@ public partial class ExplorerView : UserControl
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
+
+        return summary;
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 1: NEW FOLDER / FILES, RENAME, NATIVE CLIPBOARD, UNDO & DELETE
+    // ------------------------------------------------------------------
+    private void BtnNewMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu
+        {
+            PlacementTarget = BtnNewMenu,
+            Placement = PlacementMode.Bottom,
+        };
+        foreach (var item in BuildNewMenuItems())
+            menu.Items.Add(item);
+        menu.IsOpen = true;
+    }
+
+    private List<Control> BuildNewMenuItems()
+    {
+        var list = new List<Control>();
+
+        void Add(string header, Action action)
+        {
+            var mi = new MenuItem { Header = header };
+            mi.Click += (_, _) => action();
+            list.Add(mi);
+        }
+
+        Add("📁 New Folder  (Ctrl+Shift+N)", PromptCreateNewFolder);
+        list.Add(new Separator());
+        Add("📄 Text Document (.txt)", () => PromptCreateNewFile("New Document.txt", "Text Document"));
+        Add("📝 Markdown Note (.md)", () => PromptCreateNewFile("New Note.md", "Markdown Note"));
+        Add("{} JSON File (.json)", () => PromptCreateNewFile("data.json", "JSON File"));
+        Add("⚡ PowerShell Script (.ps1)", () => PromptCreateNewFile("script.ps1", "PowerShell Script"));
+        Add("🐍 Python Script (.py)", () => PromptCreateNewFile("script.py", "Python Script"));
+        Add("🌐 HTML File (.html)", () => PromptCreateNewFile("index.html", "HTML File"));
+        list.Add(new Separator());
+        Add("✨ Custom File...", () => PromptCreateNewFile("untitled.txt", "Custom File"));
+        return list;
+    }
+
+    private void PromptCreateNewFolder()
+    {
+        if (!Directory.Exists(CurrentDirectory)) return;
+        var suggested = Path.GetFileName(ExplorerFileOps.MakeUniquePath(CurrentDirectory, "New Folder", isDirectory: true));
+        var dlg = new ExplorerPromptDialog(
+            title: "📁 New Folder",
+            subtitle: Path.GetFileName(CurrentDirectory.TrimEnd('\\')),
+            initialValue: suggested,
+            directory: CurrentDirectory,
+            confirmLabel: "Create",
+            isDirectory: true)
+        {
+            Owner = Window.GetWindow(this),
+        };
+
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            string created;
+            using (SuppressWatcher())
+                created = ExplorerFileOps.CreateNewFolder(CurrentDirectory, dlg.EnteredName);
+
+            ActiveTab?.PushUndo(new ExplorerUndoRecord(
+                ExplorerUndoKind.Create,
+                $"Create '{Path.GetFileName(created)}'",
+                [new ExplorerUndoItem("", created, IsDirectory: true)]));
+
+            RefreshCurrentFolder();
+            SelectPathsInView([created]);
+            TxtSyncHint.Text = $"☆ Created folder '{Path.GetFileName(created)}'  (Ctrl+Z to undo)";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not create folder:\n{ex.Message}", "Møthership Ω Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void PromptCreateNewFile(string defaultName, string kindLabel)
+    {
+        if (!Directory.Exists(CurrentDirectory)) return;
+        var suggested = Path.GetFileName(ExplorerFileOps.MakeUniquePath(CurrentDirectory, defaultName, isDirectory: false));
+        var dlg = new ExplorerPromptDialog(
+            title: $"✨ New {kindLabel}",
+            subtitle: Path.GetFileName(CurrentDirectory.TrimEnd('\\')),
+            initialValue: suggested,
+            directory: CurrentDirectory,
+            confirmLabel: "Create",
+            isDirectory: false,
+            showOpenInForge: true,
+            defaultOpenInForge: _lastOpenNewInForge)
+        {
+            Owner = Window.GetWindow(this),
+        };
+
+        if (dlg.ShowDialog() != true) return;
+        _lastOpenNewInForge = dlg.OpenInForgeAfterCreate;
+
+        try
+        {
+            string created;
+            using (SuppressWatcher())
+                created = ExplorerFileOps.CreateNewFile(CurrentDirectory, dlg.EnteredName);
+
+            ActiveTab?.PushUndo(new ExplorerUndoRecord(
+                ExplorerUndoKind.Create,
+                $"Create '{Path.GetFileName(created)}'",
+                [new ExplorerUndoItem("", created, IsDirectory: false)]));
+
+            RefreshCurrentFolder();
+            SelectPathsInView([created]);
+            TxtSyncHint.Text = $"☆ Created '{Path.GetFileName(created)}'  (Ctrl+Z to undo)";
+
+            if (dlg.OpenInForgeAfterCreate)
+                OpenInEditorRequested?.Invoke(this, created);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not create file:\n{ex.Message}", "Møthership Ω Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void PromptRenameSelected()
+    {
+        if (FileListView.SelectedItem is not ExplorerEntry entry) return;
+        var parent = Path.GetDirectoryName(entry.FullPath) ?? CurrentDirectory;
+
+        var dlg = new ExplorerPromptDialog(
+            title: entry.IsDirectory ? "✎ Rename Folder" : "✎ Rename File",
+            subtitle: "F2",
+            initialValue: entry.Name,
+            directory: parent,
+            confirmLabel: "Rename",
+            originalName: entry.Name,
+            isDirectory: entry.IsDirectory)
+        {
+            Owner = Window.GetWindow(this),
+        };
+
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            string renamed;
+            using (SuppressWatcher())
+                renamed = ExplorerFileOps.RenameEntry(entry.FullPath, dlg.EnteredName, _db);
+
+            if (!string.Equals(entry.FullPath, renamed, StringComparison.Ordinal))
+            {
+                ActiveTab?.PushUndo(new ExplorerUndoRecord(
+                    ExplorerUndoKind.Rename,
+                    $"Rename '{Path.GetFileName(renamed)}'",
+                    [new ExplorerUndoItem(entry.FullPath, renamed, entry.IsDirectory)]));
+            }
+
+            RefreshCurrentFolder();
+            SelectPathsInView([renamed]);
+            TxtSyncHint.Text = $"☆ Renamed → '{Path.GetFileName(renamed)}'  (Ctrl+Z to undo)";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not rename '{entry.Name}':\n{ex.Message}", "Møthership Ω Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void CopySelectedToClipboard(bool isCut)
+    {
+        var selected = FileListView.SelectedItems.OfType<ExplorerEntry>().ToList();
+        if (selected.Count == 0) return;
+
+        var paths = selected.Select(s => s.FullPath).ToArray();
+        if (!ExplorerFileOps.SetWindowsClipboardFiles(paths, isCut)) return;
+
+        _cutPaths.Clear();
+        if (isCut)
+        {
+            foreach (var p in paths) _cutPaths.Add(p);
+        }
+        if (ActiveTab is not null)
+            ApplyCutVisuals(ActiveTab.AllEntries);
+
+        TxtSyncHint.Text = isCut
+            ? $"✂ Cut {paths.Length} item(s) — Ctrl+V to move (Esc to cancel)"
+            : $"📄 Copied {paths.Length} item(s) to Windows clipboard";
+    }
+
+    private void PasteFromClipboard(string? targetDir = null)
+    {
+        var dest = targetDir ?? CurrentDirectory;
+        if (string.IsNullOrWhiteSpace(dest) || !Directory.Exists(dest)) return;
+
+        var (paths, isCut) = ExplorerFileOps.GetWindowsClipboardFiles();
+        if (paths.Length == 0) return;
+
+        var summary = ExecuteFileDropTransfer(paths, dest, move: isCut, selectResults: true);
+        if (isCut && summary.Succeeded > 0)
+        {
+            _cutPaths.Clear();
+            ExplorerFileOps.ClearWindowsClipboard();
+            if (ActiveTab is not null)
+                ApplyCutVisuals(ActiveTab.AllEntries);
+        }
+    }
+
+    private void DuplicateSelected()
+    {
+        var selected = FileListView.SelectedItems.OfType<ExplorerEntry>().ToList();
+        if (selected.Count == 0) return;
+        ExecuteFileDropTransfer(selected.Select(s => s.FullPath).ToArray(), CurrentDirectory, move: false, selectResults: true);
+    }
+
+    private void CopySelectedAsQuotedPath()
+    {
+        var selected = FileListView.SelectedItems.OfType<ExplorerEntry>().ToList();
+        var paths = selected.Count > 0
+            ? selected.Select(s => $"\"{s.FullPath}\"")
+            : [$"\"{CurrentDirectory}\""];
+        Clipboard.SetText(string.Join(Environment.NewLine, paths));
+        TxtSyncHint.Text = $"☆ Copied {(selected.Count > 0 ? selected.Count : 1)} quoted path(s)";
+    }
+
+    private void PermanentDeleteSelected(List<ExplorerEntry> entries)
+    {
+        if (entries.Count == 0) return;
+        var label = entries.Count == 1 ? $"'{entries[0].Name}'" : $"{entries.Count} items";
+        var ans = MessageBox.Show(
+            $"PERMANENTLY delete {label}?\n\nThis bypasses the Windows Recycle Bin and cannot be undone.",
+            "Møthership Ω Explorer — Permanent Delete",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+        if (ans != MessageBoxResult.Yes) return;
+
+        (int deleted, List<string> errors) result;
+        using (SuppressWatcher())
+            result = ExplorerFileOps.PermanentDelete(entries.Select(x => x.FullPath));
+
+        RefreshCurrentFolder();
+        RefreshOtherPane?.Invoke();
+
+        if (result.deleted > 0)
+            TxtSyncHint.Text = $"⚠ Permanently deleted {result.deleted} item(s)";
+        if (result.errors.Count > 0)
+            MessageBox.Show(string.Join("\n", result.errors.Take(8)), "Permanent Delete Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private void UndoLastAction()
+    {
+        var tab = ActiveTab;
+        if (tab is null || tab.UndoStack.Count == 0) return;
+
+        var rec = tab.UndoStack.Pop();
+        (bool ok, string msg, List<string> selectPaths) res;
+        using (SuppressWatcher())
+            res = ExplorerFileOps.ExecuteUndo(rec, _db);
+
+        RefreshCurrentFolder();
+        RefreshOtherPane?.Invoke();
+        if (res.selectPaths.Count > 0)
+            SelectPathsInView(res.selectPaths);
+
+        TxtSyncHint.Text = res.ok ? $"↶ {res.msg}" : $"⚠ {res.msg}";
     }
 
     private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
@@ -979,8 +1448,11 @@ public partial class ExplorerView : UserControl
         var ans = MessageBox.Show($"Send {label} to the Windows Recycle Bin?", "Møthership Ω Explorer", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (ans != MessageBoxResult.Yes) return;
 
-        if (ShellInteropService.SendToRecycleBin(entries.Select(x => x.FullPath), GetOwnerHwnd(), confirm: false))
-            RefreshCurrentFolder();
+        using (SuppressWatcher())
+        {
+            if (ShellInteropService.SendToRecycleBin(entries.Select(x => x.FullPath), GetOwnerHwnd(), confirm: false))
+                RefreshCurrentFolder();
+        }
     }
 
     private static void OpenInVsCode(string path)
@@ -1013,9 +1485,30 @@ public partial class ExplorerView : UserControl
                 return;
             }
         }
+        else if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.None) { PromptRenameSelected(); e.Handled = true; }
+        else if (e.Key == Key.N && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { PromptCreateNewFolder(); e.Handled = true; }
+        else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control) { CopySelectedToClipboard(isCut: false); e.Handled = true; }
+        else if (e.Key == Key.X && Keyboard.Modifiers == ModifierKeys.Control) { CopySelectedToClipboard(isCut: true); e.Handled = true; }
+        else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) { PasteFromClipboard(); e.Handled = true; }
+        else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control) { DuplicateSelected(); e.Handled = true; }
+        else if (e.Key == Key.C && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { CopySelectedAsQuotedPath(); e.Handled = true; }
+        else if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) { UndoLastAction(); e.Handled = true; }
+        else if (e.Key == Key.Escape && _cutPaths.Count > 0)
+        {
+            _cutPaths.Clear();
+            if (ActiveTab is not null) ApplyCutVisuals(ActiveTab.AllEntries);
+            TxtSyncHint.Text = "Cut cancelled";
+            e.Handled = true;
+        }
         else if (e.Key == Key.Enter) { OpenSelectedEntry(); e.Handled = true; }
         else if (e.Key == Key.Back) { GoUp(); e.Handled = true; }
         else if (e.Key == Key.F5) { RefreshCurrentFolder(); e.Handled = true; }
+        else if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.Shift)
+        {
+            var selected = FileListView.SelectedItems.OfType<ExplorerEntry>().ToList();
+            if (selected.Count > 0) PermanentDeleteSelected(selected);
+            e.Handled = true;
+        }
         else if (e.Key == Key.Delete)
         {
             var selected = FileListView.SelectedItems.OfType<ExplorerEntry>().ToList();

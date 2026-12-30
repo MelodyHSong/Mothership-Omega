@@ -113,9 +113,16 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,6,0">
-                    <Button Content="←" Width="28" Padding="0" Style="{StaticResource ExBtn}" Margin="0,0,3,0" Click="BtnBack_Click" ToolTip="Back" />
-                    <Button Content="→" Width="28" Padding="0" Style="{StaticResource ExBtn}" Margin="0,0,3,0" Click="BtnForward_Click" ToolTip="Forward" />
-                    <Button Content="↑" Width="28" Padding="0" Style="{StaticResource ExBtn}" Margin="0,0,3,0" Click="BtnUp_Click" ToolTip="Up (Backspace)" />
+                    <Button x:Name="BtnNewMenu"
+                            Content="+ New ▾"
+                            Style="{StaticResource SyncBtn}"
+                            Padding="8,3"
+                            Margin="0,0,6,0"
+                            Click="BtnNewMenu_Click"
+                            ToolTip="Create new folder or file (Ctrl+Shift+N for folder)" />
+                    <Button Content="←" Width="28" Padding="0" Style="{StaticResource ExBtn}" Margin="0,0,3,0" Click="BtnBack_Click" ToolTip="Back (Alt+Left)" />
+                    <Button Content="→" Width="28" Padding="0" Style="{StaticResource ExBtn}" Margin="0,0,3,0" Click="BtnForward_Click" ToolTip="Forward (Alt+Right)" />
+                    <Button Content="↑" Width="28" Padding="0" Style="{StaticResource ExBtn}" Margin="0,0,3,0" Click="BtnUp_Click" ToolTip="Up (Backspace / Alt+Up)" />
                     <Button Content="↻" Width="28" Padding="0" Style="{StaticResource ExBtn}" Click="BtnRefresh_Click" ToolTip="Refresh (F5)" />
                 </StackPanel>
 
@@ -262,6 +269,7 @@
                                 <Style TargetType="ListViewItem">
                                     <Setter Property="Background" Value="Transparent" />
                                     <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+                                    <Setter Property="Opacity" Value="{Binding DisplayOpacity}" />
                                     <Setter Property="Padding" Value="4,3" />
                                     <Setter Property="Margin" Value="0,1" />
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />

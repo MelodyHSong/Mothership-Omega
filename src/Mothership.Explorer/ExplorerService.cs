@@ -38,6 +38,7 @@ public static class ExplorerService
                     ModifiedLocal = sub.LastWriteTime,
                     ModifiedDisplay = sub.LastWriteTime.ToString("yyyy-MM-dd HH:mm"),
                     Icon = ShellIconCache.GetIcon(sub.FullName, isDirectory: true),
+                    IsHidden = (sub.Attributes & FileAttributes.Hidden) != 0,
                 };
                 ApplyTag(entry, tags);
                 entries.Add(entry);
@@ -58,6 +59,7 @@ public static class ExplorerService
                     ModifiedLocal = fi.LastWriteTime,
                     ModifiedDisplay = fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm"),
                     Icon = ShellIconCache.GetIcon(fi.FullName, isDirectory: false),
+                    IsHidden = (fi.Attributes & FileAttributes.Hidden) != 0,
                 };
                 ApplyTag(entry, tags);
                 entries.Add(entry);

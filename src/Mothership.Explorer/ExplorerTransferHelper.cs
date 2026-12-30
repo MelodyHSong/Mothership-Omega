@@ -2,7 +2,11 @@ using System.IO;
 
 namespace Mothership.Explorer;
 
-public sealed record TransferSummary(int Succeeded, int Skipped, List<string> Errors);
+public sealed record TransferSummary(
+    int Succeeded,
+    int Skipped,
+    List<string> Errors,
+    List<ExplorerUndoItem> Transferred);
 
 /// <summary>
 /// Safe Windows file/folder drag-and-drop transfer logic:
@@ -57,11 +61,12 @@ public static class ExplorerTransferHelper
         int ok = 0;
         int skipped = 0;
         var errors = new List<string>();
+        var transferred = new List<ExplorerUndoItem>();
 
         if (string.IsNullOrWhiteSpace(destDir) || !Directory.Exists(destDir))
         {
             errors.Add($"Destination folder not found: {destDir}");
-            return new TransferSummary(0, 0, errors);
+            return new TransferSummary(0, 0, errors, transferred);
         }
 
         var normDest = Path.GetFullPath(destDir).TrimEnd('\\');
@@ -136,6 +141,7 @@ public static class ExplorerTransferHelper
                         File.Copy(src, targetPath, overwrite: false);
                 }
                 ok++;
+                transferred.Add(new ExplorerUndoItem(src, targetPath, isDir));
             }
             catch (Exception ex)
             {
@@ -143,7 +149,7 @@ public static class ExplorerTransferHelper
             }
         }
 
-        return new TransferSummary(ok, skipped, errors);
+        return new TransferSummary(ok, skipped, errors, transferred);
     }
 
     public static string MakeUniqueCopyPath(string destDir, string name, bool isDir)

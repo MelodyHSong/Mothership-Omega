@@ -859,6 +859,50 @@ public partial class App : Application
                 if (Directory.Exists(tmpProfDir)) Directory.Delete(tmpProfDir, recursive: true);
             }
 
+            // v1.4 Explorer Phase 1: Create, Rename (incl. case-only), Tag Migration, Clipboard & Undo probe
+            var tmpEx = Path.Combine(Path.GetTempPath(), $"mship_ex1_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpEx);
+            try
+            {
+                var f1 = ExplorerFileOps.CreateNewFolder(tmpEx, "Alpha");
+                var f2 = ExplorerFileOps.CreateNewFolder(tmpEx, "Alpha");
+                var doc1 = ExplorerFileOps.CreateNewFile(tmpEx, "notes.md");
+                db.SetItemTag(doc1, "Seafoam", "#5ED6C6");
+                var docRenamed = ExplorerFileOps.RenameEntry(doc1, "NOTES.md", db);
+                var docRenamed2 = ExplorerFileOps.RenameEntry(docRenamed, "guide.md", db);
+                var tagsAfter = db.GetTagsInFolder(tmpEx);
+                bool tagMigrated = tagsAfter.ContainsKey(docRenamed2.TrimEnd('\\').ToLowerInvariant());
+
+                // Undo Rename
+                var undoRen = ExplorerFileOps.ExecuteUndo(
+                    new ExplorerUndoRecord(ExplorerUndoKind.Rename, "Rename", [new ExplorerUndoItem(docRenamed, docRenamed2, false)]), db);
+                bool undoRenOk = undoRen.Ok && File.Exists(docRenamed);
+
+                // Duplicate + Undo Copy
+                var dup = ExplorerTransferHelper.TransferPaths([docRenamed], tmpEx, move: false);
+                bool dupOk = dup.Succeeded == 1 && dup.Transferred.Count == 1 && File.Exists(dup.Transferred[0].TargetPath);
+                var undoDup = ExplorerFileOps.ExecuteUndo(
+                    new ExplorerUndoRecord(ExplorerUndoKind.Copy, "Copy", dup.Transferred), db);
+                bool undoDupOk = undoDup.Ok && !File.Exists(dup.Transferred[0].TargetPath);
+
+                // Native Windows Clipboard Cut/Copy roundtrip
+                bool clipSet = ExplorerFileOps.SetWindowsClipboardFiles([docRenamed], isCut: true);
+                var (clipPaths, clipIsCut) = ExplorerFileOps.GetWindowsClipboardFiles();
+                bool clipOk = clipSet && clipIsCut && clipPaths.Length == 1 && clipPaths[0].Equals(docRenamed, StringComparison.OrdinalIgnoreCase);
+                ExplorerFileOps.ClearWindowsClipboard();
+
+                // Permanent delete
+                var (permDel, permErrs) = ExplorerFileOps.PermanentDelete([f2]);
+                bool permOk = permDel == 1 && permErrs.Count == 0 && !Directory.Exists(f2);
+
+                db.ClearItemTag(docRenamed);
+                lines.Add($"ExplorerP1: uniqueFolder={Path.GetFileName(f2) == "Alpha (2)"} caseRename={Path.GetFileName(docRenamed) == "NOTES.md"} tagMigrated={tagMigrated} undoRen={undoRenOk} dup={dupOk} undoDup={undoDupOk} clipCut={clipOk} permDel={permOk}");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpEx)) Directory.Delete(tmpEx, recursive: true);
+            }
+
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }
         catch (Exception ex)

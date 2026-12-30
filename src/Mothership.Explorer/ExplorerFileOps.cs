@@ -1,0 +1,441 @@
+using System.Collections.Specialized;
+using System.IO;
+using System.Text;
+using System.Windows;
+using Mothership.Core;
+
+namespace Mothership.Explorer;
+
+/// <summary>
+/// Full Windows File Explorer operations:
+/// - New Folder / New File creation with collision-safe naming & starter templates
+/// - Safe Rename (case-only rename support, validation, SQLite Color Tag migration)
+/// - Native Windows Shell Clipboard interop (FileDrop + Preferred DropEffect)
+/// - Permanent Delete (Shift+Delete) & per-tab Undo execution
+/// </summary>
+public static class ExplorerFileOps
+{
+    private const string PreferredDropEffectFormat = "Preferred DropEffect";
+    private const int DropEffectMove = 2;
+    private const int DropEffectCopy = 5;
+
+    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    public static string? ValidateEntryName(string? rawName)
+    {
+        if (string.IsNullOrWhiteSpace(rawName))
+            return "Name cannot be empty.";
+
+        var name = rawName.Trim();
+        if (name is "." or "..")
+            return "Invalid reserved name.";
+
+        if (name.EndsWith('.'))
+            return "Windows names cannot end with a period.";
+
+        var invalid = Path.GetInvalidFileNameChars();
+        if (name.IndexOfAny(invalid) >= 0)
+            return "Name contains invalid characters (\\ / : * ? \" < > |).";
+
+        var stem = Path.GetFileNameWithoutExtension(name);
+        if (ReservedDeviceNames.Contains(stem))
+            return $"'{stem}' is a reserved Windows device name.";
+
+        return null;
+    }
+
+    public static string MakeUniquePath(string directory, string desiredName, bool isDirectory)
+    {
+        var clean = desiredName.Trim();
+        var candidate = Path.Combine(directory, clean);
+        if (!File.Exists(candidate) && !Directory.Exists(candidate))
+            return candidate;
+
+        var stem = isDirectory ? clean : Path.GetFileNameWithoutExtension(clean);
+        var ext = isDirectory ? "" : Path.GetExtension(clean);
+        // Preserve dotfiles like ".gitignore" -> ".gitignore (2)"
+        if (!isDirectory && string.IsNullOrEmpty(stem) && clean.StartsWith('.'))
+        {
+            stem = clean;
+            ext = "";
+        }
+
+        for (int i = 2; i < 1000; i++)
+        {
+            var next = Path.Combine(directory, $"{stem} ({i}){ext}");
+            if (!File.Exists(next) && !Directory.Exists(next))
+                return next;
+        }
+
+        return Path.Combine(directory, $"{stem}_{Guid.NewGuid():N}{ext}");
+    }
+
+    public static string CreateNewFolder(string directory, string baseName = "New Folder")
+    {
+        var err = ValidateEntryName(baseName);
+        if (err is not null)
+            throw new ArgumentException(err, nameof(baseName));
+
+        var target = MakeUniquePath(directory, baseName, isDirectory: true);
+        Directory.CreateDirectory(target);
+        return target;
+    }
+
+    public static string CreateNewFile(string directory, string fileName, string? initialContent = null)
+    {
+        var err = ValidateEntryName(fileName);
+        if (err is not null)
+            throw new ArgumentException(err, nameof(fileName));
+
+        var target = MakeUniquePath(directory, fileName, isDirectory: false);
+        var ext = Path.GetExtension(target).ToLowerInvariant();
+        var content = initialContent ?? GetStarterTemplate(ext, Path.GetFileNameWithoutExtension(target));
+
+        // Use UTF-8 with BOM for PowerShell scripts so Windows PowerShell 5.1 always parses cleanly.
+        var encoding = ext is ".ps1" or ".psm1"
+            ? new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)
+            : new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
+        File.WriteAllText(target, content, encoding);
+        return target;
+    }
+
+    public static string GetStarterTemplate(string ext, string stem) => ext.ToLowerInvariant() switch
+    {
+        ".md" => $"# {stem}\n\n",
+        ".json" => "{\n  \n}\n",
+        ".ps1" => $"# {stem}.ps1\n\n",
+        ".py" => $"# {stem}.py\n\n",
+        ".html" => $"""
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+              <title>{stem}</title>
+            </head>
+            <body>
+              <h1>{stem}</h1>
+            </body>
+            </html>
+            """,
+        _ => "",
+    };
+
+    public static string RenameEntry(string fullPath, string newName, MothershipDatabase? db = null)
+    {
+        var err = ValidateEntryName(newName);
+        if (err is not null)
+            throw new ArgumentException(err, nameof(newName));
+
+        var trimmed = newName.Trim();
+        var src = Path.GetFullPath(fullPath).TrimEnd('\\');
+        bool isDir = Directory.Exists(src);
+        bool isFile = !isDir && File.Exists(src);
+        if (!isDir && !isFile)
+            throw new FileNotFoundException("Item no longer exists.", src);
+
+        var parent = Path.GetDirectoryName(src)
+            ?? throw new InvalidOperationException("Cannot rename a root drive.");
+
+        var currentName = Path.GetFileName(src);
+        if (string.Equals(currentName, trimmed, StringComparison.Ordinal))
+            return src;
+
+        var dest = Path.Combine(parent, trimmed);
+        bool caseOnly = string.Equals(currentName, trimmed, StringComparison.OrdinalIgnoreCase);
+
+        if (!caseOnly && (File.Exists(dest) || Directory.Exists(dest)))
+            throw new IOException($"An item named '{trimmed}' already exists in this folder.");
+
+        if (caseOnly)
+        {
+            var tempPath = Path.Combine(parent, $"__mship_rename_{Guid.NewGuid():N}");
+            if (isDir)
+            {
+                Directory.Move(src, tempPath);
+                Directory.Move(tempPath, dest);
+            }
+            else
+            {
+                File.Move(src, tempPath);
+                File.Move(tempPath, dest);
+            }
+        }
+        else
+        {
+            if (isDir)
+                Directory.Move(src, dest);
+            else
+                File.Move(src, dest);
+        }
+
+        db?.MigrateItemTagPath(src, dest);
+        return dest;
+    }
+
+    public static (int Deleted, List<string> Errors) PermanentDelete(IEnumerable<string> paths)
+    {
+        int deleted = 0;
+        var errors = new List<string>();
+
+        foreach (var raw in paths)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var full = Path.GetFullPath(raw).TrimEnd('\\');
+            try
+            {
+                if (Directory.Exists(full))
+                {
+                    ClearReadOnlyRecursive(full);
+                    Directory.Delete(full, recursive: true);
+                    deleted++;
+                }
+                else if (File.Exists(full))
+                {
+                    var attrs = File.GetAttributes(full);
+                    if ((attrs & FileAttributes.ReadOnly) != 0)
+                        File.SetAttributes(full, attrs & ~FileAttributes.ReadOnly);
+                    File.Delete(full);
+                    deleted++;
+                }
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{Path.GetFileName(full)}: {ex.Message}");
+            }
+        }
+
+        return (deleted, errors);
+    }
+
+    private static void ClearReadOnlyRecursive(string dir)
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    var a = File.GetAttributes(f);
+                    if ((a & FileAttributes.ReadOnly) != 0)
+                        File.SetAttributes(f, a & ~FileAttributes.ReadOnly);
+                }
+                catch { }
+            }
+        }
+        catch { }
+    }
+
+    // ------------------------------------------------------------------
+    // NATIVE WINDOWS SHELL CLIPBOARD (FileDrop + Preferred DropEffect)
+    // ------------------------------------------------------------------
+    public static bool SetWindowsClipboardFiles(IEnumerable<string> paths, bool isCut)
+    {
+        var valid = paths
+            .Where(p => !string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p)))
+            .Select(Path.GetFullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (valid.Length == 0) return false;
+
+        try
+        {
+            var data = new DataObject();
+            var sc = new StringCollection();
+            sc.AddRange(valid);
+            data.SetFileDropList(sc);
+            data.SetData(PreferredDropEffectFormat, new MemoryStream(BitConverter.GetBytes(isCut ? DropEffectMove : DropEffectCopy)));
+            Clipboard.SetDataObject(data, copy: true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static (string[] Paths, bool IsCut) GetWindowsClipboardFiles()
+    {
+        try
+        {
+            var data = Clipboard.GetDataObject();
+            if (data is null || !data.GetDataPresent(DataFormats.FileDrop))
+                return ([], false);
+
+            if (data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0)
+                return ([], false);
+
+            bool isCut = false;
+            if (data.GetDataPresent(PreferredDropEffectFormat))
+            {
+                var raw = data.GetData(PreferredDropEffectFormat);
+                if (raw is MemoryStream ms && ms.Length >= 4)
+                {
+                    var buf = new byte[4];
+                    ms.Position = 0;
+                    _ = ms.Read(buf, 0, 4);
+                    int effect = BitConverter.ToInt32(buf, 0);
+                    isCut = (effect & DropEffectMove) != 0;
+                }
+                else if (raw is byte[] bytes && bytes.Length >= 4)
+                {
+                    int effect = BitConverter.ToInt32(bytes, 0);
+                    isCut = (effect & DropEffectMove) != 0;
+                }
+            }
+
+            return (files, isCut);
+        }
+        catch
+        {
+            return ([], false);
+        }
+    }
+
+    public static bool HasWindowsClipboardFiles()
+    {
+        try { return Clipboard.ContainsFileDropList(); }
+        catch { return false; }
+    }
+
+    public static void ClearWindowsClipboard()
+    {
+        try { Clipboard.Clear(); }
+        catch { }
+    }
+
+    // ------------------------------------------------------------------
+    // UNDO EXECUTION (Create, Rename, Move, Copy)
+    // ------------------------------------------------------------------
+    public static (bool Ok, string Message, List<string> SelectPaths) ExecuteUndo(
+        ExplorerUndoRecord record,
+        MothershipDatabase? db = null)
+    {
+        var selectPaths = new List<string>();
+        var errors = new List<string>();
+        int reversed = 0;
+
+        switch (record.Kind)
+        {
+            case ExplorerUndoKind.Rename:
+                foreach (var item in record.Items)
+                {
+                    try
+                    {
+                        var origName = Path.GetFileName(item.SourcePath.TrimEnd('\\'));
+                        if ((File.Exists(item.TargetPath) || Directory.Exists(item.TargetPath)) && !string.IsNullOrEmpty(origName))
+                        {
+                            var restored = RenameEntry(item.TargetPath, origName, db);
+                            selectPaths.Add(restored);
+                            reversed++;
+                        }
+                    }
+                    catch (Exception ex) { errors.Add(ex.Message); }
+                }
+                break;
+
+            case ExplorerUndoKind.Move:
+                foreach (var item in record.Items)
+                {
+                    try
+                    {
+                        var origParent = Path.GetDirectoryName(item.SourcePath.TrimEnd('\\'));
+                        if (string.IsNullOrEmpty(origParent) || !Directory.Exists(origParent))
+                            continue;
+                        if (!File.Exists(item.TargetPath) && !Directory.Exists(item.TargetPath))
+                            continue;
+                        if (File.Exists(item.SourcePath) || Directory.Exists(item.SourcePath))
+                        {
+                            errors.Add($"Cannot restore '{Path.GetFileName(item.SourcePath)}': target already exists.");
+                            continue;
+                        }
+
+                        if (item.IsDirectory)
+                        {
+                            if (ExplorerTransferHelper.IsSameVolume(item.TargetPath, item.SourcePath))
+                                Directory.Move(item.TargetPath, item.SourcePath);
+                            else
+                            {
+                                ExplorerTransferHelper.CopyDirectoryRecursive(item.TargetPath, item.SourcePath);
+                                Directory.Delete(item.TargetPath, recursive: true);
+                            }
+                        }
+                        else
+                        {
+                            File.Move(item.TargetPath, item.SourcePath);
+                        }
+
+                        db?.MigrateItemTagPath(item.TargetPath, item.SourcePath);
+                        selectPaths.Add(item.SourcePath);
+                        reversed++;
+                    }
+                    catch (Exception ex) { errors.Add(ex.Message); }
+                }
+                break;
+
+            case ExplorerUndoKind.Copy:
+                foreach (var item in record.Items)
+                {
+                    try
+                    {
+                        if (item.IsDirectory && Directory.Exists(item.TargetPath))
+                        {
+                            ClearReadOnlyRecursive(item.TargetPath);
+                            Directory.Delete(item.TargetPath, recursive: true);
+                            reversed++;
+                        }
+                        else if (!item.IsDirectory && File.Exists(item.TargetPath))
+                        {
+                            File.Delete(item.TargetPath);
+                            reversed++;
+                        }
+                    }
+                    catch (Exception ex) { errors.Add(ex.Message); }
+                }
+                break;
+
+            case ExplorerUndoKind.Create:
+                foreach (var item in record.Items)
+                {
+                    try
+                    {
+                        if (item.IsDirectory && Directory.Exists(item.TargetPath))
+                        {
+                            // Only remove directly if empty to never silently destroy user-added contents
+                            if (!Directory.EnumerateFileSystemEntries(item.TargetPath).Any())
+                            {
+                                Directory.Delete(item.TargetPath, recursive: false);
+                                reversed++;
+                            }
+                            else
+                            {
+                                errors.Add($"Skipped '{Path.GetFileName(item.TargetPath)}': folder is no longer empty.");
+                            }
+                        }
+                        else if (!item.IsDirectory && File.Exists(item.TargetPath))
+                        {
+                            File.Delete(item.TargetPath);
+                            reversed++;
+                        }
+                    }
+                    catch (Exception ex) { errors.Add(ex.Message); }
+                }
+                break;
+        }
+
+        if (reversed > 0 && errors.Count == 0)
+            return (true, $"Undid {record.Description}", selectPaths);
+
+        if (reversed > 0)
+            return (true, $"Partially undid {record.Description} ({errors.Count} notice(s))", selectPaths);
+
+        return (false, errors.Count > 0 ? string.Join(" • ", errors) : $"Nothing to undo for {record.Description}", selectPaths);
+    }
+}

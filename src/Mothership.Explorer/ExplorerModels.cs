@@ -1,10 +1,15 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
 
 namespace Mothership.Explorer;
 
-public sealed class ExplorerEntry
+public sealed class ExplorerEntry : INotifyPropertyChanged
 {
+    private bool _isCut;
+    private ImageSource? _thumbnail;
+
     public required string Name { get; init; }
     public required string FullPath { get; init; }
     public required bool IsDirectory { get; init; }
@@ -15,11 +20,47 @@ public sealed class ExplorerEntry
     public required DateTime ModifiedLocal { get; init; }
     public required string ModifiedDisplay { get; init; }
     public ImageSource? Icon { get; init; }
+    public bool IsHidden { get; init; }
+
+    public bool IsCut
+    {
+        get => _isCut;
+        set
+        {
+            if (_isCut == value) return;
+            _isCut = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DisplayOpacity));
+        }
+    }
+
+    public double DisplayOpacity => _isCut ? 0.48 : (IsHidden ? 0.68 : 1.0);
+
+    public ImageSource? Thumbnail
+    {
+        get => _thumbnail;
+        set
+        {
+            if (ReferenceEquals(_thumbnail, value)) return;
+            _thumbnail = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GridPreviewSource));
+            OnPropertyChanged(nameof(HasCustomThumbnail));
+        }
+    }
+
+    public ImageSource? GridPreviewSource => _thumbnail ?? Icon;
+    public bool HasCustomThumbnail => _thumbnail is not null;
 
     public string TagName { get; set; } = "";
     public string TagColor { get; set; } = "";
     public Brush TagBrush { get; set; } = Brushes.Transparent;
     public Visibility TagVisibility => string.IsNullOrEmpty(TagName) ? Visibility.Collapsed : Visibility.Visible;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
 public static class CozyTagPresets
@@ -48,9 +89,24 @@ public static class CozyTagPresets
     }
 }
 
-public sealed record FavoriteItem(string Group, string Label, string Path, string SubLabel = "");
+public sealed record FavoriteItem(string Group, string Label, string Path, string SubLabel = "", bool IsPinnedCustom = false, bool IsShellCommand = false);
 
 public sealed record BreadcrumbPart(string Label, string FullPath);
+
+public enum ExplorerUndoKind
+{
+    Create,
+    Rename,
+    Move,
+    Copy,
+}
+
+public sealed record ExplorerUndoItem(string SourcePath, string TargetPath, bool IsDirectory);
+
+public sealed record ExplorerUndoRecord(
+    ExplorerUndoKind Kind,
+    string Description,
+    List<ExplorerUndoItem> Items);
 
 public sealed class ExplorerTabState
 {
@@ -59,7 +115,19 @@ public sealed class ExplorerTabState
     public bool TaggedOnly { get; set; }
     public Stack<string> BackStack { get; } = new();
     public Stack<string> ForwardStack { get; } = new();
+    public Stack<ExplorerUndoRecord> UndoStack { get; } = new();
     public List<ExplorerEntry> AllEntries { get; set; } = [];
+
+    public void PushUndo(ExplorerUndoRecord record)
+    {
+        if (UndoStack.Count >= 30)
+        {
+            var keep = UndoStack.Take(29).Reverse().ToList();
+            UndoStack.Clear();
+            foreach (var r in keep) UndoStack.Push(r);
+        }
+        UndoStack.Push(record);
+    }
 
     public string TabTitle
     {
