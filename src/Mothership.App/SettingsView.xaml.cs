@@ -34,7 +34,9 @@ public partial class SettingsView : UserControl
     public event EventHandler<(string Layout, int Gap)>? PreviewSnapZonesRequested;
     public event EventHandler? ProfileImported;
     public event EventHandler? ShowOnboardingRequested;
+    public event EventHandler<UpdateCheckResult>? DownloadUpdateRequested;
     private string _latestReleaseUrl = $"https://github.com/{UpdateCheckService.DefaultRepoSlug}/releases";
+    private UpdateCheckResult? _latestUpdateResult;
 
     public SettingsView(
         ThemeService themes,
@@ -141,6 +143,7 @@ public partial class SettingsView : UserControl
         ChkFChime.IsChecked = f.ChimeEnabled;
 
         ChkDeckStartup.IsChecked = StartupRegistryService.IsDeckStartupEnabled();
+        ChkCheckUpdatesOnLaunch.IsChecked = _db.GetSetting("updates_check_on_launch", "true").Equals("true", StringComparison.OrdinalIgnoreCase);
         TxtAppVersionBadge.Text = $"v{UpdateCheckService.GetCurrentVersionString()}  •  .NET 10 LTS";
         RenderCustomWidgetsList();
 
@@ -1006,23 +1009,44 @@ public partial class SettingsView : UserControl
         ShowOnboardingRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    private void ChkCheckUpdatesOnLaunch_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        bool enabled = ChkCheckUpdatesOnLaunch.IsChecked == true;
+        _db.SetSetting("updates_check_on_launch", enabled ? "true" : "false");
+        if (enabled)
+            _db.SetSetting("updates_skipped_version", "");
+        FlashStatus(enabled ? "🛸 Launch update toast notifications enabled" : "Launch update notifications disabled");
+    }
+
     private async void BtnCheckUpdates_Click(object sender, RoutedEventArgs e)
     {
         BtnCheckUpdates.IsEnabled = false;
+        BtnDownloadUpdate.Visibility = Visibility.Collapsed;
         BtnOpenRelease.Visibility = Visibility.Collapsed;
         TxtUpdateStatus.Text = "Checking GitHub Releases...";
         try
         {
             var res = await UpdateCheckService.CheckLatestAsync();
+            _latestUpdateResult = res;
             _latestReleaseUrl = res.ReleaseUrl;
             TxtUpdateStatus.Text = res.Message;
             BtnOpenRelease.Visibility = res.UpdateAvailable ? Visibility.Visible : Visibility.Collapsed;
+            BtnDownloadUpdate.Visibility = (res.UpdateAvailable && !string.IsNullOrWhiteSpace(res.InstallerDownloadUrl))
+                ? Visibility.Visible
+                : Visibility.Collapsed;
             FlashStatus(res.Message);
         }
         finally
         {
             BtnCheckUpdates.IsEnabled = true;
         }
+    }
+
+    private void BtnDownloadUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestUpdateResult is not null)
+            DownloadUpdateRequested?.Invoke(this, _latestUpdateResult);
     }
 
     private void BtnOpenRelease_Click(object sender, RoutedEventArgs e)

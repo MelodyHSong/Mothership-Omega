@@ -935,6 +935,26 @@ public partial class App : Application
                 bool envOk = Directory.Exists(expTemp) && Directory.Exists(expHome) && expSub.StartsWith(expHome, StringComparison.OrdinalIgnoreCase);
                 bool subsOk = subs.Any(s => s.Label == "Alpha");
                 lines.Add($"ExplorerP3: envExpand={envOk} breadcrumbSubs={subsOk} (count={subs.Count})");
+
+                // v1.4 Auto-Update Parser Probe
+                const string sampleReleaseJson = """
+                    {
+                      "tag_name": "v1.4.0",
+                      "html_url": "https://github.com/MelodyHSong/Mothership-Omega/releases/tag/v1.4.0",
+                      "body": "### Highlights\n- Full Explorer Replacement\n- Auto-Updater Toast",
+                      "assets": [
+                        { "name": "MothershipOmega-Setup-v1.4.0.exe", "size": 92000000, "browser_download_url": "https://example.invalid/MothershipOmega-Setup-v1.4.0.exe" },
+                        { "name": "MothershipOmega-v1.4.0-win-x64-Portable.zip", "size": 130000000, "browser_download_url": "https://example.invalid/Portable.zip" }
+                      ]
+                    }
+                    """;
+                var parsedUpd = UpdateCheckService.ParseReleaseJson(sampleReleaseJson, "1.3.0", "https://github.com/MelodyHSong/Mothership-Omega/releases");
+                bool updParseOk = parsedUpd.UpdateAvailable &&
+                                  parsedUpd.LatestVersion == "1.4.0" &&
+                                  parsedUpd.InstallerFileName == "MothershipOmega-Setup-v1.4.0.exe" &&
+                                  !string.IsNullOrWhiteSpace(parsedUpd.PortableDownloadUrl) &&
+                                  !string.IsNullOrWhiteSpace(parsedUpd.ReleaseNotes);
+                lines.Add($"AutoUpdater: parseOk={updParseOk} asset='{parsedUpd.InstallerFileName}' notes='{parsedUpd.ReleaseNotes}'");
             }
             finally
             {
