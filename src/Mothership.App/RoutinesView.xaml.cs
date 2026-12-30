@@ -131,6 +131,7 @@ public partial class RoutinesView : UserControl
 
         TxtExplorerFolder.Text = _selected.ExplorerFolder;
         TxtForgeFolder.Text = _selected.ForgeFolder;
+        TxtHolodeckUrl.Text = _selected.HolodeckUrl;
         ChkJiggler.IsChecked = _selected.EngageJiggler;
         ChkFocus.IsChecked = _selected.StartFocusTimer;
         TxtLaunchTargets.Text = string.Join(Environment.NewLine, _selected.LaunchTargets);
@@ -146,6 +147,7 @@ public partial class RoutinesView : UserControl
         _selected.AudioProfile = ComboAudioProfile.SelectedIndex <= 0 ? "" : ComboAudioProfile.SelectedItem?.ToString() ?? "";
         _selected.ExplorerFolder = TxtExplorerFolder.Text.Trim();
         _selected.ForgeFolder = TxtForgeFolder.Text.Trim();
+        _selected.HolodeckUrl = TxtHolodeckUrl.Text.Trim();
         _selected.EngageJiggler = ChkJiggler.IsChecked == true;
         _selected.StartFocusTimer = ChkFocus.IsChecked == true;
         _selected.LaunchTargets = TxtLaunchTargets.Text

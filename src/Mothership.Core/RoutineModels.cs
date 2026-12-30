@@ -15,6 +15,7 @@ public sealed class WorkspaceRoutine
     [JsonPropertyName("forgeFolder")] public string ForgeFolder { get; set; } = "";
     [JsonPropertyName("engageJiggler")] public bool EngageJiggler { get; set; }
     [JsonPropertyName("startFocusTimer")] public bool StartFocusTimer { get; set; }
+    [JsonPropertyName("holodeckUrl")] public string HolodeckUrl { get; set; } = "";
     [JsonPropertyName("launchTargets")] public List<string> LaunchTargets { get; set; } = [];
 }
 

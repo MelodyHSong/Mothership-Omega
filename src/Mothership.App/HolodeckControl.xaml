@@ -13,7 +13,7 @@
             <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="Padding" Value="5,2" />
             <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="Cursor" Value="Hand" />
@@ -51,7 +51,7 @@
             BorderBrush="{DynamicResource BrushBorderSubtle}"
             BorderThickness="1"
             CornerRadius="8"
-            Padding="6">
+            Padding="5">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -59,27 +59,30 @@
             </Grid.RowDefinitions>
 
             <!-- Compact VRChat-Style Link Bar & Controls -->
-            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+            <DockPanel Grid.Row="0" Margin="0,0,0,5">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="+" Style="{StaticResource HoloBtn}" Width="24" Padding="0,2" Margin="4,0,2,0" Click="BtnQueueAdd_Click" ToolTip="Add link to Up Next queue" />
-                    <Button x:Name="BtnFav" Content="☆" Style="{StaticResource HoloBtn}" Width="24" Padding="0,2" Margin="0,0,2,0" Click="BtnFav_Click" ToolTip="Save current link to Holodeck Favorites" />
-                    <Button x:Name="BtnQueueDrawer" Content="☰" Style="{StaticResource HoloBtn}" Width="24" Padding="0,2" Margin="0,0,2,0" Click="BtnQueueDrawer_Click" ToolTip="Toggle Queue &amp; Saved Favorites" />
-                    <Button x:Name="BtnLoop" Content="🔁" Style="{StaticResource HoloBtn}" Width="24" Padding="0,2" Margin="0,0,2,0" Click="BtnLoop_Click" ToolTip="Toggle Loop" />
-                    <Button x:Name="BtnCrt" Content="CRT" Style="{StaticResource HoloAccentBtn}" Padding="6,2" FontSize="9.5" FontFamily="{DynamicResource FontMono}" Margin="0,0,2,0" Click="BtnCrt_Click" ToolTip="Toggle integrated CRT monitor screen effect" />
-                    <Button x:Name="BtnDirectWeb" Content="🌐" Style="{StaticResource HoloBtn}" Width="24" Padding="0,2" Margin="0,0,2,0" Click="BtnDirectWeb_Click" ToolTip="Switch between clean Embed Player and Direct Web Page" />
-                    <Button x:Name="BtnPopout" Content="⧉" Style="{StaticResource HoloBtn}" Width="24" Padding="0,2" Margin="0,0,2,0" Click="BtnPopout_Click" ToolTip="Pop out into floating always-on-top window" />
-                    <Button x:Name="BtnStop" Content="⏹" Style="{StaticResource HoloBtn}" Width="24" Padding="0,2" Margin="0,0,2,0" Click="BtnStop_Click" ToolTip="Stop &amp; unload video" />
-                    <Button x:Name="BtnHide" Content="✕" Style="{StaticResource HoloBtn}" Width="24" Padding="0,2" Click="BtnHide_Click" ToolTip="Hide Holodeck (keeps playing in background)" />
+                    <Button Content="📋" Style="{StaticResource HoloBtn}" Width="24" Padding="0,2" Margin="4,0,2,0" Click="BtnPastePlay_Click" ToolTip="Paste link from clipboard &amp; play immediately" />
+                    <Button Content="+" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnQueueAdd_Click" ToolTip="Add link to Up Next queue" />
+                    <Button x:Name="BtnFav" Content="☆" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnFav_Click" ToolTip="Save current link to Holodeck Favorites" />
+                    <Button x:Name="BtnQueueDrawer" Content="☰" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnQueueDrawer_Click" ToolTip="Toggle Queue, Favorites &amp; Recent History" />
+                    <Button x:Name="BtnLoop" Content="↻" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" FontWeight="Bold" Margin="0,0,2,0" Click="BtnLoop_Click" ToolTip="Toggle Loop" />
+                    <Button x:Name="BtnSpeed" Content="1x" Style="{StaticResource HoloBtn}" Padding="5,2" FontSize="9.5" FontFamily="{DynamicResource FontMono}" Margin="0,0,2,0" Click="BtnSpeed_Click" ToolTip="Cycle playback speed (0.5x – 2x)" />
+                    <Button x:Name="BtnVolume" Content="🔊 85%" Style="{StaticResource HoloBtn}" Padding="5,2" FontSize="9.5" FontFamily="{DynamicResource FontMono}" Margin="0,0,2,0" Click="BtnVolume_Click" PreviewMouseWheel="BtnVolume_PreviewMouseWheel" ToolTip="Holodeck independent volume • Click: Mute/Unmute • Scroll: Volume ±5%" />
+                    <Button x:Name="BtnCrt" Content="CRT" Style="{StaticResource HoloAccentBtn}" Padding="5,2" FontSize="9.5" FontFamily="{DynamicResource FontMono}" Margin="0,0,2,0" Click="BtnCrt_Click" ToolTip="Toggle curved CRT monitor screen effect" />
+                    <Button x:Name="BtnDirectWeb" Content="🌐" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnDirectWeb_Click" ToolTip="Switch between clean Embed Player and Direct Web Page" />
+                    <Button x:Name="BtnPopout" Content="⧉" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnPopout_Click" ToolTip="Pop out into floating always-on-top window" />
+                    <Button x:Name="BtnStop" Content="⏹" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnStop_Click" ToolTip="Stop &amp; unload video" />
+                    <Button x:Name="BtnHide" Content="✕" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Click="BtnHide_Click" ToolTip="Hide Holodeck (keeps playing in background)" />
                 </StackPanel>
 
                 <Border Background="{DynamicResource BrushPanelElevated}"
                         BorderBrush="{DynamicResource BrushBorderSubtle}"
                         BorderThickness="1"
                         CornerRadius="6"
-                        Padding="7,2">
+                        Padding="6,2">
                     <Grid>
                         <TextBlock x:Name="TxtUrlPlaceholder"
-                                   Text="📡 Paste YouTube / Twitch / video link &amp; press Enter..."
+                                   Text="📡 Paste YouTube / Twitch / video link..."
                                    FontFamily="{DynamicResource FontUi}"
                                    FontSize="10.5"
                                    Foreground="{DynamicResource BrushTextMuted}"
@@ -92,7 +95,7 @@
                                  Foreground="{DynamicResource BrushTextPrimary}"
                                  CaretBrush="{DynamicResource BrushAccentPrimary}"
                                  FontFamily="{DynamicResource FontMono}"
-                                 FontSize="11"
+                                 FontSize="10.5"
                                  VerticalContentAlignment="Center"
                                  TextChanged="UrlBox_TextChanged"
                                  KeyDown="UrlBox_KeyDown" />
@@ -100,20 +103,19 @@
                 </Border>
             </DockPanel>
 
-            <!-- Video Screen Stage + Optional Integrated CRT Bezel + Queue Drawer -->
+            <!-- Video Screen Stage (recessed bezel handled cleanly inside player.html so 0 pixels clip!) -->
             <Grid Grid.Row="1">
                 <Border x:Name="ScreenBezel"
-                        Background="#080C12"
+                        Background="#05080D"
                         BorderBrush="{DynamicResource BrushAccentPrimary}"
-                        BorderThickness="1.2"
-                        CornerRadius="9"
-                        Padding="2"
-                        ClipToBounds="True">
+                        BorderThickness="1"
+                        CornerRadius="7"
+                        Padding="0">
                     <wv2:WebView2 x:Name="PlayerWeb"
                                   DefaultBackgroundColor="Transparent" />
                 </Border>
 
-                <!-- Collapsible Queue & Saved Favorites Drawer -->
+                <!-- Collapsible Queue, Favorites & Recently Watched Drawer -->
                 <Border x:Name="QueueDrawer"
                         Visibility="Collapsed"
                         Background="{DynamicResource BrushCanvasOpaque}"
@@ -123,44 +125,44 @@
                         Padding="10"
                         Margin="6"
                         HorizontalAlignment="Right"
-                        Width="265">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
+                        Width="278">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,5">
+                                <Button DockPanel.Dock="Right" Content="Clear" Style="{StaticResource HoloBtn}" Padding="6,1" FontSize="9.5" Click="BtnClearQueue_Click" />
+                                <TextBlock x:Name="TxtQueueHeader"
+                                           Text="📡 UP NEXT QUEUE (0)"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource BrushAccentPrimary}"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+                            <StackPanel x:Name="QueueListPanel" Margin="0,0,0,10" />
 
-                        <DockPanel Grid.Row="0" Margin="0,0,0,5">
-                            <Button DockPanel.Dock="Right" Content="Clear" Style="{StaticResource HoloBtn}" Padding="6,1" FontSize="9.5" Click="BtnClearQueue_Click" />
-                            <TextBlock x:Name="TxtQueueHeader"
-                                       Text="📡 UP NEXT QUEUE (0)"
-                                       FontFamily="{DynamicResource FontMono}"
-                                       FontSize="9.5"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource BrushAccentPrimary}"
-                                       VerticalAlignment="Center" />
-                        </DockPanel>
+                            <DockPanel Margin="0,0,0,5">
+                                <Button DockPanel.Dock="Right" Content="📂 File..." Style="{StaticResource HoloBtn}" Padding="6,1" FontSize="9.5" Click="BtnOpenLocalMedia_Click" ToolTip="Open a local video or audio file" />
+                                <TextBlock Text="☆ SAVED FAVORITES"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource BrushAccentSecondary}"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+                            <StackPanel x:Name="FavoritesListPanel" Margin="0,0,0,10" />
 
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8">
-                            <StackPanel x:Name="QueueListPanel" />
-                        </ScrollViewer>
-
-                        <DockPanel Grid.Row="2" Margin="0,0,0,5">
-                            <Button DockPanel.Dock="Right" Content="📂 File..." Style="{StaticResource HoloBtn}" Padding="6,1" FontSize="9.5" Click="BtnOpenLocalMedia_Click" ToolTip="Open a local video or audio file" />
-                            <TextBlock Text="☆ SAVED FAVORITES"
-                                       FontFamily="{DynamicResource FontMono}"
-                                       FontSize="9.5"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource BrushAccentSecondary}"
-                                       VerticalAlignment="Center" />
-                        </DockPanel>
-
-                        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
-                            <StackPanel x:Name="FavoritesListPanel" />
-                        </ScrollViewer>
-                    </Grid>
+                            <DockPanel Margin="0,0,0,5">
+                                <Button DockPanel.Dock="Right" Content="Clear" Style="{StaticResource HoloBtn}" Padding="6,1" FontSize="9.5" Click="BtnClearHistory_Click" />
+                                <TextBlock Text="🕒 RECENTLY WATCHED"
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource BrushWarmAlert}"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+                            <StackPanel x:Name="HistoryListPanel" />
+                        </StackPanel>
+                    </ScrollViewer>
                 </Border>
             </Grid>
         </Grid>

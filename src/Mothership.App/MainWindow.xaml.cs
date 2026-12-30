@@ -205,6 +205,7 @@ public partial class MainWindow : Window
         DeckExplorer.QuickPeekRequested += (_, file) => QuickPeekFile(file);
         DeckExplorer.SelectedFileChanged += (_, file) => _quickLookWindow?.UpdateIfOpen(file);
         DeckExplorer.BrowseFolderInInspectorRequested += (_, dir) => BrowseFolderInInspector(dir);
+        DeckExplorer.PlayInHolodeckRequested += (_, req) => OpenHolodeck(req.Path, req.EnqueueOnly);
         DeckExplorer.CurrentDirectoryChanged += (_, _) =>
         {
             UpdateStatusBar();
@@ -412,6 +413,12 @@ public partial class MainWindow : Window
             if (!_widgets.IsFocusTimerActive) _widgets.StartOrPauseFocus();
             RefreshWidgetControls();
             done.Add("focus");
+        }
+
+        if (!string.IsNullOrWhiteSpace(routine.HolodeckUrl))
+        {
+            OpenHolodeck(MothershipPaths.ExpandTokens(routine.HolodeckUrl));
+            done.Add("holodeck");
         }
 
         foreach (var rawTarget in routine.LaunchTargets)
@@ -1325,7 +1332,7 @@ public partial class MainWindow : Window
         return _holodeck;
     }
 
-    public void OpenHolodeck(string? urlOrFile = null)
+    public void OpenHolodeck(string? urlOrFile = null, bool enqueueOnly = false)
     {
         ShowAndFocus();
         if (_layoutMode is "explorer" or "settings")
@@ -1334,6 +1341,8 @@ public partial class MainWindow : Window
         var holo = EnsureHolodeck();
         if (_holodeckPoppedOut && _holodeckPopout is not null)
         {
+            if (_holodeckPopout.IsClickThrough)
+                _holodeckPopout.SetClickThrough(false);
             _holodeckPopout.Activate();
         }
         else
@@ -1342,13 +1351,20 @@ public partial class MainWindow : Window
         }
 
         if (!string.IsNullOrWhiteSpace(urlOrFile))
-            holo.PlayUrlOrFile(urlOrFile, enqueueOnly: false);
+            holo.PlayUrlOrFile(urlOrFile, enqueueOnly: enqueueOnly);
     }
 
     private void BtnToggleHolodeck_Click(object sender, RoutedEventArgs e)
     {
         if (_holodeckPoppedOut && _holodeckPopout is not null)
         {
+            if (_holodeckPopout.IsClickThrough)
+            {
+                _holodeckPopout.SetClickThrough(false);
+                _holodeckPopout.Activate();
+                UpdateStatusBar("🔓 Holodeck PiP mouse control unlocked");
+                return;
+            }
             DockHolodeckBack();
             return;
         }
@@ -1404,6 +1420,11 @@ public partial class MainWindow : Window
 
         _holodeckPopout = new HolodeckPopoutWindow();
         _holodeckPopout.DockBackRequested += (_, _) => DockHolodeckBack();
+        _holodeckPopout.ClickThroughChanged += (_, ct) =>
+        {
+            UpdateHolodeckToggleButton();
+            if (ct) UpdateStatusBar("🔒 Holodeck PiP click-through ON — click '🔓 Unlock PiP' to restore control");
+        };
         holo.SetPoppedOutVisual(true);
         _holodeckPopout.AttachHolodeck(holo);
         _holodeckPopout.Show();
@@ -1442,7 +1463,8 @@ public partial class MainWindow : Window
 
         if (_holodeckPoppedOut)
         {
-            BtnToggleHolodeck.Content = "📡 Popped";
+            bool locked = _holodeckPopout?.IsClickThrough == true;
+            BtnToggleHolodeck.Content = locked ? "🔓 Unlock PiP" : "📡 Popped";
             BtnToggleHolodeck.Style = (Style)Resources["AccentButton"];
         }
         else if (_holodeckDockedOpen)
