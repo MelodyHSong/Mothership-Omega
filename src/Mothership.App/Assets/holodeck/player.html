@@ -15,21 +15,26 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 100%; height: 100%; overflow: hidden;
-    background: #06090F;
+    background: transparent;
     color: var(--text);
     font-family: "Segoe UI", system-ui, sans-serif;
     user-select: none;
   }
-  /* Outer bezel housing: adds safe recessed padding in CRT mode so video never clips at the edges */
+  /* Outer bezel housing: transparent outside its antialiased rounded corners so WebView2 never pokes square corners over WPF! */
   #stage {
     position: relative;
     width: 100%; height: 100%;
-    padding: 0;
+    padding: 1px;
+    border-radius: 9px;
+    overflow: hidden;
     background: #05080D;
-    transition: padding 0.2s ease;
+    border: 1px solid rgba(143, 163, 184, 0.22);
+    transition: padding 0.2s ease, border-color 0.2s ease;
   }
   body.crt-on #stage {
     padding: 5px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
     background: radial-gradient(circle at 50% 50%, #0E1520 0%, #04070B 100%);
   }
 

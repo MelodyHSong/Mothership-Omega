@@ -103,13 +103,11 @@
                 </Border>
             </DockPanel>
 
-            <!-- Video Screen Stage (recessed bezel handled cleanly inside player.html so 0 pixels clip!) -->
+            <!-- Video Screen Stage (antialiased rounded bezel rendered cleanly inside transparent WebView2 — zero square corner clipping!) -->
             <Grid Grid.Row="1">
                 <Border x:Name="ScreenBezel"
-                        Background="#05080D"
-                        BorderBrush="{DynamicResource BrushAccentPrimary}"
-                        BorderThickness="1"
-                        CornerRadius="7"
+                        Background="Transparent"
+                        BorderThickness="0"
                         Padding="0">
                     <wv2:WebView2 x:Name="PlayerWeb"
                                   DefaultBackgroundColor="Transparent" />

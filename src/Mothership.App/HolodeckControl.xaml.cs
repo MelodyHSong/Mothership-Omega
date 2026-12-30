@@ -650,9 +650,6 @@ public partial class HolodeckControl : UserControl, IDisposable
 
         BtnVolume.Content = _muted || _volume == 0 ? "🔇" : $"🔊 {_volume}%";
         BtnVolume.Style = (Style)Resources[_muted ? "HoloAccentBtn" : "HoloBtn"];
-
-        ScreenBezel.BorderBrush = (Brush)Application.Current.Resources[_crtEnabled ? "BrushAccentPrimary" : "BrushBorderSubtle"];
-        ScreenBezel.BorderThickness = new Thickness(_crtEnabled ? 1.2 : 1.0);
     }
 
     private void UpdateFavoriteButton()
