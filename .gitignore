@@ -39,7 +39,17 @@ Thumbs.db
 ehthumbs.db
 .DS_Store
 
+# Secrets, Certificates & Local Overrides
+.env
+.env.*
+*.local.json
+*.pfx
+*.snk
+
 # Backups & Local Runtime State
 *.bak
 *.tmp
+*.log
 user_data/
+smoke-test-report.txt
+widgets/focus-terrarium.json

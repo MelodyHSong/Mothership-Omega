@@ -23,10 +23,16 @@ public static class ShellInteropService
     /// <summary>
     /// Extracts the native Windows HICON for a file or folder. Caller must destroy with DestroyIcon().
     /// </summary>
-    public static unsafe nint ExtractSmallIconHandle(string path, bool isDirectory)
+    public static unsafe nint ExtractSmallIconHandle(string path, bool isDirectory) =>
+        ExtractIconHandle(path, isDirectory, large: false);
+
+    public static unsafe nint ExtractLargeIconHandle(string path, bool isDirectory) =>
+        ExtractIconHandle(path, isDirectory, large: true);
+
+    private static unsafe nint ExtractIconHandle(string path, bool isDirectory, bool large)
     {
         var shfi = new SHFILEINFOW();
-        var flags = SHGFI_FLAGS.SHGFI_ICON | SHGFI_FLAGS.SHGFI_SMALLICON;
+        var flags = SHGFI_FLAGS.SHGFI_ICON | (large ? SHGFI_FLAGS.SHGFI_LARGEICON : SHGFI_FLAGS.SHGFI_SMALLICON);
         uint attrs = 0;
 
         if (!File.Exists(path) && !Directory.Exists(path))
@@ -51,6 +57,110 @@ public static class ShellInteropService
     {
         if (hIcon != 0)
             PInvoke.DestroyIcon(new HICON(hIcon));
+    }
+
+    /// <summary>
+    /// Extracts a high-resolution Windows Shell icon or thumbnail (up to 256x256) as top-down 32-bit BGRA pixels
+    /// using IShellItemImageFactory, preserving full alpha transparency (no black boxes) and freeing all GDI handles.
+    /// Must be called on an STA thread.
+    /// </summary>
+    public static unsafe (byte[] Pixels, int Width, int Height, bool HasAlpha)? ExtractShellImagePixels(string path, int sizePx = 192)
+    {
+        if (string.IsNullOrWhiteSpace(path) || (!File.Exists(path) && !Directory.Exists(path)))
+            return null;
+
+        Windows.Win32.Graphics.Gdi.HBITMAP hBmp = default;
+        try
+        {
+            var iid = typeof(IShellItemImageFactory).GUID;
+            object obj;
+            HRESULT hr;
+            fixed (char* pPath = path)
+            {
+                hr = PInvoke.SHCreateItemFromParsingName(new PCWSTR(pPath), null, &iid, out obj);
+            }
+            if (hr.Failed || obj is not IShellItemImageFactory factory)
+                return null;
+
+            try
+            {
+                factory.GetImage(
+                    new SIZE(sizePx, sizePx),
+                    SIIGBF.SIIGBF_BIGGERSIZEOK,
+                    &hBmp);
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(factory);
+            }
+
+            if (hBmp.IsNull) return null;
+
+            var bm = new Windows.Win32.Graphics.Gdi.BITMAP();
+            if (PInvoke.GetObject(new Windows.Win32.Graphics.Gdi.HGDIOBJ(hBmp.Value), sizeof(Windows.Win32.Graphics.Gdi.BITMAP), &bm) == 0)
+                return null;
+
+            int w = bm.bmWidth;
+            int h = Math.Abs(bm.bmHeight);
+            if (w <= 0 || h <= 0 || w > 1024 || h > 1024)
+                return null;
+
+            var pixels = new byte[w * h * 4];
+            var bmi = new Windows.Win32.Graphics.Gdi.BITMAPINFO
+            {
+                bmiHeader = new Windows.Win32.Graphics.Gdi.BITMAPINFOHEADER
+                {
+                    biSize = (uint)sizeof(Windows.Win32.Graphics.Gdi.BITMAPINFOHEADER),
+                    biWidth = w,
+                    biHeight = -h, // top-down DIB
+                    biPlanes = 1,
+                    biBitCount = 32,
+                    biCompression = 0, // BI_RGB
+                },
+            };
+
+            var hdc = PInvoke.GetDC(HWND.Null);
+            try
+            {
+                fixed (byte* pPixels = pixels)
+                {
+                    int lines = PInvoke.GetDIBits(
+                        hdc,
+                        hBmp,
+                        0,
+                        (uint)h,
+                        pPixels,
+                        &bmi,
+                        Windows.Win32.Graphics.Gdi.DIB_USAGE.DIB_RGB_COLORS);
+                    if (lines == 0) return null;
+                }
+            }
+            finally
+            {
+                _ = PInvoke.ReleaseDC(HWND.Null, hdc);
+            }
+
+            bool hasAlpha = false;
+            for (int i = 3; i < pixels.Length; i += 4)
+            {
+                if (pixels[i] != 0)
+                {
+                    hasAlpha = true;
+                    break;
+                }
+            }
+
+            return (pixels, w, h, hasAlpha);
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (!hBmp.IsNull)
+                PInvoke.DeleteObject(new Windows.Win32.Graphics.Gdi.HGDIOBJ(hBmp.Value));
+        }
     }
 
     /// <summary>

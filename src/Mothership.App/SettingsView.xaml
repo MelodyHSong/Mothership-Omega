@@ -637,38 +637,54 @@
                                    VerticalAlignment="Center" />
                     </DockPanel>
 
-                    <!-- Quiet Update Checker Bar -->
+                    <!-- Quiet Update Checker & Auto-Update Bar -->
                     <Border Background="{DynamicResource BrushCanvas}"
                             BorderBrush="{DynamicResource BrushBorderSubtle}"
                             BorderThickness="1"
                             CornerRadius="8"
-                            Padding="10,7"
+                            Padding="10,8"
                             Margin="0,0,0,12">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <Button x:Name="BtnOpenRelease"
-                                        Content="✦ Open Release →"
-                                        Style="{StaticResource SetAccentBtn}"
-                                        Padding="9,3"
-                                        FontSize="11"
-                                        Margin="0,0,6,0"
-                                        Visibility="Collapsed"
-                                        Click="BtnOpenRelease_Click" />
-                                <Button x:Name="BtnCheckUpdates"
-                                        Content="↻ Check for Updates"
-                                        Style="{StaticResource SetBtn}"
-                                        Padding="9,3"
-                                        FontSize="11"
-                                        Click="BtnCheckUpdates_Click" />
-                            </StackPanel>
-                            <TextBlock x:Name="TxtUpdateStatus"
-                                       Text="Quiet update check — zero startup popups. Click to check GitHub Releases."
-                                       FontFamily="{DynamicResource FontMono}"
-                                       FontSize="10.5"
-                                       Foreground="{DynamicResource BrushTextSecondary}"
-                                       VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" />
-                        </DockPanel>
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="BtnDownloadUpdate"
+                                            Content="⬇ Download &amp; Update"
+                                            Style="{StaticResource SetAccentBtn}"
+                                            Padding="9,3"
+                                            FontSize="11"
+                                            Margin="0,0,6,0"
+                                            Visibility="Collapsed"
+                                            Click="BtnDownloadUpdate_Click" />
+                                    <Button x:Name="BtnOpenRelease"
+                                            Content="✦ Open Release →"
+                                            Style="{StaticResource SetBtn}"
+                                            Padding="9,3"
+                                            FontSize="11"
+                                            Margin="0,0,6,0"
+                                            Visibility="Collapsed"
+                                            Click="BtnOpenRelease_Click" />
+                                    <Button x:Name="BtnCheckUpdates"
+                                            Content="↻ Check for Updates"
+                                            Style="{StaticResource SetBtn}"
+                                            Padding="9,3"
+                                            FontSize="11"
+                                            Click="BtnCheckUpdates_Click" />
+                                </StackPanel>
+                                <TextBlock x:Name="TxtUpdateStatus"
+                                           Text="Checks GitHub Releases cleanly and supports one-click self-updating."
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="10.5"
+                                           Foreground="{DynamicResource BrushTextSecondary}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+
+                            <CheckBox x:Name="ChkCheckUpdatesOnLaunch"
+                                      Content="🛸 Check for updates on launch and show ClearGlass toast when a new version is available"
+                                      FontSize="11"
+                                      Margin="0,2,0,0"
+                                      Click="ChkCheckUpdatesOnLaunch_Click" />
+                        </StackPanel>
                     </Border>
 
                     <!-- Studio & Creator Brand Cards -->

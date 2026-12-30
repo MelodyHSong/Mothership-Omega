@@ -2,9 +2,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Mothership.Core;
 using Mothership.PowerShell;
 using Mothership.Win32;
@@ -19,18 +21,61 @@ public sealed record TerminalActionRequest(
 
 public partial class ExplorerView : UserControl
 {
+    public static readonly DependencyProperty ListIconSizeProperty =
+        DependencyProperty.Register(nameof(ListIconSize), typeof(double), typeof(ExplorerView), new PropertyMetadata(16.0));
+    public static readonly DependencyProperty ListFontSizeProperty =
+        DependencyProperty.Register(nameof(ListFontSize), typeof(double), typeof(ExplorerView), new PropertyMetadata(12.0));
+    public static readonly DependencyProperty GridTileWidthProperty =
+        DependencyProperty.Register(nameof(GridTileWidth), typeof(double), typeof(ExplorerView), new PropertyMetadata(124.0));
+    public static readonly DependencyProperty GridThumbSizeProperty =
+        DependencyProperty.Register(nameof(GridThumbSize), typeof(double), typeof(ExplorerView), new PropertyMetadata(78.0));
+    public static readonly DependencyProperty GridFontSizeProperty =
+        DependencyProperty.Register(nameof(GridFontSize), typeof(double), typeof(ExplorerView), new PropertyMetadata(11.5));
+
+    public double ListIconSize { get => (double)GetValue(ListIconSizeProperty); set => SetValue(ListIconSizeProperty, value); }
+    public double ListFontSize { get => (double)GetValue(ListFontSizeProperty); set => SetValue(ListFontSizeProperty, value); }
+    public double GridTileWidth { get => (double)GetValue(GridTileWidthProperty); set => SetValue(GridTileWidthProperty, value); }
+    public double GridThumbSize { get => (double)GetValue(GridThumbSizeProperty); set => SetValue(GridThumbSizeProperty, value); }
+    public double GridFontSize { get => (double)GetValue(GridFontSizeProperty); set => SetValue(GridFontSizeProperty, value); }
+
+    private static readonly double[] ListZoomSteps = [0.85, 1.0, 1.15, 1.30, 1.50];
+    private static readonly double[] GridTileSteps = [82, 102, 124, 152, 184, 224];
+
     private readonly List<ExplorerTabState> _tabs = [];
     private int _activeTabIndex = -1;
     private bool _previewVisible = true;
     private bool _sidebarVisible = true;
-    private bool _millerMode;
+    private ExplorerViewMode _viewMode = ExplorerViewMode.List;
+    private int _listZoomIndex = 1;  // 100%
+    private int _gridZoomIndex = 2;  // 124px Medium
+    private ExplorerSortColumn _sortColumn = ExplorerSortColumn.Name;
+    private bool _sortAscending = true;
+    private bool _showHidden;
     private bool _suppressFilterEvent;
     private MothershipDatabase? _db;
     private Point _dragStartPoint;
     private bool _isDragging;
-    private ListViewItem? _highlightedDropRow;
+    private ListBoxItem? _highlightedDropRow;
+    private readonly HashSet<string> _cutPaths = new(StringComparer.OrdinalIgnoreCase);
+    private static bool _lastOpenNewInForge;
+    private FileSystemWatcher? _watcher;
+    private readonly DispatcherTimer _watcherDebounce;
+    private int _suppressWatcherCount;
+    private CancellationTokenSource? _thumbCts;
+    private CancellationTokenSource? _folderSizeCts;
+    private string? _previewedFolderPath;
+    private string _typeAheadBuffer = "";
+    private DateTime _typeAheadLastUtc = DateTime.MinValue;
 
     private string? _defaultDirectory;
+
+    private ListBox ActiveFileControl => _viewMode == ExplorerViewMode.Grid ? FileGridView : FileListView;
+
+    private List<ExplorerEntry> GetSelectedEntries() =>
+        ActiveFileControl.SelectedItems.OfType<ExplorerEntry>().ToList();
+
+    private ExplorerEntry? GetPrimarySelectedEntry() =>
+        ActiveFileControl.SelectedItem as ExplorerEntry;
 
     public string CurrentDirectory => ActiveTab?.CurrentPath ?? _defaultDirectory ?? MothershipPaths.Root;
 
@@ -65,12 +110,33 @@ public partial class ExplorerView : UserControl
     public ExplorerView()
     {
         InitializeComponent();
+        _watcherDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _watcherDebounce.Tick += (_, _) =>
+        {
+            _watcherDebounce.Stop();
+            if (_suppressWatcherCount == 0 && ActiveTab is not null && Directory.Exists(ActiveTab.CurrentPath))
+                RefreshCurrentFolderPreservingSelection();
+        };
         Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
 
     public void AttachDatabase(MothershipDatabase db)
     {
         _db = db;
+        _showHidden = db.GetSetting("explorer_show_hidden", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+        UpdateHiddenToggleButton();
+
+        if (int.TryParse(db.GetSetting("explorer_list_zoom_idx", "1"), out var lIdx))
+            _listZoomIndex = Math.Clamp(lIdx, 0, ListZoomSteps.Length - 1);
+        if (int.TryParse(db.GetSetting("explorer_grid_zoom_idx", "2"), out var gIdx))
+            _gridZoomIndex = Math.Clamp(gIdx, 0, GridTileSteps.Length - 1);
+        if (Enum.TryParse<ExplorerViewMode>(db.GetSetting("explorer_view_mode", "List"), true, out var savedMode))
+            SetViewMode(savedMode, persist: false);
+        else
+            ApplyZoomProperties();
+
+        RefreshFavorites();
         if (ActiveTab is not null)
             NavigateCurrentTab(ActiveTab.CurrentPath, pushHistory: false);
     }
@@ -153,6 +219,143 @@ public partial class ExplorerView : UserControl
                 : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             OpenNewTab(Directory.Exists(startDir) ? startDir : MothershipPaths.Root);
         }
+        else if (ActiveTab is not null)
+        {
+            RestartWatcher(ActiveTab.CurrentPath);
+        }
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        DisposeWatcher();
+        CancelThumbLoader();
+        CancelFolderSizeCalc();
+    }
+
+    private void CancelThumbLoader()
+    {
+        try { _thumbCts?.Cancel(); _thumbCts?.Dispose(); } catch { }
+        _thumbCts = null;
+    }
+
+    private void CancelFolderSizeCalc()
+    {
+        try { _folderSizeCts?.Cancel(); _folderSizeCts?.Dispose(); } catch { }
+        _folderSizeCts = null;
+    }
+
+    private void DisposeWatcher()
+    {
+        _watcherDebounce.Stop();
+        if (_watcher is not null)
+        {
+            try
+            {
+                _watcher.EnableRaisingEvents = false;
+                _watcher.Dispose();
+            }
+            catch { }
+            _watcher = null;
+        }
+    }
+
+    private void RestartWatcher(string path)
+    {
+        DisposeWatcher();
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+            return;
+
+        try
+        {
+            var w = new FileSystemWatcher(path)
+            {
+                IncludeSubdirectories = false,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
+            };
+            FileSystemEventHandler onFs = (_, _) => ScheduleWatcherRefresh();
+            RenamedEventHandler onRen = (_, _) => ScheduleWatcherRefresh();
+            w.Created += onFs;
+            w.Deleted += onFs;
+            w.Changed += onFs;
+            w.Renamed += onRen;
+            w.EnableRaisingEvents = true;
+            _watcher = w;
+        }
+        catch
+        {
+            // Network shares or restricted folders may reject FileSystemWatcher; fall back cleanly to manual refresh
+        }
+    }
+
+    private void ScheduleWatcherRefresh()
+    {
+        if (_suppressWatcherCount > 0) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_suppressWatcherCount > 0) return;
+            _watcherDebounce.Stop();
+            _watcherDebounce.Start();
+        });
+    }
+
+    private IDisposable SuppressWatcher()
+    {
+        _suppressWatcherCount++;
+        return new ActionDisposable(() => _suppressWatcherCount = Math.Max(0, _suppressWatcherCount - 1));
+    }
+
+    private sealed class ActionDisposable(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
+    }
+
+    private void RefreshCurrentFolderPreservingSelection()
+    {
+        var tab = ActiveTab;
+        if (tab is null || !Directory.Exists(tab.CurrentPath)) return;
+
+        var selectedPaths = GetSelectedEntries()
+            .Select(x => x.FullPath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        tab.AllEntries = ExplorerService.ListDirectory(tab.CurrentPath, _db, _showHidden);
+        ApplyCutVisuals(tab.AllEntries);
+        ApplyFilter();
+
+        if (selectedPaths.Count > 0)
+            SelectPathsInView(selectedPaths);
+
+        if (_viewMode == ExplorerViewMode.Columns)
+            RenderMillerColumns(tab.CurrentPath);
+    }
+
+    private void ApplyCutVisuals(IEnumerable<ExplorerEntry> entries)
+    {
+        foreach (var e in entries)
+            e.IsCut = _cutPaths.Contains(e.FullPath);
+    }
+
+    private void SelectPathsInView(IEnumerable<string> paths)
+    {
+        var set = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (set.Count == 0) return;
+
+        var target = ActiveFileControl;
+        target.SelectedItems.Clear();
+        ExplorerEntry? first = null;
+        if (target.ItemsSource is IEnumerable<ExplorerEntry> visible)
+        {
+            foreach (var entry in visible)
+            {
+                if (set.Contains(entry.FullPath))
+                {
+                    target.SelectedItems.Add(entry);
+                    first ??= entry;
+                }
+            }
+        }
+        if (first is not null)
+            target.ScrollIntoView(first);
     }
 
     public void OpenNewTab(string path)
@@ -201,7 +404,7 @@ public partial class ExplorerView : UserControl
     public void RefreshFavorites()
     {
         FavoritesPanel.Children.Clear();
-        var items = ExplorerService.LoadFavorites();
+        var items = ExplorerService.LoadFavorites(_db);
         foreach (var group in items.GroupBy(i => i.Group))
         {
             FavoritesPanel.Children.Add(new TextBlock
@@ -248,10 +451,46 @@ public partial class ExplorerView : UserControl
                     HorizontalContentAlignment = HorizontalAlignment.Left,
                     Padding = new Thickness(6, 4, 6, 4),
                     Margin = new Thickness(0, 1, 0, 1),
-                    ToolTip = f.Path,
+                    ToolTip = f.IsShellCommand ? "Open Windows Recycle Bin" : f.Path,
                 };
-                btn.Click += (_, _) => NavigateCurrentTab(f.Path, pushHistory: true);
-                AttachFolderDropTarget(btn, f.Path);
+                if (f.IsShellCommand)
+                {
+                    btn.Click += (_, _) =>
+                    {
+                        try { Process.Start(new ProcessStartInfo("explorer.exe", f.Path) { UseShellExecute = true }); } catch { }
+                    };
+                }
+                else
+                {
+                    btn.Click += (_, _) => NavigateCurrentTab(f.Path, pushHistory: true);
+                    btn.PreviewMouseDown += (_, me) =>
+                    {
+                        if (me.ChangedButton == MouseButton.Middle)
+                        {
+                            OpenNewTab(f.Path);
+                            me.Handled = true;
+                        }
+                    };
+                    AttachFolderDropTarget(btn, f.Path);
+                }
+
+                if (f.IsPinnedCustom && _db is not null)
+                {
+                    var cm = new ContextMenu();
+                    var unpin = new MenuItem { Header = "✕ Unpin from Quick Access" };
+                    unpin.Click += (_, _) =>
+                    {
+                        _db.UnpinFolder(f.Path);
+                        RefreshFavorites();
+                    };
+                    var openNew = new MenuItem { Header = "Open in New Explorer Tab" };
+                    openNew.Click += (_, _) => OpenNewTab(f.Path);
+                    cm.Items.Add(openNew);
+                    cm.Items.Add(new Separator());
+                    cm.Items.Add(unpin);
+                    btn.ContextMenu = cm;
+                }
+
                 FavoritesPanel.Children.Add(btn);
             }
         }
@@ -276,8 +515,10 @@ public partial class ExplorerView : UserControl
         FilterBox.Text = "";
         _suppressFilterEvent = false;
 
-        tab.AllEntries = ExplorerService.ListDirectory(path, _db);
+        tab.AllEntries = ExplorerService.ListDirectory(path, _db, _showHidden);
+        ApplyCutVisuals(tab.AllEntries);
         RenderActiveTab();
+        RestartWatcher(path);
         CurrentDirectoryChanged?.Invoke(this, path);
     }
 
@@ -289,11 +530,12 @@ public partial class ExplorerView : UserControl
 
         RenderBreadcrumbs(tab.CurrentPath);
         UpdateTagFilterButton(tab.TaggedOnly);
+        UpdateHiddenToggleButton();
         ApplyFilter();
         LoadFolderNote(tab.CurrentPath);
         ClearPreview(tab.CurrentPath);
 
-        if (_millerMode)
+        if (_viewMode == ExplorerViewMode.Columns)
             RenderMillerColumns(tab.CurrentPath);
     }
 
@@ -321,7 +563,7 @@ public partial class ExplorerView : UserControl
         {
             var part = displayParts[colIdx];
             var nextPartPath = colIdx + 1 < displayParts.Count ? displayParts[colIdx + 1].FullPath : null;
-            var entries = ExplorerService.ListDirectory(part.FullPath, _db);
+            var entries = ExplorerService.ListDirectory(part.FullPath, _db, _showHidden);
 
             var colBorder = new Border
             {
@@ -485,7 +727,16 @@ public partial class ExplorerView : UserControl
                 FilterBox.Text = _tabs[idx].FilterText;
                 _suppressFilterEvent = false;
                 RenderActiveTab();
+                RestartWatcher(_tabs[idx].CurrentPath);
                 CurrentDirectoryChanged?.Invoke(this, _tabs[idx].CurrentPath);
+            };
+            btn.PreviewMouseDown += (_, me) =>
+            {
+                if (me.ChangedButton == MouseButton.Middle && _tabs.Count > 1)
+                {
+                    CloseTab(idx);
+                    me.Handled = true;
+                }
             };
             TabStripPanel.Children.Add(btn);
         }
@@ -498,6 +749,8 @@ public partial class ExplorerView : UserControl
         if (_activeTabIndex >= _tabs.Count)
             _activeTabIndex = _tabs.Count - 1;
         RenderActiveTab();
+        if (ActiveTab is not null)
+            RestartWatcher(ActiveTab.CurrentPath);
     }
 
     private void RenderBreadcrumbs(string path)
@@ -507,16 +760,7 @@ public partial class ExplorerView : UserControl
         for (int i = 0; i < parts.Count; i++)
         {
             var part = parts[i];
-            if (i > 0)
-            {
-                BreadcrumbPanel.Children.Add(new TextBlock
-                {
-                    Text = "›",
-                    Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(2, 0, 2, 0),
-                });
-            }
+            var nextPath = i + 1 < parts.Count ? parts[i + 1].FullPath : null;
 
             var btn = new Button
             {
@@ -529,9 +773,68 @@ public partial class ExplorerView : UserControl
                 Foreground = (Brush)Application.Current.Resources[i == parts.Count - 1 ? "BrushAccentPrimary" : "BrushTextPrimary"],
             };
             btn.Click += (_, _) => NavigateCurrentTab(part.FullPath, pushHistory: true);
+            btn.PreviewMouseDown += (_, me) =>
+            {
+                if (me.ChangedButton == MouseButton.Middle)
+                {
+                    OpenNewTab(part.FullPath);
+                    me.Handled = true;
+                }
+            };
             AttachFolderDropTarget(btn, part.FullPath);
             BreadcrumbPanel.Children.Add(btn);
+
+            // Clickable '>' sibling/subfolder dropdown button (Windows Explorer parity)
+            var chevron = new Button
+            {
+                Content = "›",
+                Style = (Style)Resources["ExBtn"],
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(4, 1, 4, 1),
+                Margin = new Thickness(0, 0, 1, 0),
+                FontSize = 11.5,
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                ToolTip = $"Browse subfolders of {part.Label}",
+            };
+            var parentForDropdown = part.FullPath;
+            var activeChild = nextPath;
+            chevron.Click += (_, _) => OpenBreadcrumbSubfolderMenu(chevron, parentForDropdown, activeChild);
+            BreadcrumbPanel.Children.Add(chevron);
         }
+    }
+
+    private void OpenBreadcrumbSubfolderMenu(Button anchor, string parentFolder, string? activeChildPath)
+    {
+        var subs = ExplorerService.ListSubfolders(parentFolder, _showHidden, maxCount: 48);
+        var menu = new ContextMenu
+        {
+            PlacementTarget = anchor,
+            Placement = PlacementMode.Bottom,
+        };
+
+        if (subs.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "(No subfolders)", IsEnabled = false });
+        }
+        else
+        {
+            foreach (var sub in subs)
+            {
+                var target = sub.FullPath;
+                bool isCurrent = activeChildPath is not null &&
+                    target.TrimEnd('\\').Equals(activeChildPath.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+                var mi = new MenuItem
+                {
+                    Header = isCurrent ? $"● {sub.Label}" : sub.Label,
+                    FontWeight = isCurrent ? FontWeights.Bold : FontWeights.Normal,
+                };
+                mi.Click += (_, _) => NavigateCurrentTab(target, pushHistory: true);
+                menu.Items.Add(mi);
+            }
+        }
+
+        menu.IsOpen = true;
     }
 
     private void ApplyFilter()
@@ -547,14 +850,112 @@ public partial class ExplorerView : UserControl
         if (!string.IsNullOrEmpty(q))
             seq = seq.Where(e => e.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || e.TagName.Contains(q, StringComparison.OrdinalIgnoreCase));
 
-        var filtered = seq.ToList();
+        var filtered = ExplorerService.SortEntries(seq, _sortColumn, _sortAscending);
         FileListView.ItemsSource = filtered;
-        int dirs = filtered.Count(e => e.IsDirectory);
-        int files = filtered.Count - dirs;
+        FileGridView.ItemsSource = filtered;
+
+        if (_viewMode == ExplorerViewMode.Grid)
+            PopulateGridVisualsAsync(filtered);
+
+        UpdateStatusFooter(filtered);
+    }
+
+    private void UpdateStatusFooter(IReadOnlyList<ExplorerEntry>? visibleOverride = null)
+    {
+        var tab = ActiveTab;
+        if (tab is null) return;
+        var visible = visibleOverride ?? (ActiveFileControl.ItemsSource as IReadOnlyList<ExplorerEntry>) ?? tab.AllEntries;
+
+        int dirs = visible.Count(e => e.IsDirectory);
+        int files = visible.Count - dirs;
         int tagged = tab.AllEntries.Count(e => !string.IsNullOrEmpty(e.TagName));
-        TxtExplorerStats.Text = tagged > 0
-            ? $"{filtered.Count} items ({dirs} folders, {files} files • {tagged} tagged)"
-            : $"{filtered.Count} items ({dirs} folders, {files} files)";
+        var selected = GetSelectedEntries();
+
+        string baseText = tagged > 0
+            ? $"{visible.Count} items ({dirs} folders, {files} files • {tagged} tagged)"
+            : $"{visible.Count} items ({dirs} folders, {files} files)";
+
+        if (selected.Count > 0)
+        {
+            long selBytes = selected.Where(s => !s.IsDirectory && s.SizeBytes > 0).Sum(s => s.SizeBytes);
+            string sizePart = selBytes > 0 ? $" ({ExplorerService.FormatSize(selBytes)})" : "";
+            TxtExplorerStats.Text = $"{visible.Count} items  •  {selected.Count} selected{sizePart}";
+        }
+        else
+        {
+            TxtExplorerStats.Text = baseText;
+        }
+    }
+
+    private void PopulateGridVisualsAsync(List<ExplorerEntry> entries)
+    {
+        CancelThumbLoader();
+        var cts = new CancellationTokenSource();
+        _thumbCts = cts;
+        var ct = cts.Token;
+
+        // Populate instant 32x32 large shell icons immediately, then upgrade every tile in background
+        // to razor-sharp 192px HD shell icons / thumbnails (images, .url, .lnk, folders, .afdesign, videos, etc.)
+        var imageEntries = new List<ExplorerEntry>();
+        var shellHdEntries = new List<ExplorerEntry>();
+        foreach (var entry in entries)
+        {
+            entry.LargeIcon ??= ShellIconCache.GetLargeIcon(entry.FullPath, entry.IsDirectory);
+            if (entry.Thumbnail is not null) continue;
+
+            if (!entry.IsDirectory && ShellIconCache.IsThumbnailImage(entry.Extension))
+                imageEntries.Add(entry);
+            else
+                shellHdEntries.Add(entry);
+        }
+
+        if (imageEntries.Count > 0)
+        {
+            _ = Task.Run(async () =>
+            {
+                using var sem = new SemaphoreSlim(4);
+                var tasks = imageEntries.Select(async entry =>
+                {
+                    try
+                    {
+                        await sem.WaitAsync(ct);
+                        try
+                        {
+                            if (ct.IsCancellationRequested) return;
+                            var thumb = await ShellIconCache.LoadThumbnailAsync(entry.FullPath, entry.ModifiedLocal, 220, ct);
+                            if (thumb is not null && !ct.IsCancellationRequested)
+                                _ = Dispatcher.BeginInvoke(() => entry.Thumbnail = thumb, DispatcherPriority.Background);
+                        }
+                        finally
+                        {
+                            sem.Release();
+                        }
+                    }
+                    catch (OperationCanceledException) { }
+                    catch { }
+                });
+                await Task.WhenAll(tasks);
+            }, ct);
+        }
+
+        if (shellHdEntries.Count > 0)
+        {
+            _ = Task.Run(async () =>
+            {
+                foreach (var entry in shellHdEntries)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    try
+                    {
+                        var hd = await ShellIconCache.LoadHighResShellImageAsync(entry.FullPath, entry.IsDirectory, entry.ModifiedLocal, 192, ct);
+                        if (hd is not null && !ct.IsCancellationRequested)
+                            _ = Dispatcher.BeginInvoke(() => entry.Thumbnail = hd, DispatcherPriority.Background);
+                    }
+                    catch (OperationCanceledException) { break; }
+                    catch { }
+                }
+            }, ct);
+        }
     }
 
     private void UpdateTagFilterButton(bool taggedOnly)
@@ -562,19 +963,31 @@ public partial class ExplorerView : UserControl
         BtnTagFilter.Style = (Style)Resources[taggedOnly ? "SyncBtn" : "ExBtn"];
     }
 
+    private void UpdateHiddenToggleButton()
+    {
+        BtnHiddenToggle.Style = (Style)Resources[_showHidden ? "SyncBtn" : "ExBtn"];
+    }
+
     private void ClearPreview(string folderPath)
     {
+        CancelFolderSizeCalc();
+        _previewedFolderPath = folderPath;
         TxtPreviewTitle.Text = Path.GetFileName(folderPath.TrimEnd('\\')) is { Length: > 0 } leaf ? leaf : folderPath;
         TxtPreviewMeta.Text = folderPath;
         ImgPreview.Visibility = Visibility.Collapsed;
         ImgPreview.Source = null;
         TxtPreviewBody.Visibility = Visibility.Collapsed;
         TxtPreviewBody.Text = "";
+        BtnCalcFolderSize.Visibility = Directory.Exists(folderPath) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowPreviewFor(ExplorerEntry entry)
     {
         if (!_previewVisible) return;
+        CancelFolderSizeCalc();
+        _previewedFolderPath = entry.IsDirectory ? entry.FullPath : null;
+        BtnCalcFolderSize.Visibility = entry.IsDirectory ? Visibility.Visible : Visibility.Collapsed;
+
         var preview = FilePreviewHelper.BuildPreview(entry);
         TxtPreviewTitle.Text = preview.Title;
         TxtPreviewMeta.Text = preview.Metadata;
@@ -588,11 +1001,28 @@ public partial class ExplorerView : UserControl
 
     private void FileListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (FileListView.SelectedItem is ExplorerEntry entry)
+        if (_viewMode != ExplorerViewMode.List) return;
+        HandleSelectionChanged(FileListView.SelectedItem as ExplorerEntry);
+    }
+
+    private void FileGridView_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_viewMode != ExplorerViewMode.Grid) return;
+        HandleSelectionChanged(FileGridView.SelectedItem as ExplorerEntry);
+    }
+
+    private void HandleSelectionChanged(ExplorerEntry? entry)
+    {
+        UpdateStatusFooter();
+        if (entry is not null)
         {
             ShowPreviewFor(entry);
             if (!entry.IsDirectory && File.Exists(entry.FullPath))
                 SelectedFileChanged?.Invoke(this, entry.FullPath);
+        }
+        else if (ActiveTab is not null)
+        {
+            ClearPreview(ActiveTab.CurrentPath);
         }
     }
 
@@ -600,8 +1030,8 @@ public partial class ExplorerView : UserControl
 
     private void OpenSelectedEntry()
     {
-        if (FileListView.SelectedItem is not ExplorerEntry entry)
-            return;
+        var entry = GetPrimarySelectedEntry();
+        if (entry is null) return;
 
         if (entry.IsDirectory)
         {
@@ -617,27 +1047,86 @@ public partial class ExplorerView : UserControl
         }
     }
 
-    private void FileListView_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    private void FileListView_ContextMenuOpening(object sender, ContextMenuEventArgs e) =>
+        PopulateContextMenu(ItemContextMenu, FileListView, e.OriginalSource as DependencyObject);
+
+    private void FileGridView_ContextMenuOpening(object sender, ContextMenuEventArgs e) =>
+        PopulateContextMenu(GridContextMenu, FileGridView, e.OriginalSource as DependencyObject);
+
+    private void PopulateContextMenu(ContextMenu menu, ListBox hostList, DependencyObject? origin)
     {
-        var selected = FileListView.SelectedItems.OfType<ExplorerEntry>().ToList();
+        // Clicking empty space clears selection so users get the folder/empty-space menu
+        var clickedItem = FindAncestor<ListBoxItem>(origin);
+        if (clickedItem is null)
+            hostList.SelectedItems.Clear();
+
+        var selected = hostList.SelectedItems.OfType<ExplorerEntry>().ToList();
         var primary = selected.FirstOrDefault();
-        ItemContextMenu.Items.Clear();
+        menu.Items.Clear();
+
+        void Add(string header, Action action)
+        {
+            var mi = new MenuItem { Header = header };
+            mi.Click += (_, _) => action();
+            menu.Items.Add(mi);
+        }
+
+        bool hasClipFiles = ExplorerFileOps.HasWindowsClipboardFiles();
+        var topUndo = ActiveTab?.UndoStack.Count > 0 ? ActiveTab.UndoStack.Peek() : null;
 
         if (primary is null)
         {
-            AddMenuItem("Ω Open PowerShell 7 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell7, CurrentDirectory, null, $"Ω {ActiveTab?.TabTitle}")));
-            AddMenuItem("Open Windows PowerShell 5.1 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell51, CurrentDirectory, null, $"PS5.1 {ActiveTab?.TabTitle}")));
-            AddMenuItem("Open in Windows Explorer", () => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{CurrentDirectory}\"") { UseShellExecute = true }));
-            AddMenuItem("Refresh Folder", RefreshCurrentFolder);
+            var newMenu = new MenuItem { Header = "✨ New" };
+            foreach (var item in BuildNewMenuItems())
+                newMenu.Items.Add(item);
+            menu.Items.Add(newMenu);
+
+            if (hasClipFiles)
+                Add("📋 Paste  (Ctrl+V)", () => PasteFromClipboard(CurrentDirectory));
+
+            if (topUndo is not null)
+                Add($"↶ Undo {topUndo.Description}  (Ctrl+Z)", UndoLastAction);
+
+            menu.Items.Add(new Separator());
+            var sortMenu = new MenuItem { Header = "⇅ Sort By" };
+            foreach (var (col, label) in new[] { (ExplorerSortColumn.Name, "Name"), (ExplorerSortColumn.Type, "Type"), (ExplorerSortColumn.Size, "Size"), (ExplorerSortColumn.Modified, "Modified") })
+            {
+                var c = col;
+                var sm = new MenuItem
+                {
+                    Header = _sortColumn == c ? $"{label} {(_sortAscending ? "▲" : "▼")}" : label,
+                };
+                sm.Click += (_, _) => SetSortColumn(c);
+                sortMenu.Items.Add(sm);
+            }
+            menu.Items.Add(sortMenu);
+            Add(_showHidden ? "👁 Hide Hidden Files  (Ctrl+H)" : "👁 Show Hidden Files  (Ctrl+H)", ToggleShowHidden);
+
+            menu.Items.Add(new Separator());
+            Add("Ω Open PowerShell 7 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell7, CurrentDirectory, null, $"Ω {ActiveTab?.TabTitle}")));
+            Add("Open Windows PowerShell 5.1 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell51, CurrentDirectory, null, $"PS5.1 {ActiveTab?.TabTitle}")));
+            Add("Open in Windows Explorer", () => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{CurrentDirectory}\"") { UseShellExecute = true }));
+            Add("Refresh Folder  (F5)", RefreshCurrentFolder);
             return;
         }
 
         if (primary.IsDirectory)
         {
-            AddMenuItem("Open", () => NavigateCurrentTab(primary.FullPath, pushHistory: true));
-            AddMenuItem("Open in New Explorer Tab", () => OpenNewTab(primary.FullPath));
-            ItemContextMenu.Items.Add(new Separator());
-            AddMenuItem("⚒ Open Folder in Forge", () => OpenFolderInForgeRequested?.Invoke(this, primary.FullPath));
+            Add("Open", () => NavigateCurrentTab(primary.FullPath, pushHistory: true));
+            Add("Open in New Explorer Tab", () => OpenNewTab(primary.FullPath));
+            if (_db is not null)
+            {
+                bool isPinned = _db.GetPinnedFolders().Any(p => p.FolderPath.Equals(primary.FullPath.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+                Add(isPinned ? "✕ Unpin from Quick Access" : "📌 Pin to Quick Access", () =>
+                {
+                    if (isPinned) _db.UnpinFolder(primary.FullPath);
+                    else _db.PinFolder(primary.FullPath, primary.Name);
+                    RefreshFavorites();
+                    TxtSyncHint.Text = isPinned ? $"Unpinned '{primary.Name}'" : $"📌 Pinned '{primary.Name}' to Quick Access";
+                });
+            }
+            menu.Items.Add(new Separator());
+            Add("⚒ Open Folder in Forge", () => OpenFolderInForgeRequested?.Invoke(this, primary.FullPath));
             var pipelineMenu = new MenuItem { Header = "✦ Asset Pipeline" };
             var pLex = new MenuItem { Header = "🌐 Translate Names in Lexicon" };
             pLex.Click += (_, _) => TranslateFolderRequested?.Invoke(this, primary.FullPath);
@@ -648,49 +1137,73 @@ public partial class ExplorerView : UserControl
             pipelineMenu.Items.Add(pLex);
             pipelineMenu.Items.Add(pIns);
             pipelineMenu.Items.Add(pSnp);
-            ItemContextMenu.Items.Add(pipelineMenu);
-            AddMenuItem("🔍 Snoop Storage Here", () => SnoopFolderRequested?.Invoke(this, primary.FullPath));
-            AddMenuItem("🗺 Map ASCII Tree Here", () => MapTreeRequested?.Invoke(this, primary.FullPath));
-            AddMenuItem("🌐 Bulk Translate Names Here...", () => TranslateFolderRequested?.Invoke(this, primary.FullPath));
-            ItemContextMenu.Items.Add(new Separator());
-            AddMenuItem("Ω Open PowerShell 7 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell7, primary.FullPath, null, $"Ω {primary.Name}")));
-            AddMenuItem("Open Windows PowerShell 5.1 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell51, primary.FullPath, null, $"PS5.1 {primary.Name}")));
+            menu.Items.Add(pipelineMenu);
+            Add("🔍 Snoop Storage Here", () => SnoopFolderRequested?.Invoke(this, primary.FullPath));
+            Add("🗺 Map ASCII Tree Here", () => MapTreeRequested?.Invoke(this, primary.FullPath));
+            Add("🌐 Bulk Translate Names Here...", () => TranslateFolderRequested?.Invoke(this, primary.FullPath));
+            menu.Items.Add(new Separator());
+            Add("Ω Open PowerShell 7 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell7, primary.FullPath, null, $"Ω {primary.Name}")));
+            Add("Open Windows PowerShell 5.1 Here", () => OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell51, primary.FullPath, null, $"PS5.1 {primary.Name}")));
         }
         else
         {
             var ext = primary.Extension.ToLowerInvariant();
-            AddMenuItem("Open", OpenSelectedEntry);
-            AddMenuItem("👁 Quick Peek (Space)", () => QuickPeekRequested?.Invoke(this, primary.FullPath));
-            AddMenuItem("🧊 Preview in Inspector", () => PreviewInViewerRequested?.Invoke(this, primary.FullPath));
+            Add("Open", OpenSelectedEntry);
+            Add("Open With...", () => ExplorerFileOps.ShowOpenWithDialog(primary.FullPath));
+            Add("👁 Quick Peek (Space)", () => QuickPeekRequested?.Invoke(this, primary.FullPath));
+            Add("🧊 Preview in Inspector", () => PreviewInViewerRequested?.Invoke(this, primary.FullPath));
             if (ext is ".md" or ".markdown" or ".txt" or ".note")
-                AddMenuItem("☆ Open in Journal", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
-            AddMenuItem("⚒ Open in Forge", () => OpenInEditorRequested?.Invoke(this, primary.FullPath));
-            ItemContextMenu.Items.Add(new Separator());
+                Add("☆ Open in Journal", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
+            Add("⚒ Open in Forge", () => OpenInEditorRequested?.Invoke(this, primary.FullPath));
+            menu.Items.Add(new Separator());
 
             var dir = Path.GetDirectoryName(primary.FullPath) ?? CurrentDirectory;
             if (ext is ".ps1" or ".psm1")
             {
-                AddMenuItem("▶ Run in PowerShell 7 Tab", () =>
+                Add("▶ Run in PowerShell 7 Tab", () =>
                     OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell7, dir, $"& '{primary.FullPath.Replace("'", "''")}'", $"Ω {primary.Name}")));
-                AddMenuItem("▶ Run in PowerShell 5.1 Tab", () =>
+                Add("▶ Run in PowerShell 5.1 Tab", () =>
                     OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell51, dir, $"& '{primary.FullPath.Replace("'", "''")}'", $"PS5.1 {primary.Name}")));
             }
             else if (ext == ".py")
             {
-                AddMenuItem("▶ Run Python Script in PS 7 Tab", () =>
+                Add("▶ Run Python Script in PS 7 Tab", () =>
                     OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell7, dir, $"python '{primary.FullPath.Replace("'", "''")}'", $"Py {primary.Name}")));
             }
             else if (ext is ".bat" or ".cmd")
             {
-                AddMenuItem("▶ Run Batch Script in PS 7 Tab", () =>
+                Add("▶ Run Batch Script in PS 7 Tab", () =>
                     OpenTerminalActionRequested?.Invoke(this, new(TerminalProfileKind.PowerShell7, dir, $"& '{primary.FullPath.Replace("'", "''")}'", $"BAT {primary.Name}")));
             }
         }
 
+        // Built-in ZIP Archive Operations
+        menu.Items.Add(new Separator());
+        if (!primary.IsDirectory && selected.Count == 1 && primary.Extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            var zipStem = Path.GetFileNameWithoutExtension(primary.Name);
+            Add($"📂 Extract to '{zipStem}\\'", () => _ = ExtractZipEntryAsync(primary.FullPath, createSubfolder: true));
+            Add("📂 Extract Here", () => _ = ExtractZipEntryAsync(primary.FullPath, createSubfolder: false));
+        }
+        Add(selected.Count == 1 ? $"📦 Compress '{primary.Name}' to ZIP" : $"📦 Compress {selected.Count} items to ZIP",
+            () => _ = CompressSelectedToZipAsync(selected));
+
+        // Standard Windows Explorer Clipboard & File Ops
+        menu.Items.Add(new Separator());
+        Add("✂ Cut  (Ctrl+X)", () => CopySelectedToClipboard(isCut: true));
+        Add("📄 Copy  (Ctrl+C)", () => CopySelectedToClipboard(isCut: false));
+        if (primary.IsDirectory && selected.Count == 1 && hasClipFiles)
+            Add($"📋 Paste into '{primary.Name}'", () => PasteFromClipboard(primary.FullPath));
+        Add("📑 Duplicate  (Ctrl+D)", DuplicateSelected);
+        if (selected.Count == 1)
+            Add("✎ Rename  (F2)", PromptRenameSelected);
+        if (topUndo is not null)
+            Add($"↶ Undo {topUndo.Description}  (Ctrl+Z)", UndoLastAction);
+
         // SQLite Color Tag submenu (XYplorer-inspired)
         if (_db is not null)
         {
-            ItemContextMenu.Items.Add(new Separator());
+            menu.Items.Add(new Separator());
             var tagMenu = new MenuItem { Header = "● Color Tag" };
             foreach (var (name, hex) in CozyTagPresets.All)
             {
@@ -714,7 +1227,7 @@ public partial class ExplorerView : UserControl
                 RefreshCurrentFolder();
             };
             tagMenu.Items.Add(clearSub);
-            ItemContextMenu.Items.Add(tagMenu);
+            menu.Items.Add(tagMenu);
         }
 
         // Dual-Pane Copy / Move actions
@@ -723,21 +1236,23 @@ public partial class ExplorerView : UserControl
             Directory.Exists(otherDir) &&
             !otherDir.Equals(CurrentDirectory, StringComparison.OrdinalIgnoreCase))
         {
-            ItemContextMenu.Items.Add(new Separator());
+            menu.Items.Add(new Separator());
             var otherLeaf = Path.GetFileName(otherDir.TrimEnd('\\')) is { Length: > 0 } l ? l : otherDir;
-            AddMenuItem($"→ Copy to Other Pane ({otherLeaf})", () => TransferToFolder(selected, otherDir, move: false));
-            AddMenuItem($"⇒ Move to Other Pane ({otherLeaf})", () => TransferToFolder(selected, otherDir, move: true));
+            Add($"→ Copy to Other Pane ({otherLeaf})", () => TransferToFolder(selected, otherDir, move: false));
+            Add($"⇒ Move to Other Pane ({otherLeaf})", () => TransferToFolder(selected, otherDir, move: true));
         }
 
-        ItemContextMenu.Items.Add(new Separator());
-        AddMenuItem("Copy Full Path", () => Clipboard.SetText(string.Join(Environment.NewLine, selected.Select(s => s.FullPath))));
-        AddMenuItem("Open in VS Code", () => OpenInVsCode(primary.FullPath));
-        AddMenuItem("🔥 Force Unlock & Delete...", () => ForceDeleteRequested?.Invoke(this, primary.FullPath));
-        AddMenuItem("Reveal in Windows Explorer", () => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{primary.FullPath}\"") { UseShellExecute = true }));
-        ItemContextMenu.Items.Add(new Separator());
-        AddMenuItem($"Send to Recycle Bin ({selected.Count})", () => DeleteSelectedToRecycleBin(selected));
-        AddMenuItem("Windows Properties...", () => ShellInteropService.ShowPropertiesDialog(primary.FullPath, GetOwnerHwnd()));
-        AddMenuItem("Native Windows Shell Menu...", () =>
+        menu.Items.Add(new Separator());
+        Add("Copy as Path  (Ctrl+Shift+C)", CopySelectedAsQuotedPath);
+        Add("Copy Full Path", () => Clipboard.SetText(string.Join(Environment.NewLine, selected.Select(s => s.FullPath))));
+        Add("Open in VS Code", () => OpenInVsCode(primary.FullPath));
+        Add("🔥 Force Unlock & Delete...", () => ForceDeleteRequested?.Invoke(this, primary.FullPath));
+        Add("Reveal in Windows Explorer", () => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{primary.FullPath}\"") { UseShellExecute = true }));
+        menu.Items.Add(new Separator());
+        Add($"Send to Recycle Bin ({selected.Count})", () => DeleteSelectedToRecycleBin(selected));
+        Add($"⚠ Permanent Delete ({selected.Count})  (Shift+Del)", () => PermanentDeleteSelected(selected));
+        Add("Windows Properties...", () => ShellInteropService.ShowPropertiesDialog(primary.FullPath, GetOwnerHwnd()));
+        Add("Native Windows Shell Menu...", () =>
         {
             Dispatcher.BeginInvoke(() => ShellInteropService.ShowNativeContextMenu(primary.FullPath, GetOwnerHwnd()));
         });
@@ -751,20 +1266,32 @@ public partial class ExplorerView : UserControl
     // ------------------------------------------------------------------
     // DRAG & DROP (Internal, Subfolder, Breadcrumb, Favorites, Dual-Pane, External)
     // ------------------------------------------------------------------
-    private void FileListView_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void FileListView_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
+        HandleListMouseLeftButtonDown(FileListView, e);
+
+    private void FileGridView_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
+        HandleListMouseLeftButtonDown(FileGridView, e);
+
+    private void HandleListMouseLeftButtonDown(ListBox host, MouseButtonEventArgs e)
     {
         _dragStartPoint = e.GetPosition(null);
 
         // Preserve multi-selection when pressing down on an already-selected item to start dragging all selected items
-        if (FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) is { IsSelected: true } &&
-            FileListView.SelectedItems.Count > 1 &&
+        if (FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject) is { IsSelected: true } &&
+            host.SelectedItems.Count > 1 &&
             Keyboard.Modifiers == ModifierKeys.None)
         {
             e.Handled = true;
         }
     }
 
-    private void FileListView_PreviewMouseMove(object sender, MouseEventArgs e)
+    private void FileListView_PreviewMouseMove(object sender, MouseEventArgs e) =>
+        HandleListMouseMove(FileListView, e);
+
+    private void FileGridView_PreviewMouseMove(object sender, MouseEventArgs e) =>
+        HandleListMouseMove(FileGridView, e);
+
+    private void HandleListMouseMove(ListBox host, MouseEventArgs e)
     {
         if (e.LeftButton != MouseButtonState.Pressed || _isDragging) return;
 
@@ -777,20 +1304,20 @@ public partial class ExplorerView : UserControl
         if (FindAncestor<System.Windows.Controls.Primitives.ScrollBar>(e.OriginalSource as DependencyObject) is not null)
             return;
 
-        var selected = FileListView.SelectedItems.OfType<ExplorerEntry>()
+        var selected = host.SelectedItems.OfType<ExplorerEntry>()
             .Select(x => x.FullPath)
             .Where(p => File.Exists(p) || Directory.Exists(p))
             .ToArray();
 
         if (selected.Length == 0 &&
-            FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject)?.DataContext is ExplorerEntry single &&
+            FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext is ExplorerEntry single &&
             (File.Exists(single.FullPath) || Directory.Exists(single.FullPath)))
         {
             selected = [single.FullPath];
         }
 
         if (selected.Length > 0)
-            StartFileDrag(FileListView, selected);
+            StartFileDrag(host, selected);
     }
 
     private void StartFileDrag(DependencyObject dragSource, string[] paths)
@@ -808,34 +1335,37 @@ public partial class ExplorerView : UserControl
         }
     }
 
-    private void FileListView_DragOver(object sender, DragEventArgs e)
+    private void FileListView_DragOver(object sender, DragEventArgs e) => HandleFileViewDragOver(e);
+    private void FileListView_DragLeave(object sender, DragEventArgs e) => ClearDropRowHighlight();
+    private void FileListView_Drop(object sender, DragEventArgs e) => HandleFileViewDrop(e);
+
+    private void FileGridView_DragOver(object sender, DragEventArgs e) => HandleFileViewDragOver(e);
+    private void FileGridView_DragLeave(object sender, DragEventArgs e) => ClearDropRowHighlight();
+    private void FileGridView_Drop(object sender, DragEventArgs e) => HandleFileViewDrop(e);
+
+    private void HandleFileViewDragOver(DragEventArgs e)
     {
-        var (destDir, targetRow) = ResolveListViewDropTarget(e.OriginalSource as DependencyObject);
+        var (destDir, targetRow) = ResolveItemDropTarget(e.OriginalSource as DependencyObject);
         SetDropRowHighlight(targetRow);
         HandleFolderDragOver(e, destDir);
     }
 
-    private void FileListView_DragLeave(object sender, DragEventArgs e)
+    private void HandleFileViewDrop(DragEventArgs e)
     {
-        ClearDropRowHighlight();
-    }
-
-    private void FileListView_Drop(object sender, DragEventArgs e)
-    {
-        var (destDir, _) = ResolveListViewDropTarget(e.OriginalSource as DependencyObject);
+        var (destDir, _) = ResolveItemDropTarget(e.OriginalSource as DependencyObject);
         ClearDropRowHighlight();
         HandleFolderDrop(e, destDir);
     }
 
-    private (string DestDir, ListViewItem? FolderRow) ResolveListViewDropTarget(DependencyObject? origin)
+    private (string DestDir, ListBoxItem? FolderItem) ResolveItemDropTarget(DependencyObject? origin)
     {
-        var row = FindAncestor<ListViewItem>(origin);
+        var row = FindAncestor<ListBoxItem>(origin);
         if (row?.DataContext is ExplorerEntry { IsDirectory: true } folderEntry && Directory.Exists(folderEntry.FullPath))
             return (folderEntry.FullPath, row);
         return (CurrentDirectory, null);
     }
 
-    private void SetDropRowHighlight(ListViewItem? row)
+    private void SetDropRowHighlight(ListBoxItem? row)
     {
         if (ReferenceEquals(_highlightedDropRow, row)) return;
         ClearDropRowHighlight();
@@ -928,16 +1458,44 @@ public partial class ExplorerView : UserControl
         ExecuteFileDropTransfer(paths, destDir, move: !isCopy);
     }
 
-    private void ExecuteFileDropTransfer(string[] sourcePaths, string destDir, bool move)
+    private TransferSummary ExecuteFileDropTransfer(string[] sourcePaths, string destDir, bool move, bool selectResults = false)
     {
-        var summary = ExplorerTransferHelper.TransferPaths(sourcePaths, destDir, move);
+        TransferSummary summary;
+        using (SuppressWatcher())
+        {
+            summary = ExplorerTransferHelper.TransferPaths(sourcePaths, destDir, move);
+            if (move && _db is not null)
+            {
+                foreach (var item in summary.Transferred)
+                    _db.MigrateItemTagPath(item.SourcePath, item.TargetPath);
+            }
+        }
+
+        if (summary.Transferred.Count > 0 && ActiveTab is not null)
+        {
+            var verbLower = move ? "Move" : "Copy";
+            var label = summary.Transferred.Count == 1
+                ? $"{verbLower} '{Path.GetFileName(summary.Transferred[0].TargetPath)}'"
+                : $"{verbLower} {summary.Transferred.Count} items";
+            ActiveTab.PushUndo(new ExplorerUndoRecord(
+                move ? ExplorerUndoKind.Move : ExplorerUndoKind.Copy,
+                label,
+                summary.Transferred));
+        }
+
         RefreshCurrentFolder();
         RefreshOtherPane?.Invoke();
+
+        if (selectResults && summary.Transferred.Count > 0 &&
+            destDir.TrimEnd('\\').Equals(CurrentDirectory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+        {
+            SelectPathsInView(summary.Transferred.Select(t => t.TargetPath));
+        }
 
         var verb = move ? "Moved" : "Copied";
         var destLeaf = Path.GetFileName(destDir.TrimEnd('\\')) is { Length: > 0 } leaf ? leaf : destDir;
         if (summary.Succeeded > 0)
-            TxtSyncHint.Text = $"☆ {verb} {summary.Succeeded} item(s) → {destLeaf}";
+            TxtSyncHint.Text = $"☆ {verb} {summary.Succeeded} item(s) → {destLeaf}  (Ctrl+Z to undo)";
 
         if (summary.Errors.Count > 0)
         {
@@ -947,6 +1505,272 @@ public partial class ExplorerView : UserControl
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
+
+        return summary;
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 1: NEW FOLDER / FILES, RENAME, NATIVE CLIPBOARD, UNDO & DELETE
+    // ------------------------------------------------------------------
+    private void BtnNewMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu
+        {
+            PlacementTarget = BtnNewMenu,
+            Placement = PlacementMode.Bottom,
+        };
+        foreach (var item in BuildNewMenuItems())
+            menu.Items.Add(item);
+        menu.IsOpen = true;
+    }
+
+    private List<Control> BuildNewMenuItems()
+    {
+        var list = new List<Control>();
+
+        void Add(string header, Action action)
+        {
+            var mi = new MenuItem { Header = header };
+            mi.Click += (_, _) => action();
+            list.Add(mi);
+        }
+
+        Add("📁 New Folder  (Ctrl+Shift+N)", PromptCreateNewFolder);
+        list.Add(new Separator());
+        Add("📄 Text Document (.txt)", () => PromptCreateNewFile("New Document.txt", "Text Document"));
+        Add("📝 Markdown Note (.md)", () => PromptCreateNewFile("New Note.md", "Markdown Note"));
+        Add("{} JSON File (.json)", () => PromptCreateNewFile("data.json", "JSON File"));
+        Add("⚡ PowerShell Script (.ps1)", () => PromptCreateNewFile("script.ps1", "PowerShell Script"));
+        Add("🐍 Python Script (.py)", () => PromptCreateNewFile("script.py", "Python Script"));
+        Add("🌐 HTML File (.html)", () => PromptCreateNewFile("index.html", "HTML File"));
+        list.Add(new Separator());
+        Add("✨ Custom File...", () => PromptCreateNewFile("untitled.txt", "Custom File"));
+        return list;
+    }
+
+    private void PromptCreateNewFolder()
+    {
+        if (!Directory.Exists(CurrentDirectory)) return;
+        var suggested = Path.GetFileName(ExplorerFileOps.MakeUniquePath(CurrentDirectory, "New Folder", isDirectory: true));
+        var dlg = new ExplorerPromptDialog(
+            title: "📁 New Folder",
+            subtitle: Path.GetFileName(CurrentDirectory.TrimEnd('\\')),
+            initialValue: suggested,
+            directory: CurrentDirectory,
+            confirmLabel: "Create",
+            isDirectory: true)
+        {
+            Owner = Window.GetWindow(this),
+        };
+
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            string created;
+            using (SuppressWatcher())
+                created = ExplorerFileOps.CreateNewFolder(CurrentDirectory, dlg.EnteredName);
+
+            ActiveTab?.PushUndo(new ExplorerUndoRecord(
+                ExplorerUndoKind.Create,
+                $"Create '{Path.GetFileName(created)}'",
+                [new ExplorerUndoItem("", created, IsDirectory: true)]));
+
+            RefreshCurrentFolder();
+            SelectPathsInView([created]);
+            TxtSyncHint.Text = $"☆ Created folder '{Path.GetFileName(created)}'  (Ctrl+Z to undo)";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not create folder:\n{ex.Message}", "Møthership Ω Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void PromptCreateNewFile(string defaultName, string kindLabel)
+    {
+        if (!Directory.Exists(CurrentDirectory)) return;
+        var suggested = Path.GetFileName(ExplorerFileOps.MakeUniquePath(CurrentDirectory, defaultName, isDirectory: false));
+        var dlg = new ExplorerPromptDialog(
+            title: $"✨ New {kindLabel}",
+            subtitle: Path.GetFileName(CurrentDirectory.TrimEnd('\\')),
+            initialValue: suggested,
+            directory: CurrentDirectory,
+            confirmLabel: "Create",
+            isDirectory: false,
+            showOpenInForge: true,
+            defaultOpenInForge: _lastOpenNewInForge)
+        {
+            Owner = Window.GetWindow(this),
+        };
+
+        if (dlg.ShowDialog() != true) return;
+        _lastOpenNewInForge = dlg.OpenInForgeAfterCreate;
+
+        try
+        {
+            string created;
+            using (SuppressWatcher())
+                created = ExplorerFileOps.CreateNewFile(CurrentDirectory, dlg.EnteredName);
+
+            ActiveTab?.PushUndo(new ExplorerUndoRecord(
+                ExplorerUndoKind.Create,
+                $"Create '{Path.GetFileName(created)}'",
+                [new ExplorerUndoItem("", created, IsDirectory: false)]));
+
+            RefreshCurrentFolder();
+            SelectPathsInView([created]);
+            TxtSyncHint.Text = $"☆ Created '{Path.GetFileName(created)}'  (Ctrl+Z to undo)";
+
+            if (dlg.OpenInForgeAfterCreate)
+                OpenInEditorRequested?.Invoke(this, created);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not create file:\n{ex.Message}", "Møthership Ω Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void PromptRenameSelected()
+    {
+        var entry = GetPrimarySelectedEntry();
+        if (entry is null) return;
+        var parent = Path.GetDirectoryName(entry.FullPath) ?? CurrentDirectory;
+
+        var dlg = new ExplorerPromptDialog(
+            title: entry.IsDirectory ? "✎ Rename Folder" : "✎ Rename File",
+            subtitle: "F2",
+            initialValue: entry.Name,
+            directory: parent,
+            confirmLabel: "Rename",
+            originalName: entry.Name,
+            isDirectory: entry.IsDirectory)
+        {
+            Owner = Window.GetWindow(this),
+        };
+
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            string renamed;
+            using (SuppressWatcher())
+                renamed = ExplorerFileOps.RenameEntry(entry.FullPath, dlg.EnteredName, _db);
+
+            if (!string.Equals(entry.FullPath, renamed, StringComparison.Ordinal))
+            {
+                ActiveTab?.PushUndo(new ExplorerUndoRecord(
+                    ExplorerUndoKind.Rename,
+                    $"Rename '{Path.GetFileName(renamed)}'",
+                    [new ExplorerUndoItem(entry.FullPath, renamed, entry.IsDirectory)]));
+            }
+
+            RefreshCurrentFolder();
+            SelectPathsInView([renamed]);
+            TxtSyncHint.Text = $"☆ Renamed → '{Path.GetFileName(renamed)}'  (Ctrl+Z to undo)";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not rename '{entry.Name}':\n{ex.Message}", "Møthership Ω Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void CopySelectedToClipboard(bool isCut)
+    {
+        var selected = GetSelectedEntries();
+        if (selected.Count == 0) return;
+
+        var paths = selected.Select(s => s.FullPath).ToArray();
+        if (!ExplorerFileOps.SetWindowsClipboardFiles(paths, isCut)) return;
+
+        _cutPaths.Clear();
+        if (isCut)
+        {
+            foreach (var p in paths) _cutPaths.Add(p);
+        }
+        if (ActiveTab is not null)
+            ApplyCutVisuals(ActiveTab.AllEntries);
+
+        TxtSyncHint.Text = isCut
+            ? $"✂ Cut {paths.Length} item(s) — Ctrl+V to move (Esc to cancel)"
+            : $"📄 Copied {paths.Length} item(s) to Windows clipboard";
+    }
+
+    private void PasteFromClipboard(string? targetDir = null)
+    {
+        var dest = targetDir ?? CurrentDirectory;
+        if (string.IsNullOrWhiteSpace(dest) || !Directory.Exists(dest)) return;
+
+        var (paths, isCut) = ExplorerFileOps.GetWindowsClipboardFiles();
+        if (paths.Length == 0) return;
+
+        var summary = ExecuteFileDropTransfer(paths, dest, move: isCut, selectResults: true);
+        if (isCut && summary.Succeeded > 0)
+        {
+            _cutPaths.Clear();
+            ExplorerFileOps.ClearWindowsClipboard();
+            if (ActiveTab is not null)
+                ApplyCutVisuals(ActiveTab.AllEntries);
+        }
+    }
+
+    private void DuplicateSelected()
+    {
+        var selected = GetSelectedEntries();
+        if (selected.Count == 0) return;
+        ExecuteFileDropTransfer(selected.Select(s => s.FullPath).ToArray(), CurrentDirectory, move: false, selectResults: true);
+    }
+
+    private void CopySelectedAsQuotedPath()
+    {
+        var selected = GetSelectedEntries();
+        var paths = selected.Count > 0
+            ? selected.Select(s => $"\"{s.FullPath}\"")
+            : [$"\"{CurrentDirectory}\""];
+        Clipboard.SetText(string.Join(Environment.NewLine, paths));
+        TxtSyncHint.Text = $"☆ Copied {(selected.Count > 0 ? selected.Count : 1)} quoted path(s)";
+    }
+
+    private void PermanentDeleteSelected(List<ExplorerEntry> entries)
+    {
+        if (entries.Count == 0) return;
+        var label = entries.Count == 1 ? $"'{entries[0].Name}'" : $"{entries.Count} items";
+        var ans = MessageBox.Show(
+            $"PERMANENTLY delete {label}?\n\nThis bypasses the Windows Recycle Bin and cannot be undone.",
+            "Møthership Ω Explorer — Permanent Delete",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+        if (ans != MessageBoxResult.Yes) return;
+
+        (int deleted, List<string> errors) result;
+        using (SuppressWatcher())
+            result = ExplorerFileOps.PermanentDelete(entries.Select(x => x.FullPath));
+
+        RefreshCurrentFolder();
+        RefreshOtherPane?.Invoke();
+
+        if (result.deleted > 0)
+            TxtSyncHint.Text = $"⚠ Permanently deleted {result.deleted} item(s)";
+        if (result.errors.Count > 0)
+            MessageBox.Show(string.Join("\n", result.errors.Take(8)), "Permanent Delete Notice", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private void UndoLastAction()
+    {
+        var tab = ActiveTab;
+        if (tab is null || tab.UndoStack.Count == 0) return;
+
+        var rec = tab.UndoStack.Pop();
+        (bool ok, string msg, List<string> selectPaths) res;
+        using (SuppressWatcher())
+            res = ExplorerFileOps.ExecuteUndo(rec, _db);
+
+        RefreshCurrentFolder();
+        RefreshOtherPane?.Invoke();
+        if (res.selectPaths.Count > 0)
+            SelectPathsInView(res.selectPaths);
+
+        TxtSyncHint.Text = res.ok ? $"↶ {res.msg}" : $"⚠ {res.msg}";
     }
 
     private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
@@ -957,13 +1781,6 @@ public partial class ExplorerView : UserControl
             current = VisualTreeHelper.GetParent(current);
         }
         return null;
-    }
-
-    private void AddMenuItem(string header, Action action)
-    {
-        var mi = new MenuItem { Header = header };
-        mi.Click += (_, _) => action();
-        ItemContextMenu.Items.Add(mi);
     }
 
     private nint GetOwnerHwnd()
@@ -979,8 +1796,11 @@ public partial class ExplorerView : UserControl
         var ans = MessageBox.Show($"Send {label} to the Windows Recycle Bin?", "Møthership Ω Explorer", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (ans != MessageBoxResult.Yes) return;
 
-        if (ShellInteropService.SendToRecycleBin(entries.Select(x => x.FullPath), GetOwnerHwnd(), confirm: false))
-            RefreshCurrentFolder();
+        using (SuppressWatcher())
+        {
+            if (ShellInteropService.SendToRecycleBin(entries.Select(x => x.FullPath), GetOwnerHwnd(), confirm: false))
+                RefreshCurrentFolder();
+        }
     }
 
     private static void OpenInVsCode(string path)
@@ -997,6 +1817,85 @@ public partial class ExplorerView : UserControl
     private void UserControl_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         PaneActivated?.Invoke(this, EventArgs.Empty);
+
+        // Mouse Side Buttons (XButton1 = Back, XButton2 = Forward)
+        if (e.ChangedButton == MouseButton.XButton1)
+        {
+            GoBack();
+            e.Handled = true;
+            return;
+        }
+        if (e.ChangedButton == MouseButton.XButton2)
+        {
+            GoForward();
+            e.Handled = true;
+            return;
+        }
+
+        // Middle-click a folder row or grid tile -> Open in New Tab
+        if (e.ChangedButton == MouseButton.Middle)
+        {
+            if (FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext is ExplorerEntry { IsDirectory: true } dirEntry &&
+                Directory.Exists(dirEntry.FullPath))
+            {
+                OpenNewTab(dirEntry.FullPath);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void UserControl_PreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (PathEditBox.IsFocused || FilterBox.IsFocused || FolderNoteBox.IsFocused)
+            return;
+        if (_viewMode == ExplorerViewMode.Columns)
+            return;
+        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
+            return;
+        if (string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]))
+            return;
+
+        // Keep bare Spacebar for Quick-Peek unless mid-word
+        var now = DateTime.UtcNow;
+        bool expired = (now - _typeAheadLastUtc).TotalMilliseconds > 900;
+        if (expired) _typeAheadBuffer = "";
+        if (e.Text == " " && _typeAheadBuffer.Length == 0)
+            return;
+
+        _typeAheadLastUtc = now;
+
+        var items = ActiveFileControl.ItemsSource as IReadOnlyList<ExplorerEntry>;
+        if (items is null || items.Count == 0) return;
+
+        // Pressing the same single letter repeatedly cycles through matches (Windows Explorer behavior)
+        bool cycleSameLetter = _typeAheadBuffer.Length == 1 &&
+                               _typeAheadBuffer.Equals(e.Text, StringComparison.OrdinalIgnoreCase);
+
+        ExplorerEntry? match = null;
+        if (cycleSameLetter)
+        {
+            var matches = items.Where(x => x.Name.StartsWith(_typeAheadBuffer, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (matches.Count > 0)
+            {
+                var current = GetPrimarySelectedEntry();
+                int curIdx = current is not null ? matches.IndexOf(current) : -1;
+                match = matches[(curIdx + 1) % matches.Count];
+            }
+        }
+        else
+        {
+            _typeAheadBuffer += e.Text;
+            match = items.FirstOrDefault(x => x.Name.StartsWith(_typeAheadBuffer, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (match is not null)
+        {
+            ActiveFileControl.SelectedItems.Clear();
+            ActiveFileControl.SelectedItem = match;
+            ActiveFileControl.ScrollIntoView(match);
+            TxtSyncHint.Text = $"🔎 Jump: {_typeAheadBuffer}";
+            e.Handled = true;
+        }
     }
 
     private void UserControl_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -1004,31 +1903,116 @@ public partial class ExplorerView : UserControl
         if (PathEditBox.IsFocused || FilterBox.IsFocused || FolderNoteBox.IsFocused)
             return;
 
-        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var mods = Keyboard.Modifiers;
+
+        if (key == Key.Space && mods == ModifierKeys.None)
         {
-            if (FileListView.SelectedItem is ExplorerEntry { IsDirectory: false } peekEntry && File.Exists(peekEntry.FullPath))
+            if (GetPrimarySelectedEntry() is { IsDirectory: false } peekEntry && File.Exists(peekEntry.FullPath))
             {
                 QuickPeekRequested?.Invoke(this, peekEntry.FullPath);
                 e.Handled = true;
                 return;
             }
         }
-        else if (e.Key == Key.Enter) { OpenSelectedEntry(); e.Handled = true; }
-        else if (e.Key == Key.Back) { GoUp(); e.Handled = true; }
-        else if (e.Key == Key.F5) { RefreshCurrentFolder(); e.Handled = true; }
-        else if (e.Key == Key.Delete)
+        else if (key == Key.Left && mods == ModifierKeys.Alt) { GoBack(); e.Handled = true; }
+        else if (key == Key.Right && mods == ModifierKeys.Alt) { GoForward(); e.Handled = true; }
+        else if (key == Key.Up && mods == ModifierKeys.Alt) { GoUp(); e.Handled = true; }
+        else if (key == Key.D && mods == ModifierKeys.Alt) { EnterPathEditMode(); e.Handled = true; }
+        else if (key == Key.Enter && mods == ModifierKeys.Alt)
         {
-            var selected = FileListView.SelectedItems.OfType<ExplorerEntry>().ToList();
+            var path = GetPrimarySelectedEntry()?.FullPath ?? CurrentDirectory;
+            ShellInteropService.ShowPropertiesDialog(path, GetOwnerHwnd());
+            e.Handled = true;
+        }
+        else if (key == Key.A && mods == ModifierKeys.Control)
+        {
+            ActiveFileControl.SelectAll();
+            UpdateStatusFooter();
+            e.Handled = true;
+        }
+        else if (key == Key.W && mods == ModifierKeys.Control && _tabs.Count > 1)
+        {
+            CloseTab(_activeTabIndex);
+            e.Handled = true;
+        }
+        else if (key == Key.Tab && mods == ModifierKeys.Control && _tabs.Count > 1)
+        {
+            SwitchToTab((_activeTabIndex + 1) % _tabs.Count);
+            e.Handled = true;
+        }
+        else if (key == Key.Tab && mods == (ModifierKeys.Control | ModifierKeys.Shift) && _tabs.Count > 1)
+        {
+            SwitchToTab((_activeTabIndex - 1 + _tabs.Count) % _tabs.Count);
+            e.Handled = true;
+        }
+        else if (key == Key.F2 && mods == ModifierKeys.None) { PromptRenameSelected(); e.Handled = true; }
+        else if (key == Key.H && mods == ModifierKeys.Control) { ToggleShowHidden(); e.Handled = true; }
+        else if ((key == Key.D0 || key == Key.NumPad0) && mods == ModifierKeys.Control) { ResetZoom(); e.Handled = true; }
+        else if (key == Key.N && mods == (ModifierKeys.Control | ModifierKeys.Shift)) { PromptCreateNewFolder(); e.Handled = true; }
+        else if (key == Key.C && mods == ModifierKeys.Control) { CopySelectedToClipboard(isCut: false); e.Handled = true; }
+        else if (key == Key.X && mods == ModifierKeys.Control) { CopySelectedToClipboard(isCut: true); e.Handled = true; }
+        else if (key == Key.V && mods == ModifierKeys.Control) { PasteFromClipboard(); e.Handled = true; }
+        else if (key == Key.D && mods == ModifierKeys.Control) { DuplicateSelected(); e.Handled = true; }
+        else if (key == Key.C && mods == (ModifierKeys.Control | ModifierKeys.Shift)) { CopySelectedAsQuotedPath(); e.Handled = true; }
+        else if (key == Key.Z && mods == ModifierKeys.Control) { UndoLastAction(); e.Handled = true; }
+        else if (key == Key.Escape && _cutPaths.Count > 0)
+        {
+            _cutPaths.Clear();
+            if (ActiveTab is not null) ApplyCutVisuals(ActiveTab.AllEntries);
+            TxtSyncHint.Text = "Cut cancelled";
+            e.Handled = true;
+        }
+        else if (key == Key.Enter && mods == ModifierKeys.None) { OpenSelectedEntry(); e.Handled = true; }
+        else if (key == Key.Back && mods == ModifierKeys.None) { GoUp(); e.Handled = true; }
+        else if (key == Key.F5) { RefreshCurrentFolder(); e.Handled = true; }
+        else if (key == Key.Delete && mods == ModifierKeys.Shift)
+        {
+            var selected = GetSelectedEntries();
+            if (selected.Count > 0) PermanentDeleteSelected(selected);
+            e.Handled = true;
+        }
+        else if (key == Key.Delete && mods == ModifierKeys.None)
+        {
+            var selected = GetSelectedEntries();
             if (selected.Count > 0) DeleteSelectedToRecycleBin(selected);
             e.Handled = true;
         }
-        else if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { EnterPathEditMode(); e.Handled = true; }
-        else if (e.Key == Key.T && Keyboard.Modifiers == ModifierKeys.Control) { OpenNewTab(CurrentDirectory); e.Handled = true; }
-        else if (e.Key == Key.T && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        else if (key == Key.L && mods == ModifierKeys.Control) { EnterPathEditMode(); e.Handled = true; }
+        else if (key == Key.T && mods == ModifierKeys.Control) { OpenNewTab(CurrentDirectory); e.Handled = true; }
+        else if (key == Key.T && mods == (ModifierKeys.Control | ModifierKeys.Shift))
         {
             SyncActiveTerminalRequested?.Invoke(this, CurrentDirectory);
             e.Handled = true;
         }
+    }
+
+    private void SwitchToTab(int idx)
+    {
+        if (idx < 0 || idx >= _tabs.Count) return;
+        _activeTabIndex = idx;
+        _suppressFilterEvent = true;
+        FilterBox.Text = _tabs[idx].FilterText;
+        _suppressFilterEvent = false;
+        RenderActiveTab();
+        RestartWatcher(_tabs[idx].CurrentPath);
+        CurrentDirectoryChanged?.Invoke(this, _tabs[idx].CurrentPath);
+    }
+
+    private void GoBack()
+    {
+        var tab = ActiveTab;
+        if (tab is null || tab.BackStack.Count == 0) return;
+        tab.ForwardStack.Push(tab.CurrentPath);
+        NavigateCurrentTab(tab.BackStack.Pop(), pushHistory: false);
+    }
+
+    private void GoForward()
+    {
+        var tab = ActiveTab;
+        if (tab is null || tab.ForwardStack.Count == 0) return;
+        tab.BackStack.Push(tab.CurrentPath);
+        NavigateCurrentTab(tab.ForwardStack.Pop(), pushHistory: false);
     }
 
     private void GoUp()
@@ -1053,25 +2037,215 @@ public partial class ExplorerView : UserControl
         BreadcrumbContainer.Visibility = Visibility.Visible;
     }
 
-    private void BtnViewList_Click(object sender, RoutedEventArgs e)
+    // ------------------------------------------------------------------
+    // PHASE 2: VIEW MODES, CTRL+WHEEL SMOOTH ZOOM, SORT, HIDDEN, ZIP & SIZE
+    // ------------------------------------------------------------------
+    private void SetViewMode(ExplorerViewMode mode, bool persist = true)
     {
-        _millerMode = false;
-        FileListView.Visibility = Visibility.Visible;
-        MillerScroller.Visibility = Visibility.Collapsed;
-        BtnViewList.Style = (Style)Resources["SyncBtn"];
-        BtnViewMiller.Style = (Style)Resources["ExBtn"];
+        _viewMode = mode;
+        FileListView.Visibility = mode == ExplorerViewMode.List ? Visibility.Visible : Visibility.Collapsed;
+        FileGridView.Visibility = mode == ExplorerViewMode.Grid ? Visibility.Visible : Visibility.Collapsed;
+        MillerScroller.Visibility = mode == ExplorerViewMode.Columns ? Visibility.Visible : Visibility.Collapsed;
+
+        BtnViewList.Style = (Style)Resources[mode == ExplorerViewMode.List ? "SyncBtn" : "ExBtn"];
+        BtnViewGrid.Style = (Style)Resources[mode == ExplorerViewMode.Grid ? "SyncBtn" : "ExBtn"];
+        BtnViewMiller.Style = (Style)Resources[mode == ExplorerViewMode.Columns ? "SyncBtn" : "ExBtn"];
+
+        ApplyZoomProperties();
+
+        if (mode == ExplorerViewMode.Grid && FileGridView.ItemsSource is List<ExplorerEntry> list)
+            PopulateGridVisualsAsync(list);
+        else if (mode == ExplorerViewMode.Columns && ActiveTab is not null)
+            RenderMillerColumns(ActiveTab.CurrentPath);
+
+        if (persist)
+            _db?.SetSetting("explorer_view_mode", mode.ToString());
     }
 
-    private void BtnViewMiller_Click(object sender, RoutedEventArgs e)
+    private void ApplyZoomProperties()
     {
-        _millerMode = true;
-        FileListView.Visibility = Visibility.Collapsed;
-        MillerScroller.Visibility = Visibility.Visible;
-        BtnViewList.Style = (Style)Resources["ExBtn"];
-        BtnViewMiller.Style = (Style)Resources["SyncBtn"];
-        if (ActiveTab is not null)
-            RenderMillerColumns(ActiveTab.CurrentPath);
+        double listScale = ListZoomSteps[_listZoomIndex];
+        ListIconSize = Math.Round(16.0 * listScale);
+        ListFontSize = Math.Round(12.0 * listScale, 1);
+
+        double tile = GridTileSteps[_gridZoomIndex];
+        GridTileWidth = tile;
+        GridThumbSize = Math.Round(tile * 0.62);
+        GridFontSize = tile <= 90 ? 10.5 : (tile >= 180 ? 12.5 : 11.5);
+
+        TxtZoomBadge.Text = _viewMode switch
+        {
+            ExplorerViewMode.Grid => $"Grid {(int)tile}px",
+            ExplorerViewMode.Columns => "Columns",
+            _ => $"List {(int)Math.Round(listScale * 100)}%",
+        };
     }
+
+    private void FileWorkspace_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0 || _viewMode == ExplorerViewMode.Columns)
+            return;
+
+        e.Handled = true;
+        int dir = e.Delta > 0 ? 1 : -1;
+
+        if (_viewMode == ExplorerViewMode.List)
+        {
+            int next = _listZoomIndex + dir;
+            if (next >= ListZoomSteps.Length)
+            {
+                // Seamless Windows Explorer transition from max List zoom up into Grid View!
+                _gridZoomIndex = 1; // 102px
+                SetViewMode(ExplorerViewMode.Grid);
+            }
+            else if (next >= 0)
+            {
+                _listZoomIndex = next;
+                ApplyZoomProperties();
+                _db?.SetSetting("explorer_list_zoom_idx", _listZoomIndex.ToString());
+            }
+        }
+        else if (_viewMode == ExplorerViewMode.Grid)
+        {
+            int next = _gridZoomIndex + dir;
+            if (next < 0)
+            {
+                // Seamless Windows Explorer transition from smallest Grid down into List View!
+                _listZoomIndex = 1; // 100%
+                SetViewMode(ExplorerViewMode.List);
+            }
+            else if (next < GridTileSteps.Length)
+            {
+                _gridZoomIndex = next;
+                ApplyZoomProperties();
+                _db?.SetSetting("explorer_grid_zoom_idx", _gridZoomIndex.ToString());
+            }
+        }
+    }
+
+    private void ResetZoom()
+    {
+        _listZoomIndex = 1;
+        _gridZoomIndex = 2;
+        ApplyZoomProperties();
+        _db?.SetSetting("explorer_list_zoom_idx", "1");
+        _db?.SetSetting("explorer_grid_zoom_idx", "2");
+        TxtSyncHint.Text = $"Zoom reset ({TxtZoomBadge.Text})";
+    }
+
+    private void FileListView_ColumnHeaderClick(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is not GridViewColumnHeader header || header.Tag is not string colTag)
+            return;
+        if (Enum.TryParse<ExplorerSortColumn>(colTag, true, out var col))
+            SetSortColumn(col);
+    }
+
+    private void SetSortColumn(ExplorerSortColumn col)
+    {
+        if (_sortColumn == col)
+            _sortAscending = !_sortAscending;
+        else
+        {
+            _sortColumn = col;
+            _sortAscending = col != ExplorerSortColumn.Modified && col != ExplorerSortColumn.Size;
+        }
+
+        UpdateColumnSortHeaders();
+        ApplyFilter();
+    }
+
+    private void UpdateColumnSortHeaders()
+    {
+        string arrow = _sortAscending ? " ▲" : " ▼";
+        if (ColName.Header is GridViewColumnHeader hName) hName.Content = "Name" + (_sortColumn == ExplorerSortColumn.Name ? arrow : "");
+        if (ColType.Header is GridViewColumnHeader hType) hType.Content = "Type" + (_sortColumn == ExplorerSortColumn.Type ? arrow : "");
+        if (ColSize.Header is GridViewColumnHeader hSize) hSize.Content = "Size" + (_sortColumn == ExplorerSortColumn.Size ? arrow : "");
+        if (ColModified.Header is GridViewColumnHeader hMod) hMod.Content = "Modified" + (_sortColumn == ExplorerSortColumn.Modified ? arrow : "");
+    }
+
+    private void BtnHiddenToggle_Click(object sender, RoutedEventArgs e) => ToggleShowHidden();
+
+    private void ToggleShowHidden()
+    {
+        _showHidden = !_showHidden;
+        _db?.SetSetting("explorer_show_hidden", _showHidden ? "true" : "false");
+        UpdateHiddenToggleButton();
+        RefreshCurrentFolder();
+        TxtSyncHint.Text = _showHidden ? "👁 Showing hidden files & folders" : "Hidden files & folders concealed";
+    }
+
+    private async Task CompressSelectedToZipAsync(List<ExplorerEntry> entries)
+    {
+        if (entries.Count == 0 || !Directory.Exists(CurrentDirectory)) return;
+        TxtSyncHint.Text = $"📦 Compressing {entries.Count} item(s) to ZIP...";
+        try
+        {
+            string zipPath;
+            using (SuppressWatcher())
+                zipPath = await ExplorerFileOps.CompressToZipAsync(entries.Select(x => x.FullPath), CurrentDirectory);
+
+            RefreshCurrentFolder();
+            SelectPathsInView([zipPath]);
+            TxtSyncHint.Text = $"📦 Created '{Path.GetFileName(zipPath)}'";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"ZIP compression failed:\n{ex.Message}", "Møthership Ω Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task ExtractZipEntryAsync(string zipPath, bool createSubfolder)
+    {
+        if (!File.Exists(zipPath) || !Directory.Exists(CurrentDirectory)) return;
+        TxtSyncHint.Text = $"📂 Extracting '{Path.GetFileName(zipPath)}'...";
+        try
+        {
+            (string dest, int count) res;
+            using (SuppressWatcher())
+                res = await ExplorerFileOps.ExtractZipAsync(zipPath, CurrentDirectory, createSubfolder);
+
+            RefreshCurrentFolder();
+            if (createSubfolder)
+                SelectPathsInView([res.dest]);
+            TxtSyncHint.Text = $"📂 Extracted {res.count} file(s) → {Path.GetFileName(res.dest.TrimEnd('\\'))}";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"ZIP extraction failed:\n{ex.Message}", "Møthership Ω Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void BtnCalcFolderSize_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = _previewedFolderPath;
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return;
+
+        CancelFolderSizeCalc();
+        var cts = new CancellationTokenSource();
+        _folderSizeCts = cts;
+        BtnCalcFolderSize.IsEnabled = false;
+        BtnCalcFolderSize.Content = "Scanning...";
+        try
+        {
+            var (bytes, files, folders) = await ExplorerFileOps.ComputeFolderSizeAsync(folder, cts.Token);
+            if (!cts.IsCancellationRequested && _previewedFolderPath == folder)
+            {
+                TxtPreviewMeta.Text = $"Folder  •  Total Size: {ExplorerService.FormatSize(bytes)}\nContains: {files:N0} file(s), {folders:N0} subfolder(s)\nPath: {folder}";
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+        finally
+        {
+            BtnCalcFolderSize.Content = "Calc Size";
+            BtnCalcFolderSize.IsEnabled = true;
+        }
+    }
+
+    private void BtnViewList_Click(object sender, RoutedEventArgs e) => SetViewMode(ExplorerViewMode.List);
+    private void BtnViewGrid_Click(object sender, RoutedEventArgs e) => SetViewMode(ExplorerViewMode.Grid);
+    private void BtnViewMiller_Click(object sender, RoutedEventArgs e) => SetViewMode(ExplorerViewMode.Columns);
 
     private void BtnTagFilter_Click(object sender, RoutedEventArgs e)
     {
@@ -1082,20 +2256,8 @@ public partial class ExplorerView : UserControl
     }
 
     private void BtnNewTab_Click(object sender, RoutedEventArgs e) => OpenNewTab(CurrentDirectory);
-    private void BtnBack_Click(object sender, RoutedEventArgs e)
-    {
-        var tab = ActiveTab;
-        if (tab is null || tab.BackStack.Count == 0) return;
-        tab.ForwardStack.Push(tab.CurrentPath);
-        NavigateCurrentTab(tab.BackStack.Pop(), pushHistory: false);
-    }
-    private void BtnForward_Click(object sender, RoutedEventArgs e)
-    {
-        var tab = ActiveTab;
-        if (tab is null || tab.ForwardStack.Count == 0) return;
-        tab.BackStack.Push(tab.CurrentPath);
-        NavigateCurrentTab(tab.ForwardStack.Pop(), pushHistory: false);
-    }
+    private void BtnBack_Click(object sender, RoutedEventArgs e) => GoBack();
+    private void BtnForward_Click(object sender, RoutedEventArgs e) => GoForward();
     private void BtnUp_Click(object sender, RoutedEventArgs e) => GoUp();
     private void BtnRefresh_Click(object sender, RoutedEventArgs e) => RefreshCurrentFolder();
     private void BtnEditPath_Click(object sender, RoutedEventArgs e) => EnterPathEditMode();
@@ -1110,10 +2272,35 @@ public partial class ExplorerView : UserControl
     {
         if (e.Key == Key.Enter)
         {
-            var candidate = PathEditBox.Text.Trim().Trim('"');
+            var raw = PathEditBox.Text.Trim();
             ExitPathEditMode();
-            if (Directory.Exists(candidate))
-                NavigateCurrentTab(candidate, pushHistory: true);
+
+            if (raw.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) &&
+                !raw.Equals("shell:startup", StringComparison.OrdinalIgnoreCase))
+            {
+                try { Process.Start(new ProcessStartInfo("explorer.exe", raw) { UseShellExecute = true }); } catch { }
+                e.Handled = true;
+                return;
+            }
+
+            var expanded = ExplorerFileOps.ExpandUserPath(raw);
+            if (Directory.Exists(expanded))
+            {
+                NavigateCurrentTab(expanded, pushHistory: true);
+            }
+            else if (File.Exists(expanded))
+            {
+                var parent = Path.GetDirectoryName(expanded);
+                if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
+                {
+                    NavigateCurrentTab(parent, pushHistory: true);
+                    SelectPathsInView([expanded]);
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(expanded))
+            {
+                TxtSyncHint.Text = $"⚠ Path not found: {expanded}";
+            }
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
@@ -1134,13 +2321,13 @@ public partial class ExplorerView : UserControl
 
     private void BtnCopySelectedPath_Click(object sender, RoutedEventArgs e)
     {
-        var path = (FileListView.SelectedItem as ExplorerEntry)?.FullPath ?? CurrentDirectory;
+        var path = GetPrimarySelectedEntry()?.FullPath ?? CurrentDirectory;
         Clipboard.SetText(path);
     }
 
     private void BtnSelectedProperties_Click(object sender, RoutedEventArgs e)
     {
-        var path = (FileListView.SelectedItem as ExplorerEntry)?.FullPath ?? CurrentDirectory;
+        var path = GetPrimarySelectedEntry()?.FullPath ?? CurrentDirectory;
         ShellInteropService.ShowPropertiesDialog(path, GetOwnerHwnd());
     }
 }

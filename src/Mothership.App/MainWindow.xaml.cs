@@ -79,6 +79,9 @@ public partial class MainWindow : Window
     private GlobalHotkeyRegistration? _micMuteHotkey;
     private bool _suppressQuickAudioSlider;
     private bool _isInitializing = true;
+    private UpdateCheckResult? _pendingUpdate;
+    private CancellationTokenSource? _updateDownloadCts;
+    private bool _isDownloadingUpdate;
     private string? _pendingStartupLayout;
     private bool _allowClose;
     private string _layoutMode = "split";
@@ -554,6 +557,186 @@ public partial class MainWindow : Window
         _isInitializing = false;
         UpdateStatusBar();
         Dispatcher.BeginInvoke(SyncCrtOverlay);
+        _ = CheckForUpdatesOnLaunchAsync();
+    }
+
+    // ------------------------------------------------------------------
+    // AUTO-UPDATE CHECK ON LAUNCH, CLEARGLASS TOAST & ONE-CLICK SELF-UPDATE
+    // ------------------------------------------------------------------
+    private async Task CheckForUpdatesOnLaunchAsync()
+    {
+        if (!_db.GetSetting("updates_check_on_launch", "true").Equals("true", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        try
+        {
+            await Task.Delay(4000);
+            var res = await UpdateCheckService.CheckLatestAsync();
+            if (!res.UpdateAvailable)
+                return;
+
+            var skipped = _db.GetSetting("updates_skipped_version", "");
+            if (!string.IsNullOrWhiteSpace(skipped) &&
+                skipped.Equals(res.LatestVersion, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            await Dispatcher.InvokeAsync(() => ShowUpdateToast(res));
+        }
+        catch
+        {
+            // Quiet on launch — never nag on offline/private errors
+        }
+    }
+
+    public void ShowUpdateToast(UpdateCheckResult update, bool autoStartDownload = false)
+    {
+        _pendingUpdate = update;
+        TxtUpdateToastTitle.Text = $"🛸 Update Available — v{update.LatestVersion}";
+        var sizeText = update.InstallerSizeBytes > 0
+            ? $" ({update.InstallerSizeBytes / (1024.0 * 1024.0):0.0} MB)"
+            : "";
+        var notesLine = string.IsNullOrWhiteSpace(update.ReleaseNotes)
+            ? $"v{update.CurrentVersion} → v{update.LatestVersion}{sizeText} is ready to install."
+            : $"v{update.CurrentVersion} → v{update.LatestVersion}{sizeText}\n{update.ReleaseNotes}";
+        TxtUpdateToastBody.Text = notesLine;
+
+        UpdateProgressPanel.Visibility = Visibility.Collapsed;
+        BtnUpdateToastInstall.IsEnabled = true;
+        BtnUpdateToastInstall.Content = string.IsNullOrWhiteSpace(update.InstallerDownloadUrl)
+            ? "✦ Open Release"
+            : "⬇ Download & Update";
+        BtnUpdateToastCancel.Visibility = Visibility.Collapsed;
+        BtnUpdateToastNotes.Visibility = Visibility.Visible;
+        BtnUpdateToastSkip.Visibility = Visibility.Visible;
+        UpdateToastBorder.Visibility = Visibility.Visible;
+
+        if (autoStartDownload && !_isDownloadingUpdate)
+            _ = DownloadAndInstallPendingUpdateAsync();
+    }
+
+    private async Task DownloadAndInstallPendingUpdateAsync()
+    {
+        var upd = _pendingUpdate;
+        if (upd is null || _isDownloadingUpdate) return;
+
+        if (string.IsNullOrWhiteSpace(upd.InstallerDownloadUrl))
+        {
+            try { Process.Start(new ProcessStartInfo(upd.ReleaseUrl) { UseShellExecute = true }); } catch { }
+            return;
+        }
+
+        _isDownloadingUpdate = true;
+        _updateDownloadCts = new CancellationTokenSource();
+        UpdateProgressPanel.Visibility = Visibility.Visible;
+        UpdateDownloadBar.IsIndeterminate = false;
+        UpdateDownloadBar.Value = 0;
+        TxtUpdateDownloadPct.Text = $"Connecting to GitHub Releases for v{upd.LatestVersion}...";
+        BtnUpdateToastInstall.IsEnabled = false;
+        BtnUpdateToastCancel.Visibility = Visibility.Visible;
+        BtnUpdateToastSkip.Visibility = Visibility.Collapsed;
+
+        try
+        {
+            var progress = new Progress<UpdateDownloadProgress>(p =>
+            {
+                if (p.TotalBytes > 0)
+                {
+                    UpdateDownloadBar.IsIndeterminate = false;
+                    UpdateDownloadBar.Value = p.Percent;
+                    TxtUpdateDownloadPct.Text =
+                        $"Downloading v{upd.LatestVersion}... {p.Percent:0}%  ({p.BytesDownloaded / (1024.0 * 1024.0):0.0} / {p.TotalBytes / (1024.0 * 1024.0):0.0} MB)";
+                }
+                else
+                {
+                    UpdateDownloadBar.IsIndeterminate = true;
+                    TxtUpdateDownloadPct.Text =
+                        $"Downloading v{upd.LatestVersion}... {p.BytesDownloaded / (1024.0 * 1024.0):0.0} MB";
+                }
+            });
+
+            var installerPath = await UpdateCheckService.DownloadInstallerAsync(upd, progress, _updateDownloadCts.Token);
+
+            UpdateDownloadBar.IsIndeterminate = false;
+            UpdateDownloadBar.Value = 100;
+            TxtUpdateDownloadPct.Text = UpdateCheckService.IsInstalledBuild()
+                ? $"✦ Installing v{upd.LatestVersion} & restarting Møthership Ω..."
+                : $"✦ Launching v{upd.LatestVersion} installer...";
+
+            await Task.Delay(450);
+
+            if (UpdateCheckService.LaunchSelfUpdater(installerPath))
+            {
+                if (UpdateCheckService.IsInstalledBuild())
+                {
+                    ForceClose();
+                    Application.Current.Shutdown();
+                }
+                else
+                {
+                    UpdateToastBorder.Visibility = Visibility.Collapsed;
+                    UpdateStatusBar($"✦ Launched v{upd.LatestVersion} Setup wizard");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            TxtUpdateDownloadPct.Text = "Download cancelled.";
+            BtnUpdateToastInstall.IsEnabled = true;
+            BtnUpdateToastCancel.Visibility = Visibility.Collapsed;
+            BtnUpdateToastSkip.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            TxtUpdateDownloadPct.Text = $"Download failed: {ex.Message}";
+            BtnUpdateToastInstall.IsEnabled = true;
+            BtnUpdateToastCancel.Visibility = Visibility.Collapsed;
+            BtnUpdateToastSkip.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            _isDownloadingUpdate = false;
+            try { _updateDownloadCts?.Dispose(); } catch { }
+            _updateDownloadCts = null;
+        }
+    }
+
+    private void BtnUpdateToastInstall_Click(object sender, RoutedEventArgs e) =>
+        _ = DownloadAndInstallPendingUpdateAsync();
+
+    private void BtnUpdateToastCancel_Click(object sender, RoutedEventArgs e)
+    {
+        try { _updateDownloadCts?.Cancel(); } catch { }
+    }
+
+    private void BtnUpdateToastNotes_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingUpdate is null) return;
+        try { Process.Start(new ProcessStartInfo(_pendingUpdate.ReleaseUrl) { UseShellExecute = true }); } catch { }
+    }
+
+    private void BtnUpdateToastSkip_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingUpdate is not null)
+            _db.SetSetting("updates_skipped_version", _pendingUpdate.LatestVersion);
+        UpdateToastBorder.Visibility = Visibility.Collapsed;
+        UpdateStatusBar($"Skipped update notification for v{_pendingUpdate?.LatestVersion}");
+    }
+
+    private void BtnUpdateToastMute_Click(object sender, RoutedEventArgs e)
+    {
+        _db.SetSetting("updates_check_on_launch", "false");
+        _settingsView?.LoadAllFields();
+        UpdateToastBorder.Visibility = Visibility.Collapsed;
+        UpdateStatusBar("Launch update notifications disabled (re-enable anytime in Settings)");
+    }
+
+    private void BtnUpdateToastDismiss_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isDownloadingUpdate)
+        {
+            try { _updateDownloadCts?.Cancel(); } catch { }
+        }
+        UpdateToastBorder.Visibility = Visibility.Collapsed;
     }
 
     public void SaveWorkspaceSession()
@@ -869,6 +1052,7 @@ public partial class MainWindow : Window
             };
             _settingsView.ProfileImported += (_, _) => ReloadAllAfterProfileImport();
             _settingsView.ShowOnboardingRequested += (_, _) => ShowOnboardingWizard();
+            _settingsView.DownloadUpdateRequested += (_, upd) => ShowUpdateToast(upd, autoStartDownload: true);
             SettingsHost.Content = _settingsView;
         }
         else

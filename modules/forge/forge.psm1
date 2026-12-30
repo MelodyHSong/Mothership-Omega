@@ -1,12 +1,10 @@
 ﻿# ==============================================================================
-# Author: MelodyHSong
+# Author: Melody H. Song
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: modules/forge/forge.psm1
-# Description: Project Forge - scaffolds new desktop tools directly from
-#              Cassiopeia Studios' _DesktopToolTemplate.
+# Description: Project Forge - scaffolds new desktop tools from a configurable
+#              template directory ($env:MOTHERSHIP_FORGE_TEMPLATE_DIR).
 # ==============================================================================
-
-$script:DefaultTemplateDir = if ($env:MOTHERSHIP_FORGE_TEMPLATE_DIR) { $env:MOTHERSHIP_FORGE_TEMPLATE_DIR } else { Join-Path $env:LOCALAPPDATA "MothershipOmega\templates\desktop-tool" }
 
 function Invoke-MshipForge {
     param(
@@ -14,13 +12,23 @@ function Invoke-MshipForge {
         [ValidateSet("minimal", "shell", "dist", "full")]
         [string]$Profile = "shell",
         [string]$Dest,
+        [string]$TemplateDir,
         [switch]$Inspect,
         [switch]$Dock
     )
 
-    $scaffoldPy = Join-Path $script:DefaultTemplateDir "scaffold.py"
+    $resolvedTemplateDir = if ($TemplateDir) {
+        $TemplateDir
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:MOTHERSHIP_FORGE_TEMPLATE_DIR)) {
+        $env:MOTHERSHIP_FORGE_TEMPLATE_DIR
+    } else {
+        Join-Path $env:LOCALAPPDATA "MothershipOmega\templates\desktop-tool"
+    }
+
+    $scaffoldPy = Join-Path $resolvedTemplateDir "scaffold.py"
     if (-not (Test-Path -LiteralPath $scaffoldPy)) {
-        Write-MshipLine "Template scaffold.py not found at: $scaffoldPy" -Level Error
+        Write-MshipLine "Template scaffold.py not found at: $scaffoldPy" -Level Warn
+        Write-MshipLine "Set `$env:MOTHERSHIP_FORGE_TEMPLATE_DIR or pass -TemplateDir <path>." -Level Muted
         return
     }
 
@@ -34,7 +42,7 @@ function Invoke-MshipForge {
     if ($Inspect -or -not $ProjectName) {
         if (-not $Inspect) {
             Write-Host ""
-            Write-MshipLine "Usage: forge <ProjectName> [-Profile minimal|shell|dist|full] [-Dest <path>] [-Dock]" -Level Info
+            Write-MshipLine "Usage: forge <ProjectName> [-Profile minimal|shell|dist|full] [-Dest <path>] [-TemplateDir <path>] [-Dock]" -Level Info
             Write-MshipLine "       forge -Inspect   (view template tiers)" -Level Muted
             Write-Host ""
         }

@@ -899,6 +899,115 @@
                 </Grid>
             </Border>
 
+            <!-- ClearGlass Non-Blocking Update Toast (Bottom-Right) -->
+            <Border x:Name="UpdateToastBorder"
+                    Grid.RowSpan="3"
+                    Panel.ZIndex="90"
+                    Visibility="Collapsed"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,18,38"
+                    Width="386"
+                    Background="{DynamicResource BrushCanvasOpaque}"
+                    BorderBrush="{DynamicResource BrushAccentPrimary}"
+                    BorderThickness="1.2"
+                    CornerRadius="12"
+                    Padding="14,12">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.60" Color="#000000" />
+                </Border.Effect>
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,5">
+                        <Button DockPanel.Dock="Right"
+                                Content="✕"
+                                Width="22" Height="22"
+                                Padding="0"
+                                Style="{StaticResource CozyButton}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="BtnUpdateToastDismiss_Click"
+                                ToolTip="Dismiss for now" />
+                        <TextBlock x:Name="TxtUpdateToastTitle"
+                                   Text="🛸 Update Available"
+                                   FontFamily="{DynamicResource FontUi}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <TextBlock x:Name="TxtUpdateToastBody"
+                               Text="A new version of Møthership Ω is ready to download and install."
+                               FontFamily="{DynamicResource FontUi}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource BrushTextSecondary}"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,8" />
+
+                    <!-- Live Download Progress Section -->
+                    <StackPanel x:Name="UpdateProgressPanel" Visibility="Collapsed" Margin="0,0,0,9">
+                        <ProgressBar x:Name="UpdateDownloadBar"
+                                     Minimum="0" Maximum="100" Value="0"
+                                     Height="6"
+                                     Foreground="{DynamicResource BrushAccentPrimary}"
+                                     Background="{DynamicResource BrushPanelElevated}"
+                                     BorderThickness="0" />
+                        <TextBlock x:Name="TxtUpdateDownloadPct"
+                                   Text="Downloading..."
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource BrushTextMuted}"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <DockPanel>
+                        <Button x:Name="BtnUpdateToastMute"
+                                DockPanel.Dock="Right"
+                                Content="Don't notify"
+                                Style="{StaticResource CozyButton}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="{DynamicResource BrushTextMuted}"
+                                Padding="6,4"
+                                FontSize="10.5"
+                                Click="BtnUpdateToastMute_Click"
+                                ToolTip="Disable automatic launch update notifications (re-enable anytime in Settings)" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnUpdateToastInstall"
+                                    Content="⬇ Download &amp; Update"
+                                    Style="{StaticResource AccentButton}"
+                                    Padding="10,5"
+                                    FontSize="11"
+                                    Margin="0,0,6,0"
+                                    Click="BtnUpdateToastInstall_Click" />
+                            <Button x:Name="BtnUpdateToastCancel"
+                                    Content="Cancel"
+                                    Visibility="Collapsed"
+                                    Style="{StaticResource CozyButton}"
+                                    Padding="9,5"
+                                    FontSize="11"
+                                    Margin="0,0,6,0"
+                                    Click="BtnUpdateToastCancel_Click" />
+                            <Button x:Name="BtnUpdateToastNotes"
+                                    Content="Notes"
+                                    Style="{StaticResource CozyButton}"
+                                    Padding="8,5"
+                                    FontSize="11"
+                                    Margin="0,0,5,0"
+                                    Click="BtnUpdateToastNotes_Click"
+                                    ToolTip="Open GitHub Release notes in browser" />
+                            <Button x:Name="BtnUpdateToastSkip"
+                                    Content="Skip"
+                                    Style="{StaticResource CozyButton}"
+                                    Padding="8,5"
+                                    FontSize="11"
+                                    Click="BtnUpdateToastSkip_Click"
+                                    ToolTip="Skip notifications for this version" />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
             <!-- First-Run 3-Step Cozy Onboarding Modal Overlay -->
             <local:OnboardingOverlay x:Name="OnboardingLayer"
                                      Grid.RowSpan="3"

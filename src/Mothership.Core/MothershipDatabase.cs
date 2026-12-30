@@ -94,6 +94,13 @@ public sealed class MothershipDatabase : IDisposable
                     sort_order INTEGER NOT NULL DEFAULT 0,
                     pinned_utc TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS pinned_folders (
+                    folder_path TEXT PRIMARY KEY,
+                    label TEXT NOT NULL,
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    pinned_utc TEXT NOT NULL
+                );
                 """;
             cmd.ExecuteNonQuery();
         }
@@ -238,6 +245,125 @@ public sealed class MothershipDatabase : IDisposable
             using var cmd = conn.CreateCommand();
             cmd.CommandText = "DELETE FROM item_tags WHERE path = $p;";
             cmd.Parameters.AddWithValue("$p", normPath);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void MigrateItemTagPath(string oldPath, string newPath)
+    {
+        var normOld = NormalizePath(oldPath);
+        var normNew = NormalizePath(newPath);
+        if (string.IsNullOrEmpty(normOld) || string.IsNullOrEmpty(normNew) || normOld == normNew)
+            return;
+
+        var newParent = NormalizePath(Path.GetDirectoryName(normNew) ?? "");
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var tx = conn.BeginTransaction();
+
+            using (var del = conn.CreateCommand())
+            {
+                del.Transaction = tx;
+                del.CommandText = "DELETE FROM item_tags WHERE path = $new AND EXISTS (SELECT 1 FROM item_tags WHERE path = $old);";
+                del.Parameters.AddWithValue("$new", normNew);
+                del.Parameters.AddWithValue("$old", normOld);
+                del.ExecuteNonQuery();
+            }
+
+            using (var upd = conn.CreateCommand())
+            {
+                upd.Transaction = tx;
+                upd.CommandText = """
+                    UPDATE item_tags
+                    SET path = $new, parent_dir = $parent, updated_utc = $ts
+                    WHERE path = $old;
+                    """;
+                upd.Parameters.AddWithValue("$new", normNew);
+                upd.Parameters.AddWithValue("$parent", newParent);
+                upd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("O"));
+                upd.Parameters.AddWithValue("$old", normOld);
+                upd.ExecuteNonQuery();
+            }
+
+            using (var delNote = conn.CreateCommand())
+            {
+                delNote.Transaction = tx;
+                delNote.CommandText = "DELETE FROM folder_notes WHERE folder_path = $new AND EXISTS (SELECT 1 FROM folder_notes WHERE folder_path = $old);";
+                delNote.Parameters.AddWithValue("$new", normNew);
+                delNote.Parameters.AddWithValue("$old", normOld);
+                delNote.ExecuteNonQuery();
+            }
+
+            using (var updNote = conn.CreateCommand())
+            {
+                updNote.Transaction = tx;
+                updNote.CommandText = "UPDATE folder_notes SET folder_path = $new, updated_utc = $ts WHERE folder_path = $old;";
+                updNote.Parameters.AddWithValue("$new", normNew);
+                updNote.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("O"));
+                updNote.Parameters.AddWithValue("$old", normOld);
+                updNote.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+        }
+    }
+
+    public List<(string FolderPath, string Label)> GetPinnedFolders()
+    {
+        var list = new List<(string, string)>();
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT folder_path, label FROM pinned_folders ORDER BY sort_order ASC, pinned_utc ASC;";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                list.Add((r.GetString(0), r.GetString(1)));
+        }
+        return list;
+    }
+
+    public void PinFolder(string folderPath, string? label = null)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath)) return;
+        var clean = folderPath.Trim().TrimEnd('\\');
+        if (clean.Length == 2 && clean[1] == ':') clean += "\\";
+        var display = string.IsNullOrWhiteSpace(label)
+            ? (Path.GetFileName(clean.TrimEnd('\\')) is { Length: > 0 } leaf ? leaf : clean)
+            : label.Trim();
+
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO pinned_folders (folder_path, label, sort_order, pinned_utc)
+                VALUES ($p, $l, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM pinned_folders), $ts)
+                ON CONFLICT(folder_path) DO UPDATE SET label = excluded.label;
+                """;
+            cmd.Parameters.AddWithValue("$p", clean);
+            cmd.Parameters.AddWithValue("$l", display);
+            cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void UnpinFolder(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath)) return;
+        var clean = folderPath.Trim().TrimEnd('\\');
+        if (clean.Length == 2 && clean[1] == ':') clean += "\\";
+        lock (_lock)
+        {
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM pinned_folders WHERE LOWER(folder_path) = LOWER($p);";
+            cmd.Parameters.AddWithValue("$p", clean);
             cmd.ExecuteNonQuery();
         }
     }

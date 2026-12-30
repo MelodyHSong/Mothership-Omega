@@ -859,6 +859,108 @@ public partial class App : Application
                 if (Directory.Exists(tmpProfDir)) Directory.Delete(tmpProfDir, recursive: true);
             }
 
+            // v1.4 Explorer Phase 1: Create, Rename (incl. case-only), Tag Migration, Clipboard & Undo probe
+            var tmpEx = Path.Combine(Path.GetTempPath(), $"mship_ex1_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpEx);
+            try
+            {
+                var f1 = ExplorerFileOps.CreateNewFolder(tmpEx, "Alpha");
+                var f2 = ExplorerFileOps.CreateNewFolder(tmpEx, "Alpha");
+                var doc1 = ExplorerFileOps.CreateNewFile(tmpEx, "notes.md");
+                db.SetItemTag(doc1, "Seafoam", "#5ED6C6");
+                var docRenamed = ExplorerFileOps.RenameEntry(doc1, "NOTES.md", db);
+                var docRenamed2 = ExplorerFileOps.RenameEntry(docRenamed, "guide.md", db);
+                var tagsAfter = db.GetTagsInFolder(tmpEx);
+                bool tagMigrated = tagsAfter.ContainsKey(docRenamed2.TrimEnd('\\').ToLowerInvariant());
+
+                // Undo Rename
+                var undoRen = ExplorerFileOps.ExecuteUndo(
+                    new ExplorerUndoRecord(ExplorerUndoKind.Rename, "Rename", [new ExplorerUndoItem(docRenamed, docRenamed2, false)]), db);
+                bool undoRenOk = undoRen.Ok && File.Exists(docRenamed);
+
+                // Duplicate + Undo Copy
+                var dup = ExplorerTransferHelper.TransferPaths([docRenamed], tmpEx, move: false);
+                bool dupOk = dup.Succeeded == 1 && dup.Transferred.Count == 1 && File.Exists(dup.Transferred[0].TargetPath);
+                var undoDup = ExplorerFileOps.ExecuteUndo(
+                    new ExplorerUndoRecord(ExplorerUndoKind.Copy, "Copy", dup.Transferred), db);
+                bool undoDupOk = undoDup.Ok && !File.Exists(dup.Transferred[0].TargetPath);
+
+                // Native Windows Clipboard Cut/Copy roundtrip
+                bool clipSet = ExplorerFileOps.SetWindowsClipboardFiles([docRenamed], isCut: true);
+                var (clipPaths, clipIsCut) = ExplorerFileOps.GetWindowsClipboardFiles();
+                bool clipOk = clipSet && clipIsCut && clipPaths.Length == 1 && clipPaths[0].Equals(docRenamed, StringComparison.OrdinalIgnoreCase);
+                ExplorerFileOps.ClearWindowsClipboard();
+
+                // Permanent delete
+                var (permDel, permErrs) = ExplorerFileOps.PermanentDelete([f2]);
+                bool permOk = permDel == 1 && permErrs.Count == 0 && !Directory.Exists(f2);
+
+                db.ClearItemTag(docRenamed);
+                lines.Add($"ExplorerP1: uniqueFolder={Path.GetFileName(f2) == "Alpha (2)"} caseRename={Path.GetFileName(docRenamed) == "NOTES.md"} tagMigrated={tagMigrated} undoRen={undoRenOk} dup={dupOk} undoDup={undoDupOk} clipCut={clipOk} permDel={permOk}");
+
+                // v1.4 Explorer Phase 2: Hidden filtering, Sorting, ZIP Compress/Extract, Folder Size & Quick Access Pin
+                var hiddenFile = Path.Combine(tmpEx, ".secret.txt");
+                File.WriteAllText(hiddenFile, "hidden content");
+                File.SetAttributes(hiddenFile, FileAttributes.Hidden);
+                var listNoHidden = ExplorerService.ListDirectory(tmpEx, db, showHidden: false);
+                var listWithHidden = ExplorerService.ListDirectory(tmpEx, db, showHidden: true);
+                bool hiddenFilterOk = !listNoHidden.Any(x => x.Name == ".secret.txt") &&
+                                      listWithHidden.Any(x => x.Name == ".secret.txt" && x.IsHidden);
+
+                var bigFile = Path.Combine(tmpEx, "z_big.bin");
+                File.WriteAllBytes(bigFile, new byte[4096]);
+                var allForSort = ExplorerService.ListDirectory(tmpEx, db, showHidden: false);
+                var sortedSizeDesc = ExplorerService.SortEntries(allForSort, ExplorerSortColumn.Size, ascending: false);
+                bool sortOk = sortedSizeDesc.Count >= 3 && sortedSizeDesc[0].IsDirectory && sortedSizeDesc.First(x => !x.IsDirectory).Name == "z_big.bin";
+
+                var zipPath = await ExplorerFileOps.CompressToZipAsync([f1, bigFile], tmpEx);
+                var (extDest, extCount) = await ExplorerFileOps.ExtractZipAsync(zipPath, tmpEx, createSubfolder: true);
+                bool zipOk = File.Exists(zipPath) && Directory.Exists(extDest) && extCount >= 1;
+
+                var (fBytes, fFiles, fDirs) = await ExplorerFileOps.ComputeFolderSizeAsync(tmpEx);
+                bool sizeCalcOk = fBytes >= 4096 && fFiles >= 3;
+
+                db.PinFolder(f1, "ProbePin");
+                bool pinnedOk = db.GetPinnedFolders().Any(p => p.FolderPath.Equals(f1.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+                db.UnpinFolder(f1);
+                bool unpinnedOk = !db.GetPinnedFolders().Any(p => p.FolderPath.Equals(f1.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+
+                lines.Add($"ExplorerP2: hiddenFilter={hiddenFilterOk} sortFoldersFirst={sortOk} zipRoundtrip={zipOk} (ext={extCount}) sizeCalc={sizeCalcOk} ({fBytes}B,{fFiles}f,{fDirs}d) pin={pinnedOk && unpinnedOk}");
+
+                // v1.4 Explorer Phase 3: %ENV% & ~ path expansion + breadcrumb subfolder listing
+                var expTemp = ExplorerFileOps.ExpandUserPath("%TEMP%");
+                var expHome = ExplorerFileOps.ExpandUserPath("~");
+                var expSub = ExplorerFileOps.ExpandUserPath("~/Desktop");
+                var subs = ExplorerService.ListSubfolders(tmpEx, showHidden: false);
+                bool envOk = Directory.Exists(expTemp) && Directory.Exists(expHome) && expSub.StartsWith(expHome, StringComparison.OrdinalIgnoreCase);
+                bool subsOk = subs.Any(s => s.Label == "Alpha");
+                lines.Add($"ExplorerP3: envExpand={envOk} breadcrumbSubs={subsOk} (count={subs.Count})");
+
+                // v1.4 Auto-Update Parser Probe
+                const string sampleReleaseJson = """
+                    {
+                      "tag_name": "v1.4.0",
+                      "html_url": "https://github.com/MelodyHSong/Mothership-Omega/releases/tag/v1.4.0",
+                      "body": "### Highlights\n- Full Explorer Replacement\n- Auto-Updater Toast",
+                      "assets": [
+                        { "name": "MothershipOmega-Setup-v1.4.0.exe", "size": 92000000, "browser_download_url": "https://example.invalid/MothershipOmega-Setup-v1.4.0.exe" },
+                        { "name": "MothershipOmega-v1.4.0-win-x64-Portable.zip", "size": 130000000, "browser_download_url": "https://example.invalid/Portable.zip" }
+                      ]
+                    }
+                    """;
+                var parsedUpd = UpdateCheckService.ParseReleaseJson(sampleReleaseJson, "1.3.0", "https://github.com/MelodyHSong/Mothership-Omega/releases");
+                bool updParseOk = parsedUpd.UpdateAvailable &&
+                                  parsedUpd.LatestVersion == "1.4.0" &&
+                                  parsedUpd.InstallerFileName == "MothershipOmega-Setup-v1.4.0.exe" &&
+                                  !string.IsNullOrWhiteSpace(parsedUpd.PortableDownloadUrl) &&
+                                  !string.IsNullOrWhiteSpace(parsedUpd.ReleaseNotes);
+                lines.Add($"AutoUpdater: parseOk={updParseOk} asset='{parsedUpd.InstallerFileName}' notes='{parsedUpd.ReleaseNotes}'");
+            }
+            finally
+            {
+                if (Directory.Exists(tmpEx)) Directory.Delete(tmpEx, recursive: true);
+            }
+
             lines.Add("CSHARP_MILESTONE4_SMOKE_OK");
         }
         catch (Exception ex)
