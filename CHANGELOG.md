@@ -4,6 +4,25 @@ All notable changes to **Møthership Ω** by **Paper Saucer Softworks** (a divis
 
 ---
 
+## [1.4.0] — 2026-12-29
+
+### Added — Full Windows File Explorer Replacement (`Mothership.Explorer`)
+- **Create New Folders & Files (`+ New ▾` / `Ctrl+Shift+N`):** Toolbar dropdown and empty-space context menu for Folders, `.txt`, `.md`, `.json`, `.ps1` (UTF-8 BOM), `.py`, `.html`, and Custom Files with collision-safe naming and optional **Open in Forge**.
+- **Fast Rename (`F2`), Undo (`Ctrl+Z`), Permanent Delete (`Shift+Delete`) & Live Auto-Refresh:** ClearGlass `ExplorerPromptDialog` (stem pre-selection, case-only renames, SQLite Color Tag & Folder Note migration), per-tab Undo stack (Create, Rename, Move, Copy), destructive Permanent Delete confirmation, and debounced `FileSystemWatcher`.
+- **Native Windows Clipboard Interop (`Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `Ctrl+D` / `Ctrl+Shift+C`):** Full `FileDrop` + `Preferred DropEffect` bidirectional Cut/Copy/Paste with Windows Explorer, Desktop, and external apps, dimmed cut items (`Esc` to cancel), Duplicate, Paste into Folder, and Copy as Path.
+- **`Ctrl + Mouse Wheel` Smooth Zoom & HD Thumbnail Grid View (`List` | `Grid` | `Columns`):** Smooth List zoom (`85%`–`150%`) seamlessly transitioning into Thumbnail Grid View (`82px`–`224px`), `Ctrl+0` reset, async image thumbnails, and native **192×192 HD Windows Shell icons** (`IShellItemImageFactory`) with unique per-file `.url`/`.lnk`/`.exe`/custom-folder icon caching.
+- **Built-In ZIP Archives, Clickable Column Sorting, Hidden Toggle & Quick Access:** Right-click `📦 Compress to ZIP`, `📂 Extract Here` / `Extract to <Name>\` (with zip-slip guard), clickable `Name / Type / Size / Modified` sorting (`▲` / `▼`), `👁 Hidden` (`Ctrl+H`), `Open With...`, Pictures/Music/Videos/Recycle Bin + SQLite Pinned Quick Access, and async Preview **Folder Size Calc**.
+- **Power Navigation & Ergonomics:** Clickable breadcrumb `›` subfolder dropdowns, `%ENV%` & `~` path bar expansion (`Ctrl+L` / `Alt+D`), type-ahead quick-jump, mouse `XButton1`/`XButton2` Back/Forward, middle-click folder tabs, `Alt+Left`/`Alt+Right`/`Alt+Up`/`Alt+Enter`/`Ctrl+A`/`Ctrl+W`/`Ctrl+Tab`, and live selection count & size footer.
+
+### Added — Auto-Update Toast & One-Click Self-Updater
+- Quiet opt-out GitHub Releases check on launch (4s delayed, zero startup drag, zero offline nags) with a ClearGlass bottom-right **Update Toast** (`⬇ Download & Update`, `Notes`, `Skip`, `Don't notify`).
+- Streaming `.exe` installer download with live progress bar + Cancel, atomic rename, seamless silent Inno Setup upgrade + auto-relaunch on installed builds, and Settings Studio launch-check toggle.
+
+### Added — Open-Source Public Repository Readiness
+- Added `CONTRIBUTING.md` and `SECURITY.md`, hardened `.gitignore`, generalized `modules/forge/forge.psm1` to use `$env:MOTHERSHIP_FORGE_TEMPLATE_DIR`, and sanitized repository history for public release.
+
+---
+
 ## [1.3.0] — 2026-12-20
 
 ### Added — Cross-Bay Synergy ("One Brain")

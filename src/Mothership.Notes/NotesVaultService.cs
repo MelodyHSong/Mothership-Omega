@@ -24,8 +24,8 @@ internal sealed class StellarMetadataModel
 }
 
 /// <summary>
-/// Manages Melody's Stellar Notes vault (.md / .markdown / .txt / .note) with 100%
-/// compatibility with standalone StellarNotes (.stellar_metadata.json pinned catalog).
+/// Manages the Journal / Stellar Notes vault (.md / .markdown / .txt / .note) with full
+/// compatibility for standalone StellarNotes (.stellar_metadata.json pinned catalog).
 /// </summary>
 public sealed class NotesVaultService
 {

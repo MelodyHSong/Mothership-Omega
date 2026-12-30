@@ -53,7 +53,7 @@ public sealed record VisorSample(
 
 /// <summary>
 /// Real-time network bandwidth, ICMP latency radar, adapter hardware sniffer,
-/// and alien lore loader sharing Melody's StellarVisor\data.json directly.
+/// and customizable alien lore loader (%LOCALAPPDATA%\MothershipOmega\visor-data.json).
 /// </summary>
 public sealed class VisorTelemetryService
 {

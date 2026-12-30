@@ -1,10 +1,20 @@
-# `Ω >_` Møthership Ω — v1.3.0 ☆
+# `Ω >_` Møthership Ω — v1.4.0 ☆
 
-> A native `.NET 10 LTS` **ClearGlass** cozy-alien Command Deck, Dual-Pane & Miller Explorer with Spacebar Quick-Peek, GPU CRT-bloom ConPTY terminal with clickable OSC 8 links, Forge IDE, 11 Command Bays, Hybrid Sideloadable Desktop Widgets, System-Wide Window Snap Zones, and Windows Setup Installer.
+> A native `.NET 10 LTS` **ClearGlass** cozy-alien Command Deck, full Windows File Explorer replacement (Thumbnail Grid + `Ctrl+Wheel` Zoom, Native Clipboard, ZIP, Undo, Live Auto-Refresh), GPU CRT-bloom ConPTY terminal with clickable OSC 8 links, Forge IDE, 11 Command Bays, Hybrid Sideloadable Desktop Widgets, System-Wide Window Snap Zones, Self-Updater, and Windows Setup Installer.
 
 ---
 
-## ☆ Highlights (v1.3.0)
+## ☆ Highlights (v1.4.0)
+
+### 📂 Full Windows File Explorer Replacement (`List` | `Grid` | `Columns`)
+- **Create, Rename, Undo & Live Auto-Refresh:** **`+ New ▾`** toolbar & empty-space context menu (`📁 New Folder`, `.txt`, `.md`, `.json`, `.ps1`, `.py`, `.html`, `Custom File...` with optional Forge open), **`F2`** ClearGlass Rename (stem selection, case-only renames, SQLite Color Tag & Folder Note migration), **`Ctrl+Z`** per-tab Undo, **`Shift+Delete`** Permanent Delete, and debounced live **`FileSystemWatcher`**.
+- **Native Windows Clipboard Interop (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+D`, `Ctrl+Shift+C`):** Full `FileDrop` + `Preferred DropEffect` bidirectional Cut/Copy/Paste with Windows Explorer, Desktop, VS Code, and browsers, dimmed cut visuals, Duplicate, and Copy as Path.
+- **`Ctrl + Mouse Wheel` Smooth Zoom & HD Thumbnail Grid View:** Smoothly zoom List rows (`85%`–`150%`) and seamlessly transition up into **Thumbnail Grid View** (`82px`–`224px`) with async image thumbnails + crisp native **192×192 HD Windows Shell icons** (`IShellItemImageFactory`) for `.url` shortcuts, `.lnk`, `.exe`, `.afdesign`, videos, and folders (`Ctrl+0` resets zoom).
+- **Built-In ZIP Archives, Sorting, Hidden Files & Quick Access:** Right-click **`📦 Compress to ZIP`**, **`📂 Extract Here`** / **`Extract to <Name>\`**, clickable `Name / Type / Size / Modified` column sorting (`▲` / `▼`), **`👁 Hidden`** (`Ctrl+H`), **`Open With...`**, **Pictures / Music / Videos / Recycle Bin** + SQLite **Pinned Quick Access**, and async Preview **Folder Size Calc**.
+- **Power Navigation & Quick-Peek:** Clickable breadcrumb **`›`** subfolder dropdowns, **`%ENV%` & `~`** path bar expansion (`Ctrl+L` / `Alt+D`), type-ahead quick-jump, mouse `XButton1`/`XButton2` Back/Forward, middle-click folder tabs, **`Space` Quick-Peek**, and **`✦ Asset Pipeline`**.
+
+### 🛸 Auto-Update Toast & One-Click Self-Updater
+- Quiet opt-out check on launch (4s delayed, zero startup drag, zero offline nags) displaying a non-blocking **ClearGlass Update Toast** with live download progress bar, **`⬇ Download & Update`** (streams Inno Setup installer, upgrades cleanly in place preserving `%LOCALAPPDATA%\MothershipOmega`, and auto-relaunches), **`Skip`**, and **`Don't notify`** (configurable anytime in **⚙ Settings → About**).
 
 ### ✦ ClearGlass Cozy Alien Aesthetic & Desktop Polish
 - **85% Unblurred ClearGlass** (`AllowsTransparency="True"`) with optional Acrylic / Mica / Solid backdrops, customizable behind-text PNG watermark (`Ω >_ Logo`, `✿ Gold Sakura`, `🛸 Paper Saucer`, or any PNG), and **5 live hot-reloading cosmic themes** (`bioluminescent-dusk`, `warm-cosmic`, `nebula-peach`, `starlight-mint`, `midnight-lavender`).
@@ -53,14 +63,14 @@
 ## Quick Start
 
 ### Install on Windows (End Users)
-1. Download **`MothershipOmega-Setup-v1.3.0.exe`** (Windows Setup Wizard) or **`MothershipOmega-v1.3.0-win-x64-Portable.zip`** from GitHub Releases.
+1. Download **`MothershipOmega-Setup-v1.4.0.exe`** (Windows Setup Wizard) or **`MothershipOmega-v1.4.0-win-x64-Portable.zip`** from GitHub Releases.
 2. Installed binaries live in `%LOCALAPPDATA%\Programs\MothershipOmega\`; all personal themes, Journal notes, sideloaded widgets, CLI modules, and settings live safely in **`%LOCALAPPDATA%\MothershipOmega\`** and survive upgrades.
 
 ### Build, Run, Package & Clean Reset (Developers)
 ```bat
 build.bat                       :: Builds optimized Release binary (.NET 10 LTS, 18 projects)
 run.bat                         :: Launches MothershipCommandDeck.exe (auto-builds if missing)
-package.bat                     :: Builds Setup Wizard (dist\MothershipOmega-Setup-v1.3.0.exe) + Portable ZIP
+package.bat                     :: Builds Setup Wizard (dist\MothershipOmega-Setup-v1.4.0.exe) + Portable ZIP
 installer\clean-uninstall.bat   :: Dev-safe clean uninstall & fresh-install reset (never touches dev repo)
 ```
 
