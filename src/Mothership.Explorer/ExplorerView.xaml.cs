@@ -64,6 +64,8 @@ public partial class ExplorerView : UserControl
     private CancellationTokenSource? _thumbCts;
     private CancellationTokenSource? _folderSizeCts;
     private string? _previewedFolderPath;
+    private string _typeAheadBuffer = "";
+    private DateTime _typeAheadLastUtc = DateTime.MinValue;
 
     private string? _defaultDirectory;
 
@@ -461,6 +463,14 @@ public partial class ExplorerView : UserControl
                 else
                 {
                     btn.Click += (_, _) => NavigateCurrentTab(f.Path, pushHistory: true);
+                    btn.PreviewMouseDown += (_, me) =>
+                    {
+                        if (me.ChangedButton == MouseButton.Middle)
+                        {
+                            OpenNewTab(f.Path);
+                            me.Handled = true;
+                        }
+                    };
                     AttachFolderDropTarget(btn, f.Path);
                 }
 
@@ -720,6 +730,14 @@ public partial class ExplorerView : UserControl
                 RestartWatcher(_tabs[idx].CurrentPath);
                 CurrentDirectoryChanged?.Invoke(this, _tabs[idx].CurrentPath);
             };
+            btn.PreviewMouseDown += (_, me) =>
+            {
+                if (me.ChangedButton == MouseButton.Middle && _tabs.Count > 1)
+                {
+                    CloseTab(idx);
+                    me.Handled = true;
+                }
+            };
             TabStripPanel.Children.Add(btn);
         }
     }
@@ -742,16 +760,7 @@ public partial class ExplorerView : UserControl
         for (int i = 0; i < parts.Count; i++)
         {
             var part = parts[i];
-            if (i > 0)
-            {
-                BreadcrumbPanel.Children.Add(new TextBlock
-                {
-                    Text = "›",
-                    Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(2, 0, 2, 0),
-                });
-            }
+            var nextPath = i + 1 < parts.Count ? parts[i + 1].FullPath : null;
 
             var btn = new Button
             {
@@ -764,9 +773,68 @@ public partial class ExplorerView : UserControl
                 Foreground = (Brush)Application.Current.Resources[i == parts.Count - 1 ? "BrushAccentPrimary" : "BrushTextPrimary"],
             };
             btn.Click += (_, _) => NavigateCurrentTab(part.FullPath, pushHistory: true);
+            btn.PreviewMouseDown += (_, me) =>
+            {
+                if (me.ChangedButton == MouseButton.Middle)
+                {
+                    OpenNewTab(part.FullPath);
+                    me.Handled = true;
+                }
+            };
             AttachFolderDropTarget(btn, part.FullPath);
             BreadcrumbPanel.Children.Add(btn);
+
+            // Clickable '>' sibling/subfolder dropdown button (Windows Explorer parity)
+            var chevron = new Button
+            {
+                Content = "›",
+                Style = (Style)Resources["ExBtn"],
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(4, 1, 4, 1),
+                Margin = new Thickness(0, 0, 1, 0),
+                FontSize = 11.5,
+                Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+                ToolTip = $"Browse subfolders of {part.Label}",
+            };
+            var parentForDropdown = part.FullPath;
+            var activeChild = nextPath;
+            chevron.Click += (_, _) => OpenBreadcrumbSubfolderMenu(chevron, parentForDropdown, activeChild);
+            BreadcrumbPanel.Children.Add(chevron);
         }
+    }
+
+    private void OpenBreadcrumbSubfolderMenu(Button anchor, string parentFolder, string? activeChildPath)
+    {
+        var subs = ExplorerService.ListSubfolders(parentFolder, _showHidden, maxCount: 48);
+        var menu = new ContextMenu
+        {
+            PlacementTarget = anchor,
+            Placement = PlacementMode.Bottom,
+        };
+
+        if (subs.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "(No subfolders)", IsEnabled = false });
+        }
+        else
+        {
+            foreach (var sub in subs)
+            {
+                var target = sub.FullPath;
+                bool isCurrent = activeChildPath is not null &&
+                    target.TrimEnd('\\').Equals(activeChildPath.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+                var mi = new MenuItem
+                {
+                    Header = isCurrent ? $"● {sub.Label}" : sub.Label,
+                    FontWeight = isCurrent ? FontWeights.Bold : FontWeights.Normal,
+                };
+                mi.Click += (_, _) => NavigateCurrentTab(target, pushHistory: true);
+                menu.Items.Add(mi);
+            }
+        }
+
+        menu.IsOpen = true;
     }
 
     private void ApplyFilter()
@@ -1723,6 +1791,85 @@ public partial class ExplorerView : UserControl
     private void UserControl_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         PaneActivated?.Invoke(this, EventArgs.Empty);
+
+        // Mouse Side Buttons (XButton1 = Back, XButton2 = Forward)
+        if (e.ChangedButton == MouseButton.XButton1)
+        {
+            GoBack();
+            e.Handled = true;
+            return;
+        }
+        if (e.ChangedButton == MouseButton.XButton2)
+        {
+            GoForward();
+            e.Handled = true;
+            return;
+        }
+
+        // Middle-click a folder row or grid tile -> Open in New Tab
+        if (e.ChangedButton == MouseButton.Middle)
+        {
+            if (FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext is ExplorerEntry { IsDirectory: true } dirEntry &&
+                Directory.Exists(dirEntry.FullPath))
+            {
+                OpenNewTab(dirEntry.FullPath);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void UserControl_PreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (PathEditBox.IsFocused || FilterBox.IsFocused || FolderNoteBox.IsFocused)
+            return;
+        if (_viewMode == ExplorerViewMode.Columns)
+            return;
+        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
+            return;
+        if (string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]))
+            return;
+
+        // Keep bare Spacebar for Quick-Peek unless mid-word
+        var now = DateTime.UtcNow;
+        bool expired = (now - _typeAheadLastUtc).TotalMilliseconds > 900;
+        if (expired) _typeAheadBuffer = "";
+        if (e.Text == " " && _typeAheadBuffer.Length == 0)
+            return;
+
+        _typeAheadLastUtc = now;
+
+        var items = ActiveFileControl.ItemsSource as IReadOnlyList<ExplorerEntry>;
+        if (items is null || items.Count == 0) return;
+
+        // Pressing the same single letter repeatedly cycles through matches (Windows Explorer behavior)
+        bool cycleSameLetter = _typeAheadBuffer.Length == 1 &&
+                               _typeAheadBuffer.Equals(e.Text, StringComparison.OrdinalIgnoreCase);
+
+        ExplorerEntry? match = null;
+        if (cycleSameLetter)
+        {
+            var matches = items.Where(x => x.Name.StartsWith(_typeAheadBuffer, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (matches.Count > 0)
+            {
+                var current = GetPrimarySelectedEntry();
+                int curIdx = current is not null ? matches.IndexOf(current) : -1;
+                match = matches[(curIdx + 1) % matches.Count];
+            }
+        }
+        else
+        {
+            _typeAheadBuffer += e.Text;
+            match = items.FirstOrDefault(x => x.Name.StartsWith(_typeAheadBuffer, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (match is not null)
+        {
+            ActiveFileControl.SelectedItems.Clear();
+            ActiveFileControl.SelectedItem = match;
+            ActiveFileControl.ScrollIntoView(match);
+            TxtSyncHint.Text = $"🔎 Jump: {_typeAheadBuffer}";
+            e.Handled = true;
+        }
     }
 
     private void UserControl_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -1730,7 +1877,10 @@ public partial class ExplorerView : UserControl
         if (PathEditBox.IsFocused || FilterBox.IsFocused || FolderNoteBox.IsFocused)
             return;
 
-        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var mods = Keyboard.Modifiers;
+
+        if (key == Key.Space && mods == ModifierKeys.None)
         {
             if (GetPrimarySelectedEntry() is { IsDirectory: false } peekEntry && File.Exists(peekEntry.FullPath))
             {
@@ -1739,45 +1889,104 @@ public partial class ExplorerView : UserControl
                 return;
             }
         }
-        else if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.None) { PromptRenameSelected(); e.Handled = true; }
-        else if (e.Key == Key.H && Keyboard.Modifiers == ModifierKeys.Control) { ToggleShowHidden(); e.Handled = true; }
-        else if ((e.Key == Key.D0 || e.Key == Key.NumPad0) && Keyboard.Modifiers == ModifierKeys.Control) { ResetZoom(); e.Handled = true; }
-        else if (e.Key == Key.N && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { PromptCreateNewFolder(); e.Handled = true; }
-        else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control) { CopySelectedToClipboard(isCut: false); e.Handled = true; }
-        else if (e.Key == Key.X && Keyboard.Modifiers == ModifierKeys.Control) { CopySelectedToClipboard(isCut: true); e.Handled = true; }
-        else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) { PasteFromClipboard(); e.Handled = true; }
-        else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control) { DuplicateSelected(); e.Handled = true; }
-        else if (e.Key == Key.C && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { CopySelectedAsQuotedPath(); e.Handled = true; }
-        else if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) { UndoLastAction(); e.Handled = true; }
-        else if (e.Key == Key.Escape && _cutPaths.Count > 0)
+        else if (key == Key.Left && mods == ModifierKeys.Alt) { GoBack(); e.Handled = true; }
+        else if (key == Key.Right && mods == ModifierKeys.Alt) { GoForward(); e.Handled = true; }
+        else if (key == Key.Up && mods == ModifierKeys.Alt) { GoUp(); e.Handled = true; }
+        else if (key == Key.D && mods == ModifierKeys.Alt) { EnterPathEditMode(); e.Handled = true; }
+        else if (key == Key.Enter && mods == ModifierKeys.Alt)
+        {
+            var path = GetPrimarySelectedEntry()?.FullPath ?? CurrentDirectory;
+            ShellInteropService.ShowPropertiesDialog(path, GetOwnerHwnd());
+            e.Handled = true;
+        }
+        else if (key == Key.A && mods == ModifierKeys.Control)
+        {
+            ActiveFileControl.SelectAll();
+            UpdateStatusFooter();
+            e.Handled = true;
+        }
+        else if (key == Key.W && mods == ModifierKeys.Control && _tabs.Count > 1)
+        {
+            CloseTab(_activeTabIndex);
+            e.Handled = true;
+        }
+        else if (key == Key.Tab && mods == ModifierKeys.Control && _tabs.Count > 1)
+        {
+            SwitchToTab((_activeTabIndex + 1) % _tabs.Count);
+            e.Handled = true;
+        }
+        else if (key == Key.Tab && mods == (ModifierKeys.Control | ModifierKeys.Shift) && _tabs.Count > 1)
+        {
+            SwitchToTab((_activeTabIndex - 1 + _tabs.Count) % _tabs.Count);
+            e.Handled = true;
+        }
+        else if (key == Key.F2 && mods == ModifierKeys.None) { PromptRenameSelected(); e.Handled = true; }
+        else if (key == Key.H && mods == ModifierKeys.Control) { ToggleShowHidden(); e.Handled = true; }
+        else if ((key == Key.D0 || key == Key.NumPad0) && mods == ModifierKeys.Control) { ResetZoom(); e.Handled = true; }
+        else if (key == Key.N && mods == (ModifierKeys.Control | ModifierKeys.Shift)) { PromptCreateNewFolder(); e.Handled = true; }
+        else if (key == Key.C && mods == ModifierKeys.Control) { CopySelectedToClipboard(isCut: false); e.Handled = true; }
+        else if (key == Key.X && mods == ModifierKeys.Control) { CopySelectedToClipboard(isCut: true); e.Handled = true; }
+        else if (key == Key.V && mods == ModifierKeys.Control) { PasteFromClipboard(); e.Handled = true; }
+        else if (key == Key.D && mods == ModifierKeys.Control) { DuplicateSelected(); e.Handled = true; }
+        else if (key == Key.C && mods == (ModifierKeys.Control | ModifierKeys.Shift)) { CopySelectedAsQuotedPath(); e.Handled = true; }
+        else if (key == Key.Z && mods == ModifierKeys.Control) { UndoLastAction(); e.Handled = true; }
+        else if (key == Key.Escape && _cutPaths.Count > 0)
         {
             _cutPaths.Clear();
             if (ActiveTab is not null) ApplyCutVisuals(ActiveTab.AllEntries);
             TxtSyncHint.Text = "Cut cancelled";
             e.Handled = true;
         }
-        else if (e.Key == Key.Enter) { OpenSelectedEntry(); e.Handled = true; }
-        else if (e.Key == Key.Back) { GoUp(); e.Handled = true; }
-        else if (e.Key == Key.F5) { RefreshCurrentFolder(); e.Handled = true; }
-        else if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.Shift)
+        else if (key == Key.Enter && mods == ModifierKeys.None) { OpenSelectedEntry(); e.Handled = true; }
+        else if (key == Key.Back && mods == ModifierKeys.None) { GoUp(); e.Handled = true; }
+        else if (key == Key.F5) { RefreshCurrentFolder(); e.Handled = true; }
+        else if (key == Key.Delete && mods == ModifierKeys.Shift)
         {
             var selected = GetSelectedEntries();
             if (selected.Count > 0) PermanentDeleteSelected(selected);
             e.Handled = true;
         }
-        else if (e.Key == Key.Delete)
+        else if (key == Key.Delete && mods == ModifierKeys.None)
         {
             var selected = GetSelectedEntries();
             if (selected.Count > 0) DeleteSelectedToRecycleBin(selected);
             e.Handled = true;
         }
-        else if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { EnterPathEditMode(); e.Handled = true; }
-        else if (e.Key == Key.T && Keyboard.Modifiers == ModifierKeys.Control) { OpenNewTab(CurrentDirectory); e.Handled = true; }
-        else if (e.Key == Key.T && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        else if (key == Key.L && mods == ModifierKeys.Control) { EnterPathEditMode(); e.Handled = true; }
+        else if (key == Key.T && mods == ModifierKeys.Control) { OpenNewTab(CurrentDirectory); e.Handled = true; }
+        else if (key == Key.T && mods == (ModifierKeys.Control | ModifierKeys.Shift))
         {
             SyncActiveTerminalRequested?.Invoke(this, CurrentDirectory);
             e.Handled = true;
         }
+    }
+
+    private void SwitchToTab(int idx)
+    {
+        if (idx < 0 || idx >= _tabs.Count) return;
+        _activeTabIndex = idx;
+        _suppressFilterEvent = true;
+        FilterBox.Text = _tabs[idx].FilterText;
+        _suppressFilterEvent = false;
+        RenderActiveTab();
+        RestartWatcher(_tabs[idx].CurrentPath);
+        CurrentDirectoryChanged?.Invoke(this, _tabs[idx].CurrentPath);
+    }
+
+    private void GoBack()
+    {
+        var tab = ActiveTab;
+        if (tab is null || tab.BackStack.Count == 0) return;
+        tab.ForwardStack.Push(tab.CurrentPath);
+        NavigateCurrentTab(tab.BackStack.Pop(), pushHistory: false);
+    }
+
+    private void GoForward()
+    {
+        var tab = ActiveTab;
+        if (tab is null || tab.ForwardStack.Count == 0) return;
+        tab.BackStack.Push(tab.CurrentPath);
+        NavigateCurrentTab(tab.ForwardStack.Pop(), pushHistory: false);
     }
 
     private void GoUp()
@@ -2021,20 +2230,8 @@ public partial class ExplorerView : UserControl
     }
 
     private void BtnNewTab_Click(object sender, RoutedEventArgs e) => OpenNewTab(CurrentDirectory);
-    private void BtnBack_Click(object sender, RoutedEventArgs e)
-    {
-        var tab = ActiveTab;
-        if (tab is null || tab.BackStack.Count == 0) return;
-        tab.ForwardStack.Push(tab.CurrentPath);
-        NavigateCurrentTab(tab.BackStack.Pop(), pushHistory: false);
-    }
-    private void BtnForward_Click(object sender, RoutedEventArgs e)
-    {
-        var tab = ActiveTab;
-        if (tab is null || tab.ForwardStack.Count == 0) return;
-        tab.BackStack.Push(tab.CurrentPath);
-        NavigateCurrentTab(tab.ForwardStack.Pop(), pushHistory: false);
-    }
+    private void BtnBack_Click(object sender, RoutedEventArgs e) => GoBack();
+    private void BtnForward_Click(object sender, RoutedEventArgs e) => GoForward();
     private void BtnUp_Click(object sender, RoutedEventArgs e) => GoUp();
     private void BtnRefresh_Click(object sender, RoutedEventArgs e) => RefreshCurrentFolder();
     private void BtnEditPath_Click(object sender, RoutedEventArgs e) => EnterPathEditMode();
@@ -2049,10 +2246,35 @@ public partial class ExplorerView : UserControl
     {
         if (e.Key == Key.Enter)
         {
-            var candidate = PathEditBox.Text.Trim().Trim('"');
+            var raw = PathEditBox.Text.Trim();
             ExitPathEditMode();
-            if (Directory.Exists(candidate))
-                NavigateCurrentTab(candidate, pushHistory: true);
+
+            if (raw.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) &&
+                !raw.Equals("shell:startup", StringComparison.OrdinalIgnoreCase))
+            {
+                try { Process.Start(new ProcessStartInfo("explorer.exe", raw) { UseShellExecute = true }); } catch { }
+                e.Handled = true;
+                return;
+            }
+
+            var expanded = ExplorerFileOps.ExpandUserPath(raw);
+            if (Directory.Exists(expanded))
+            {
+                NavigateCurrentTab(expanded, pushHistory: true);
+            }
+            else if (File.Exists(expanded))
+            {
+                var parent = Path.GetDirectoryName(expanded);
+                if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
+                {
+                    NavigateCurrentTab(parent, pushHistory: true);
+                    SelectPathsInView([expanded]);
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(expanded))
+            {
+                TxtSyncHint.Text = $"⚠ Path not found: {expanded}";
+            }
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)

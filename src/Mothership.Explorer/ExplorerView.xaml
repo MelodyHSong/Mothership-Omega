@@ -4,6 +4,7 @@
              Background="Transparent"
              Foreground="{DynamicResource BrushTextPrimary}"
              PreviewKeyDown="UserControl_PreviewKeyDown"
+             PreviewTextInput="UserControl_PreviewTextInput"
              PreviewMouseDown="UserControl_PreviewMouseDown">
     <UserControl.Resources>
         <Style x:Key="ExBtn" TargetType="Button">
@@ -151,7 +152,7 @@
                                     Background="Transparent"
                                     Padding="6,2"
                                     Click="BtnEditPath_Click"
-                                    ToolTip="Edit path (Ctrl+L)" />
+                                    ToolTip="Edit path — supports %appdata%, %temp%, ~ (Ctrl+L / Alt+D)" />
                             <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
                                 <StackPanel x:Name="BreadcrumbPanel" Orientation="Horizontal" VerticalAlignment="Center" />
                             </ScrollViewer>

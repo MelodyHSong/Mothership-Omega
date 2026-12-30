@@ -106,6 +106,35 @@ public static class ExplorerService
         return parts;
     }
 
+    public static List<BreadcrumbPart> ListSubfolders(string parentPath, bool showHidden = false, int maxCount = 48)
+    {
+        var list = new List<BreadcrumbPart>();
+        if (string.IsNullOrWhiteSpace(parentPath) || !Directory.Exists(parentPath))
+            return list;
+
+        try
+        {
+            var opts = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                ReturnSpecialDirectories = false,
+                AttributesToSkip = showHidden
+                    ? FileAttributes.System
+                    : (FileAttributes.System | FileAttributes.Hidden),
+            };
+            foreach (var sub in new DirectoryInfo(parentPath)
+                .EnumerateDirectories("*", opts)
+                .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                .Take(maxCount))
+            {
+                list.Add(new BreadcrumbPart(sub.Name, sub.FullName));
+            }
+        }
+        catch { }
+
+        return list;
+    }
+
     public static List<ExplorerEntry> SortEntries(
         IEnumerable<ExplorerEntry> source,
         ExplorerSortColumn column,

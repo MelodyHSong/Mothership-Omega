@@ -599,4 +599,26 @@ public static class ExplorerFileOps
             return (bytes, files, folders);
         }, ct);
     }
+
+    // ------------------------------------------------------------------
+    // PHASE 3: %ENV% & ~ PATH EXPANSION
+    // ------------------------------------------------------------------
+    public static string ExpandUserPath(string? rawInput)
+    {
+        if (string.IsNullOrWhiteSpace(rawInput))
+            return "";
+
+        var s = rawInput.Trim().Trim('"');
+        if (s.Equals("shell:startup", StringComparison.OrdinalIgnoreCase))
+            return Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+
+        if (s == "~" || s.StartsWith("~\\", StringComparison.Ordinal) || s.StartsWith("~/", StringComparison.Ordinal))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            s = s.Length == 1 ? home : Path.Combine(home, s[2..].Replace('/', '\\'));
+        }
+
+        s = Environment.ExpandEnvironmentVariables(s);
+        return s.Replace('/', '\\');
+    }
 }

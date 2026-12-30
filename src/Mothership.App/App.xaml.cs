@@ -926,6 +926,15 @@ public partial class App : Application
                 bool unpinnedOk = !db.GetPinnedFolders().Any(p => p.FolderPath.Equals(f1.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
 
                 lines.Add($"ExplorerP2: hiddenFilter={hiddenFilterOk} sortFoldersFirst={sortOk} zipRoundtrip={zipOk} (ext={extCount}) sizeCalc={sizeCalcOk} ({fBytes}B,{fFiles}f,{fDirs}d) pin={pinnedOk && unpinnedOk}");
+
+                // v1.4 Explorer Phase 3: %ENV% & ~ path expansion + breadcrumb subfolder listing
+                var expTemp = ExplorerFileOps.ExpandUserPath("%TEMP%");
+                var expHome = ExplorerFileOps.ExpandUserPath("~");
+                var expSub = ExplorerFileOps.ExpandUserPath("~/Desktop");
+                var subs = ExplorerService.ListSubfolders(tmpEx, showHidden: false);
+                bool envOk = Directory.Exists(expTemp) && Directory.Exists(expHome) && expSub.StartsWith(expHome, StringComparison.OrdinalIgnoreCase);
+                bool subsOk = subs.Any(s => s.Label == "Alpha");
+                lines.Add($"ExplorerP3: envExpand={envOk} breadcrumbSubs={subsOk} (count={subs.Count})");
             }
             finally
             {
