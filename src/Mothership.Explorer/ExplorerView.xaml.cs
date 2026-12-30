@@ -894,42 +894,68 @@ public partial class ExplorerView : UserControl
         _thumbCts = cts;
         var ct = cts.Token;
 
-        // Populate crisp 32x32 large shell icons immediately on cached entries & load real image thumbnails in background
+        // Populate instant 32x32 large shell icons immediately, then upgrade every tile in background
+        // to razor-sharp 192px HD shell icons / thumbnails (images, .url, .lnk, folders, .afdesign, videos, etc.)
         var imageEntries = new List<ExplorerEntry>();
+        var shellHdEntries = new List<ExplorerEntry>();
         foreach (var entry in entries)
         {
             entry.LargeIcon ??= ShellIconCache.GetLargeIcon(entry.FullPath, entry.IsDirectory);
-            if (!entry.IsDirectory && entry.Thumbnail is null && ShellIconCache.IsThumbnailImage(entry.Extension))
+            if (entry.Thumbnail is not null) continue;
+
+            if (!entry.IsDirectory && ShellIconCache.IsThumbnailImage(entry.Extension))
                 imageEntries.Add(entry);
+            else
+                shellHdEntries.Add(entry);
         }
 
-        if (imageEntries.Count == 0) return;
-
-        _ = Task.Run(async () =>
+        if (imageEntries.Count > 0)
         {
-            using var sem = new SemaphoreSlim(4);
-            var tasks = imageEntries.Select(async entry =>
+            _ = Task.Run(async () =>
             {
-                try
+                using var sem = new SemaphoreSlim(4);
+                var tasks = imageEntries.Select(async entry =>
                 {
-                    await sem.WaitAsync(ct);
                     try
                     {
-                        if (ct.IsCancellationRequested) return;
-                        var thumb = await ShellIconCache.LoadThumbnailAsync(entry.FullPath, entry.ModifiedLocal, 220, ct);
-                        if (thumb is not null && !ct.IsCancellationRequested)
-                            _ = Dispatcher.BeginInvoke(() => entry.Thumbnail = thumb, DispatcherPriority.Background);
+                        await sem.WaitAsync(ct);
+                        try
+                        {
+                            if (ct.IsCancellationRequested) return;
+                            var thumb = await ShellIconCache.LoadThumbnailAsync(entry.FullPath, entry.ModifiedLocal, 220, ct);
+                            if (thumb is not null && !ct.IsCancellationRequested)
+                                _ = Dispatcher.BeginInvoke(() => entry.Thumbnail = thumb, DispatcherPriority.Background);
+                        }
+                        finally
+                        {
+                            sem.Release();
+                        }
                     }
-                    finally
+                    catch (OperationCanceledException) { }
+                    catch { }
+                });
+                await Task.WhenAll(tasks);
+            }, ct);
+        }
+
+        if (shellHdEntries.Count > 0)
+        {
+            _ = Task.Run(async () =>
+            {
+                foreach (var entry in shellHdEntries)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    try
                     {
-                        sem.Release();
+                        var hd = await ShellIconCache.LoadHighResShellImageAsync(entry.FullPath, entry.IsDirectory, entry.ModifiedLocal, 192, ct);
+                        if (hd is not null && !ct.IsCancellationRequested)
+                            _ = Dispatcher.BeginInvoke(() => entry.Thumbnail = hd, DispatcherPriority.Background);
                     }
+                    catch (OperationCanceledException) { break; }
+                    catch { }
                 }
-                catch (OperationCanceledException) { }
-                catch { }
-            });
-            await Task.WhenAll(tasks);
-        }, ct);
+            }, ct);
+        }
     }
 
     private void UpdateTagFilterButton(bool taggedOnly)

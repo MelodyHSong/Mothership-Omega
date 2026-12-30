@@ -14,6 +14,14 @@ FindWindowEx
 SendMessageTimeout
 SetParent
 DestroyIcon
+DeleteObject
+GetObject
+GetDIBits
+GetDC
+ReleaseDC
+BITMAP
+BITMAPINFO
+BITMAPINFOHEADER
 CreatePopupMenu
 DestroyMenu
 TrackPopupMenuEx
@@ -21,6 +29,7 @@ GetCursorPos
 SHGetKnownFolderIDList
 SHBindToObject
 SHCreateItemWithParent
+SHCreateItemFromParsingName
 SHParseDisplayName
 SHBindToParent
 SHGetFileInfo
@@ -35,6 +44,8 @@ IShellFolder
 IEnumIDList
 IShellItem
 IShellItem2
+IShellItemImageFactory
+SIIGBF
 IContextMenu
 CMINVOKECOMMANDINFOEX
 PROPERTYKEY
