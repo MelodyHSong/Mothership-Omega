@@ -54,7 +54,7 @@ public partial class OnboardingOverlay : UserControl
         TxtStepTitle.Text = _step switch
         {
             1 => "Step 1 of 3 — Pilot & Saucer Greeting",
-            2 => "Step 2 of 3 — ClearGlass Aesthetic",
+            2 => "Step 2 of 3 — Aesthetic & Theme",
             _ => "Step 3 of 3 — Landing Pad & Docking",
         };
         TxtStepDots.Text = _step switch

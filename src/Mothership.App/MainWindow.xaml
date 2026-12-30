@@ -544,7 +544,7 @@
                                                 FontSize="10.5"
                                                 Style="{StaticResource CozyButton}"
                                                 Click="BtnFloatingStartPillToggle_Click"
-                                                ToolTip="Toggle floating ClearGlass Desktop Start + Volume Pill" />
+                                                ToolTip="Toggle floating Desktop Start + Volume Pill" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

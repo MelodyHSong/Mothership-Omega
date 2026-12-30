@@ -989,7 +989,7 @@ public partial class MainWindow : Window
             {
                 _themes.ReloadAll(theme.Id, notify: true);
                 _db.SetSetting("theme", theme.Id);
-                UpdateStatusBar($"✨ Forged & applied '{theme.Name}' ClearGlass theme");
+                UpdateStatusBar($"✨ Forged & applied '{theme.Name}' theme");
             };
             CaptureHost.Content = _captureView;
         }

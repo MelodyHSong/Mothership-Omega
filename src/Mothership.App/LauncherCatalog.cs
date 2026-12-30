@@ -360,7 +360,7 @@ public sealed class LauncherCatalog
 
         if (_openSnapshotBay is not null)
         {
-            entries.Add(new("bay:snapshot", "Bay", "📸 Snapshot & Color Lab", "Region snip, full-screen capture, annotate, desktop eyedropper & ClearGlass theme generator",
+            entries.Add(new("bay:snapshot", "Bay", "📸 Snapshot & Color Lab", "Region snip, full-screen capture, annotate, desktop eyedropper & theme generator",
                 () => _openSnapshotBay("snap", false, false)));
             entries.Add(new("capture:snip", "Tool", "✂ Region Snip (Snapshot)", "Capture any screen region across monitors with quick annotations",
                 () => _openSnapshotBay("snap", true, false)));

@@ -4,6 +4,14 @@ All notable changes to **Møthership Ω** by **Paper Saucer Softworks** (a divis
 
 ---
 
+## [1.4.1] — 2026-12-29
+
+### Polish
+- Trimmed redundant "ClearGlass" phrasing from UI tooltips, checkboxes, onboarding copy, and Settings descriptions for cleaner, crisper copy.
+- Renamed `Invoke-MshipForge` parameter `$Profile` → `$Tier` (with `[Alias("Profile")]`) to eliminate PSScriptAnalyzer's automatic-variable warning.
+
+---
+
 ## [1.4.0] — 2026-12-29
 
 ### Added — Full Windows File Explorer Replacement (`Mothership.Explorer`)

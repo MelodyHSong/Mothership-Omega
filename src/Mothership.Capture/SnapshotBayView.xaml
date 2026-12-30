@@ -74,7 +74,7 @@
 
                 <TextBlock x:Name="TxtStatus"
                            DockPanel.Dock="Right"
-                           Text="Ready — capture a region, sample any pixel, or extract a ClearGlass theme"
+                           Text="Ready — capture a region, sample any pixel, or extract a theme"
                            FontFamily="{DynamicResource FontMono}"
                            FontSize="10"
                            Foreground="{DynamicResource BrushTextMuted}"
@@ -193,7 +193,7 @@
                                      Padding="7,3"
                                      FontSize="11.5"
                                      Margin="0,0,6,0" />
-                            <Button x:Name="BtnGenTheme" Content="✨ Generate ClearGlass Theme" Style="{StaticResource CapAccentBtn}" IsEnabled="False" Click="BtnGenTheme_Click" />
+                            <Button x:Name="BtnGenTheme" Content="✨ Generate Theme" Style="{StaticResource CapAccentBtn}" IsEnabled="False" Click="BtnGenTheme_Click" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -232,7 +232,7 @@
                         Padding="10,5"
                         Margin="0,8,0,0">
                     <TextBlock x:Name="TxtColorLabHint"
-                               Text="Drop any PNG/JPG onto this Bay, sample your Windows wallpaper, or click '💧 Pick Desktop Pixel' to inspect WCAG contrast &amp; forge a live ClearGlass theme."
+                               Text="Drop any PNG/JPG onto this Bay, sample your Windows wallpaper, or click '💧 Pick Desktop Pixel' to inspect WCAG contrast &amp; forge a live theme."
                                FontFamily="{DynamicResource FontMono}"
                                FontSize="10"
                                Foreground="{DynamicResource BrushTextMuted}"

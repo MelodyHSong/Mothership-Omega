@@ -1,10 +1,10 @@
 ﻿; ==============================================================================
-; Møthership Ω v1.4.0 — Inno Setup 6 Windows Installer Script
+; Møthership Ω v1.4.1 — Inno Setup 6 Windows Installer Script
 ; Author: Melody H. Song / Cassiopeia Studios
 ; ==============================================================================
 
 #define MyAppName "Møthership Ω"
-#define MyAppVersion "1.4.0"
+#define MyAppVersion "1.4.1"
 #define MyAppPublisher "Paper Saucer Softworks, a division of Cassiopeia Studios"
 #define MyAppURL "https://papersaucer.com"
 #define MyAppSupportURL "https://github.com/melodyhsong"

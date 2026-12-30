@@ -127,7 +127,7 @@
                     <!-- Wallpaper-Adaptive ClearGlass Harmonizer -->
                     <WrapPanel Margin="0,0,0,10">
                         <CheckBox x:Name="ChkWallpaperAdaptive"
-                                  Content="🌌 Wallpaper-Adaptive ClearGlass Tint (auto-harmonizes with Windows wallpaper)"
+                                  Content="🌌 Wallpaper-Adaptive Tint (auto-harmonizes with Windows wallpaper)"
                                   VerticalAlignment="Center"
                                   Click="AppearanceCheck_Changed" />
                         <Button Content="↻ Re-Sample Wallpaper"
@@ -499,8 +499,8 @@
                                    Foreground="{DynamicResource BrushAccentSecondary}"
                                    VerticalAlignment="Center" />
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="+ Web Widget" Style="{StaticResource SetAccentBtn}" Padding="9,3" FontSize="11" Margin="0,0,5,0" Click="BtnNewWebWidget_Click" ToolTip="Scaffold a new HTML/CSS/JS ClearGlass widget and open it in Forge" />
-                            <Button Content="+ Script Widget" Style="{StaticResource SetBtn}" Padding="9,3" FontSize="11" Margin="0,0,5,0" Click="BtnNewScriptWidget_Click" ToolTip="Scaffold a new PowerShell native ClearGlass widget and open it in Forge" />
+                            <Button Content="+ Web Widget" Style="{StaticResource SetAccentBtn}" Padding="9,3" FontSize="11" Margin="0,0,5,0" Click="BtnNewWebWidget_Click" ToolTip="Scaffold a new HTML/CSS/JS widget and open it in Forge" />
+                            <Button Content="+ Script Widget" Style="{StaticResource SetBtn}" Padding="9,3" FontSize="11" Margin="0,0,5,0" Click="BtnNewScriptWidget_Click" ToolTip="Scaffold a new PowerShell native widget and open it in Forge" />
                             <Button Content="📂 Folder" Style="{StaticResource SetBtn}" Padding="8,3" FontSize="11" Margin="0,0,5,0" Click="BtnOpenCustomWidgetsFolder_Click" ToolTip="Open widgets/custom/ to drop in third-party widgets" />
                             <Button Content="↻" Style="{StaticResource SetBtn}" Padding="7,3" FontSize="11" Click="BtnRescanCustomWidgets_Click" ToolTip="Rescan widgets/custom/" />
                         </StackPanel>
@@ -529,12 +529,12 @@
                                 Style="{StaticResource SetAccentBtn}"
                                 HorizontalAlignment="Right"
                                 Click="BtnPreviewSnapZones_Click"
-                                ToolTip="Preview your ClearGlass Docking Zones on the active monitor" />
+                                ToolTip="Preview your Docking Zones on the active monitor" />
                     </DockPanel>
 
                     <WrapPanel Margin="0,0,0,6">
                         <CheckBox x:Name="ChkSnapZones"
-                                  Content="Enable Shift + Drag ClearGlass Snap Zones across all Windows apps (0% idle CPU)"
+                                  Content="Enable Shift + Drag Snap Zones across all Windows apps (0% idle CPU)"
                                   VerticalAlignment="Center"
                                   Click="AppearanceCheck_Changed" />
                     </WrapPanel>
@@ -605,7 +605,7 @@
                                 ToolTip="Preview or re-run the 3-step cozy onboarding wizard" />
                     </DockPanel>
 
-                    <TextBlock Text="Bundle your custom ClearGlass themes, watermarks, sidebar shortcuts, audio profiles, routines, and desktop widget configs into a single portable archive."
+                    <TextBlock Text="Bundle your custom themes, watermarks, sidebar shortcuts, audio profiles, routines, and desktop widget configs into a single portable archive."
                                FontSize="11.5"
                                Foreground="{DynamicResource BrushTextSecondary}"
                                TextWrapping="Wrap"
@@ -680,7 +680,7 @@
                             </DockPanel>
 
                             <CheckBox x:Name="ChkCheckUpdatesOnLaunch"
-                                      Content="🛸 Check for updates on launch and show ClearGlass toast when a new version is available"
+                                      Content="🛸 Check for updates on launch and show a toast notification when a new version is available"
                                       FontSize="11"
                                       Margin="0,2,0,0"
                                       Click="ChkCheckUpdatesOnLaunch_Click" />
