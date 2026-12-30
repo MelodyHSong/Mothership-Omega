@@ -5,7 +5,7 @@ namespace Mothership.Explorer;
 
 public static class ExplorerService
 {
-    public static List<ExplorerEntry> ListDirectory(string path, MothershipDatabase? db = null)
+    public static List<ExplorerEntry> ListDirectory(string path, MothershipDatabase? db = null, bool showHidden = false)
     {
         var entries = new List<ExplorerEntry>();
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
@@ -17,7 +17,9 @@ public static class ExplorerService
         {
             IgnoreInaccessible = true,
             ReturnSpecialDirectories = false,
-            AttributesToSkip = FileAttributes.System,
+            AttributesToSkip = showHidden
+                ? FileAttributes.System
+                : (FileAttributes.System | FileAttributes.Hidden),
         };
 
         var di = new DirectoryInfo(path);
@@ -104,7 +106,32 @@ public static class ExplorerService
         return parts;
     }
 
-    public static List<FavoriteItem> LoadFavorites()
+    public static List<ExplorerEntry> SortEntries(
+        IEnumerable<ExplorerEntry> source,
+        ExplorerSortColumn column,
+        bool ascending)
+    {
+        // Always keep folders grouped before files (Windows Explorer standard)
+        var dirs = source.Where(e => e.IsDirectory);
+        var files = source.Where(e => !e.IsDirectory);
+
+        IEnumerable<ExplorerEntry> Order(IEnumerable<ExplorerEntry> seq) => (column, ascending) switch
+        {
+            (ExplorerSortColumn.Name, true) => seq.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase),
+            (ExplorerSortColumn.Name, false) => seq.OrderByDescending(e => e.Name, StringComparer.OrdinalIgnoreCase),
+            (ExplorerSortColumn.Type, true) => seq.OrderBy(e => e.TypeLabel, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase),
+            (ExplorerSortColumn.Type, false) => seq.OrderByDescending(e => e.TypeLabel, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase),
+            (ExplorerSortColumn.Size, true) => seq.OrderBy(e => e.SizeBytes).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase),
+            (ExplorerSortColumn.Size, false) => seq.OrderByDescending(e => e.SizeBytes).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase),
+            (ExplorerSortColumn.Modified, true) => seq.OrderBy(e => e.ModifiedLocal).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase),
+            (ExplorerSortColumn.Modified, false) => seq.OrderByDescending(e => e.ModifiedLocal).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase),
+            _ => seq.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase),
+        };
+
+        return [.. Order(dirs), .. Order(files)];
+    }
+
+    public static List<FavoriteItem> LoadFavorites(MothershipDatabase? db = null)
     {
         var items = new List<FavoriteItem>();
 
@@ -113,6 +140,19 @@ public static class ExplorerService
         AddIfExists(items, "Quick Access", "Desktop", Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
         AddIfExists(items, "Quick Access", "Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
         AddIfExists(items, "Quick Access", "Downloads", Path.Combine(userProfile, "Downloads"));
+        AddIfExists(items, "Quick Access", "Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+        AddIfExists(items, "Quick Access", "Music", Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
+        AddIfExists(items, "Quick Access", "Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos));
+        items.Add(new FavoriteItem("Quick Access", "Recycle Bin", "shell:RecycleBinFolder", IsShellCommand: true));
+
+        if (db is not null)
+        {
+            foreach (var (folderPath, label) in db.GetPinnedFolders())
+            {
+                if (Directory.Exists(folderPath))
+                    items.Add(new FavoriteItem("Pinned", label, folderPath, IsPinnedCustom: true));
+            }
+        }
 
         foreach (var proj in WorkspaceDataLoader.LoadDockedProjects())
         {

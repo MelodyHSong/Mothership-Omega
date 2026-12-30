@@ -897,6 +897,35 @@ public partial class App : Application
 
                 db.ClearItemTag(docRenamed);
                 lines.Add($"ExplorerP1: uniqueFolder={Path.GetFileName(f2) == "Alpha (2)"} caseRename={Path.GetFileName(docRenamed) == "NOTES.md"} tagMigrated={tagMigrated} undoRen={undoRenOk} dup={dupOk} undoDup={undoDupOk} clipCut={clipOk} permDel={permOk}");
+
+                // v1.4 Explorer Phase 2: Hidden filtering, Sorting, ZIP Compress/Extract, Folder Size & Quick Access Pin
+                var hiddenFile = Path.Combine(tmpEx, ".secret.txt");
+                File.WriteAllText(hiddenFile, "hidden content");
+                File.SetAttributes(hiddenFile, FileAttributes.Hidden);
+                var listNoHidden = ExplorerService.ListDirectory(tmpEx, db, showHidden: false);
+                var listWithHidden = ExplorerService.ListDirectory(tmpEx, db, showHidden: true);
+                bool hiddenFilterOk = !listNoHidden.Any(x => x.Name == ".secret.txt") &&
+                                      listWithHidden.Any(x => x.Name == ".secret.txt" && x.IsHidden);
+
+                var bigFile = Path.Combine(tmpEx, "z_big.bin");
+                File.WriteAllBytes(bigFile, new byte[4096]);
+                var allForSort = ExplorerService.ListDirectory(tmpEx, db, showHidden: false);
+                var sortedSizeDesc = ExplorerService.SortEntries(allForSort, ExplorerSortColumn.Size, ascending: false);
+                bool sortOk = sortedSizeDesc.Count >= 3 && sortedSizeDesc[0].IsDirectory && sortedSizeDesc.First(x => !x.IsDirectory).Name == "z_big.bin";
+
+                var zipPath = await ExplorerFileOps.CompressToZipAsync([f1, bigFile], tmpEx);
+                var (extDest, extCount) = await ExplorerFileOps.ExtractZipAsync(zipPath, tmpEx, createSubfolder: true);
+                bool zipOk = File.Exists(zipPath) && Directory.Exists(extDest) && extCount >= 1;
+
+                var (fBytes, fFiles, fDirs) = await ExplorerFileOps.ComputeFolderSizeAsync(tmpEx);
+                bool sizeCalcOk = fBytes >= 4096 && fFiles >= 3;
+
+                db.PinFolder(f1, "ProbePin");
+                bool pinnedOk = db.GetPinnedFolders().Any(p => p.FolderPath.Equals(f1.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+                db.UnpinFolder(f1);
+                bool unpinnedOk = !db.GetPinnedFolders().Any(p => p.FolderPath.Equals(f1.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+
+                lines.Add($"ExplorerP2: hiddenFilter={hiddenFilterOk} sortFoldersFirst={sortOk} zipRoundtrip={zipOk} (ext={extCount}) sizeCalc={sizeCalcOk} ({fBytes}B,{fFiles}f,{fDirs}d) pin={pinnedOk && unpinnedOk}");
             }
             finally
             {

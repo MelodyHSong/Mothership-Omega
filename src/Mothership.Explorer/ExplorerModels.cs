@@ -5,10 +5,26 @@ using System.Windows.Media;
 
 namespace Mothership.Explorer;
 
+public enum ExplorerViewMode
+{
+    List,
+    Grid,
+    Columns,
+}
+
+public enum ExplorerSortColumn
+{
+    Name,
+    Type,
+    Size,
+    Modified,
+}
+
 public sealed class ExplorerEntry : INotifyPropertyChanged
 {
     private bool _isCut;
     private ImageSource? _thumbnail;
+    private ImageSource? _largeIcon;
 
     public required string Name { get; init; }
     public required string FullPath { get; init; }
@@ -36,6 +52,18 @@ public sealed class ExplorerEntry : INotifyPropertyChanged
 
     public double DisplayOpacity => _isCut ? 0.48 : (IsHidden ? 0.68 : 1.0);
 
+    public ImageSource? LargeIcon
+    {
+        get => _largeIcon;
+        set
+        {
+            if (ReferenceEquals(_largeIcon, value)) return;
+            _largeIcon = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GridPreviewSource));
+        }
+    }
+
     public ImageSource? Thumbnail
     {
         get => _thumbnail;
@@ -49,7 +77,7 @@ public sealed class ExplorerEntry : INotifyPropertyChanged
         }
     }
 
-    public ImageSource? GridPreviewSource => _thumbnail ?? Icon;
+    public ImageSource? GridPreviewSource => _thumbnail ?? _largeIcon ?? Icon;
     public bool HasCustomThumbnail => _thumbnail is not null;
 
     public string TagName { get; set; } = "";

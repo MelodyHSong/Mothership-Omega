@@ -23,10 +23,16 @@ public static class ShellInteropService
     /// <summary>
     /// Extracts the native Windows HICON for a file or folder. Caller must destroy with DestroyIcon().
     /// </summary>
-    public static unsafe nint ExtractSmallIconHandle(string path, bool isDirectory)
+    public static unsafe nint ExtractSmallIconHandle(string path, bool isDirectory) =>
+        ExtractIconHandle(path, isDirectory, large: false);
+
+    public static unsafe nint ExtractLargeIconHandle(string path, bool isDirectory) =>
+        ExtractIconHandle(path, isDirectory, large: true);
+
+    private static unsafe nint ExtractIconHandle(string path, bool isDirectory, bool large)
     {
         var shfi = new SHFILEINFOW();
-        var flags = SHGFI_FLAGS.SHGFI_ICON | SHGFI_FLAGS.SHGFI_SMALLICON;
+        var flags = SHGFI_FLAGS.SHGFI_ICON | (large ? SHGFI_FLAGS.SHGFI_LARGEICON : SHGFI_FLAGS.SHGFI_SMALLICON);
         uint attrs = 0;
 
         if (!File.Exists(path) && !Directory.Exists(path))

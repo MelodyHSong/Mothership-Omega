@@ -1,5 +1,7 @@
 using System.Collections.Specialized;
+using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 using System.Windows;
 using Mothership.Core;
@@ -437,5 +439,164 @@ public static class ExplorerFileOps
             return (true, $"Partially undid {record.Description} ({errors.Count} notice(s))", selectPaths);
 
         return (false, errors.Count > 0 ? string.Join(" • ", errors) : $"Nothing to undo for {record.Description}", selectPaths);
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 2: BUILT-IN ZIP COMPRESSION / EXTRACTION, OPEN WITH & FOLDER SIZE
+    // ------------------------------------------------------------------
+    public static Task<string> CompressToZipAsync(IEnumerable<string> paths, string destDir, CancellationToken ct = default)
+    {
+        var items = paths
+            .Where(p => !string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p)))
+            .Select(p => Path.GetFullPath(p).TrimEnd('\\'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (items.Count == 0)
+            throw new ArgumentException("No valid files or folders selected to compress.");
+
+        var baseName = items.Count == 1
+            ? (Directory.Exists(items[0]) ? Path.GetFileName(items[0]) : Path.GetFileNameWithoutExtension(items[0]))
+            : "Archive";
+        if (string.IsNullOrWhiteSpace(baseName)) baseName = "Archive";
+
+        var zipPath = MakeUniquePath(destDir, $"{baseName}.zip", isDirectory: false);
+
+        return Task.Run(() =>
+        {
+            using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+            foreach (var item in items)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (File.Exists(item))
+                {
+                    archive.CreateEntryFromFile(item, Path.GetFileName(item), CompressionLevel.Optimal);
+                }
+                else if (Directory.Exists(item))
+                {
+                    var rootName = Path.GetFileName(item);
+                    var dirOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true };
+                    bool anyEntry = false;
+                    foreach (var file in Directory.EnumerateFiles(item, "*", dirOpts))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var rel = Path.GetRelativePath(item, file).Replace('\\', '/');
+                        archive.CreateEntryFromFile(file, $"{rootName}/{rel}", CompressionLevel.Optimal);
+                        anyEntry = true;
+                    }
+                    if (!anyEntry)
+                        archive.CreateEntry($"{rootName}/");
+                }
+            }
+            return zipPath;
+        }, ct);
+    }
+
+    public static Task<(string DestFolder, int ExtractedCount)> ExtractZipAsync(
+        string zipPath,
+        string targetDirectory,
+        bool createSubfolder,
+        CancellationToken ct = default)
+    {
+        if (!File.Exists(zipPath))
+            throw new FileNotFoundException("ZIP archive not found.", zipPath);
+
+        var destRoot = createSubfolder
+            ? MakeUniquePath(targetDirectory, Path.GetFileNameWithoutExtension(zipPath) is { Length: > 0 } s ? s : "Extracted", isDirectory: true)
+            : targetDirectory;
+
+        return Task.Run(() =>
+        {
+            Directory.CreateDirectory(destRoot);
+            var fullRoot = Path.GetFullPath(destRoot).TrimEnd('\\') + "\\";
+            int count = 0;
+
+            using var archive = ZipFile.OpenRead(zipPath);
+            foreach (var entry in archive.Entries)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (string.IsNullOrEmpty(entry.FullName)) continue;
+
+                var destPath = Path.GetFullPath(Path.Combine(destRoot, entry.FullName));
+                // Zip-Slip guard
+                if (!destPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
+                {
+                    Directory.CreateDirectory(destPath);
+                    continue;
+                }
+
+                var parent = Path.GetDirectoryName(destPath);
+                if (!string.IsNullOrEmpty(parent))
+                    Directory.CreateDirectory(parent);
+
+                var finalPath = File.Exists(destPath)
+                    ? MakeUniquePath(parent ?? destRoot, Path.GetFileName(destPath), isDirectory: false)
+                    : destPath;
+
+                entry.ExtractToFile(finalPath, overwrite: false);
+                count++;
+            }
+
+            return (destRoot, count);
+        }, ct);
+    }
+
+    public static void ShowOpenWithDialog(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo("rundll32.exe", $"shell32.dll,OpenAs_RunDLL \"{filePath}\"")
+            {
+                UseShellExecute = true,
+            });
+        }
+        catch { }
+    }
+
+    public static Task<(long TotalBytes, int FileCount, int FolderCount)> ComputeFolderSizeAsync(
+        string folderPath,
+        CancellationToken ct = default)
+    {
+        return Task.Run(() =>
+        {
+            long bytes = 0;
+            int files = 0;
+            int folders = 0;
+            if (!Directory.Exists(folderPath))
+                return (0L, 0, 0);
+
+            var stack = new Stack<string>();
+            stack.Push(folderPath);
+            var opts = new EnumerationOptions { IgnoreInaccessible = true, ReturnSpecialDirectories = false };
+
+            while (stack.Count > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                var cur = stack.Pop();
+                try
+                {
+                    foreach (var f in new DirectoryInfo(cur).EnumerateFiles("*", opts))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        bytes += f.Length;
+                        files++;
+                    }
+                    foreach (var d in new DirectoryInfo(cur).EnumerateDirectories("*", opts))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if ((d.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                        folders++;
+                        stack.Push(d.FullName);
+                    }
+                }
+                catch { }
+            }
+
+            return (bytes, files, folders);
+        }, ct);
     }
 }
