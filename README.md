@@ -1,6 +1,6 @@
 # `Ω >_` Møthership Ω
 
-> A quiet orbital bridge for Windows — file explorer, CRT terminal, script workbench, video deck, and 13 utility bays inside one translucent desktop hull. Built on `.NET 10`.
+> A quiet orbital bridge for Windows — file explorer, CRT terminal, script workbench, video deck, and 14 utility bays inside one translucent desktop hull. Built on `.NET 10`.
 
 ---
 
@@ -9,7 +9,7 @@
 - **File Explorer (`List` | `Grid` | `Columns`)** — Tabbed and dual-pane navigation with `Ctrl+Wheel` thumbnail zoom, native Windows clipboard (`Ctrl+C/X/V`), `Ctrl+Z` undo, ZIP compress/extract, Batch Rename (`Ctrl+Shift+R`), SHA-256/MD5 checksum verification, color tags, and `Space` Quick-Peek.
 - **Terminal & Holodeck** — Multi-tab ConPTY console (`PS 7`, `PS 5.1`, `Python`, `CMD`) with optional CRT bloom, clickable links, and **Holodeck** — a toggleable link & local video player with curved CRT screen mode and floating picture-in-picture.
 - **Forge** — Workspace tree, multi-file tabs, syntax highlighting, live Git panel (branches, diffs, stash, pull/push), Markdown preview, and 1-click script execution.
-- **13 Command Bays (`✦ Bays ▾`)** — **Journal**, **Snooper**, **Sweeper**, **Audio Deck**, **Jiggler**, **Purge**, **Lexicon**, **Inspector** (3D, images, fonts, audio, Markdown, HTML/SVG, PDF, DOCX/ODT/EPUB/RTF, CSV/ZIP/Hex), **Snapshot & Color Lab**, **Alchemy** (batch image & texture lab), **Prism** (chained crypto, encoding & code formatter), **Routines**, and **Impact Map**.
+- **14 Command Bays (`✦ Bays ▾`)** — **Journal**, **Snooper**, **Sweeper**, **Audio Deck**, **Jiggler**, **Purge**, **Lexicon**, **Inspector** (3D, images, fonts, audio, Markdown, HTML/SVG, PDF, DOCX/ODT/EPUB/RTF, CSV/ZIP/Hex), **Snapshot & Color Lab**, **Alchemy** (batch image & texture lab), **Prism** (chained crypto, encoding & code formatter), **Glyphs** (character map, kaomoji & special ASCII), **Routines**, and **Impact Map**.
 - **Helm & Desktop Tools** — `Alt+Space` command launcher (apps, files, calculator, color & unit conversions), `Ctrl+Shift+V` clipboard vault, `Shift+Drag` window snap zones, desktop widgets (built-in and sideloaded), and quiet launch update checks.
 
 ---

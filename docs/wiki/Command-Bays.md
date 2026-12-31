@@ -15,7 +15,7 @@ Accessible from the top bar (`⚒ Forge`) or by right-clicking any file/folder i
 
 ---
 
-## ✦ The 13 Command Bays (`✦ Bays ▾`)
+## ✦ The 14 Command Bays (`✦ Bays ▾`)
 
 ### ☆ Journal
 Markdown and plain-text notebook stored in `%LOCALAPPDATA%\MothershipOmega\notes`. Supports pinned notes, instant search, live autosave, and built-in **Read Aloud** voice narration (`Ctrl+Space`).
@@ -67,6 +67,13 @@ Independent 3-column transform pipeline with 47 chainable operations, Quick Pres
 - **Encoding & Compression:** `Base64`, `Base64URL`, `Hex`, `Binary`, `URL`, `HTML Entities`, `Unicode \uXXXX`, `JWT` decoder (header/payload/expiry), `GZip` compress/decompress.
 - **Code Tidy:** `JSON` (Prettify, Minify, Sort Keys), `XML / XAML` (Prettify, Minify), `HTML Tidy`, `CSS` (Tidy, Minify), `JS / C-Style Tidy`, `SQL Prettify`.
 - **Text & Regex:** Regex Extract, Regex Find & Replace, Sort, Deduplicate, Reverse, Trim/Normalize, and Byte/Word Telemetry.
+
+### ✦ Glyphs
+Native character map, kaomoji library, and special ASCII picker:
+- **Symbols & Scripts:** Cosmic/stars, arrows & keycaps, box-drawing & block elements, math/technical operators, currency & marks, European Latin accents, Greek & Cyrillic, and full Hiragana/Katakana charts.
+- **Kaomoji & Special ASCII:** 130+ kaomoji sorted into 12 moods plus ready-to-copy ASCII dividers, borders, badges, and mini art.
+- **Unicode Block Browser:** Inspect 28 Unicode ranges or jump straight to any `U+XXXX` codepoint in any installed Windows font (`Ctrl+Scroll` resizes tiles).
+- **Inspector & Compose Bar:** Single-click copies and updates clickable metadata chips (`U+`, HTML, `\u`, CSS, UTF-8); double-click appends to the Compose bar with Unicode text styles (`Bold`, `Italic`, `Monospace`, `Double-Struck`, `Fullwidth`, `Circled`, `Small Caps`, `Superscript`, `Upside Down`), SQLite Favorites/Recent, and direct send to Terminal or Forge.
 
 ### ⏱️ Routines
 One-click Workspace Scenes that apply a Theme, Audio Profile, Explorer & Forge folders, Holodeck stream, Jiggler state, Focus timer, and custom apps/URLs together.

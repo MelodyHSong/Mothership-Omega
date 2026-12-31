@@ -84,6 +84,7 @@ run.bat --inspector [file]    :: Inspector Workstation (aliases: --viewer, --pre
 run.bat --capture             :: Snapshot Studio (aliases: --color, --eyedropper)
 run.bat --alchemy             :: Alchemy Texture & Image Batch Lab
 run.bat --prism               :: Prism Crypto, Encoding & Code Formatter (alias: --cipher)
+run.bat --glyphs              :: Glyphs Character Map, Kaomoji & ASCII (aliases: --charmap, --kaomoji)
 run.bat --routines            :: Routines (Workspace Scenes)
 run.bat --forge               :: Forge Workbench
 run.bat --settings            :: Settings Studio

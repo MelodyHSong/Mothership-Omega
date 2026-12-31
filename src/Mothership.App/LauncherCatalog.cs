@@ -47,6 +47,7 @@ public sealed class LauncherCatalog
     private readonly Action? _openHolodeck;
     private readonly Action? _openAlchemyBay;
     private readonly Action? _openPrismBay;
+    private readonly Action? _openGlyphsBay;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
@@ -86,7 +87,8 @@ public sealed class LauncherCatalog
         Action? openPortRadar = null,
         Action? openHolodeck = null,
         Action? openAlchemyBay = null,
-        Action? openPrismBay = null)
+        Action? openPrismBay = null,
+        Action? openGlyphsBay = null)
     {
         _themes = themes;
         _db = db;
@@ -114,6 +116,7 @@ public sealed class LauncherCatalog
         _openHolodeck = openHolodeck;
         _openAlchemyBay = openAlchemyBay;
         _openPrismBay = openPrismBay;
+        _openGlyphsBay = openGlyphsBay;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -377,6 +380,12 @@ public sealed class LauncherCatalog
         {
             entries.Add(new("bay:prism", "Bay", "🧰 Prism — Crypto, Encoding & Code Tidy", "AES-256-GCM, SHA/MD5/HMAC, Base64/Hex/JWT/GZip, JSON/XML/HTML/CSS/JS/SQL Tidy",
                 () => _openPrismBay()));
+        }
+
+        if (_openGlyphsBay is not null)
+        {
+            entries.Add(new("bay:glyphs", "Bay", "✦ Glyphs — Character Map, Kaomoji & ASCII", "Symbols, 130+ kaomoji, box-drawing & ASCII dividers, Unicode blocks & styled text",
+                () => _openGlyphsBay()));
         }
 
         if (_openSnapshotBay is not null)

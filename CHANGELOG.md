@@ -11,6 +11,7 @@ Notable changes to **Møthership Ω** by **Paper Saucer Softworks** (a division 
 - **Expanded Inspector Workstation:** Added rendered previews and telemetry for Markdown (`.md`), Word (`.docx`), OpenDocument (`.odt`), E-Books (`.epub`), HTML/SVG, PDF, and RTF — with a Rendered / Source toggle and text copy.
 - **🧪 Alchemy (Image & Texture Lab):** Batch image converter and resizer with power-of-2 presets (128–2048px, square, scale, custom), PNG/JPG/BMP/TIFF and multi-size `.ico` output, EXIF stripping, grayscale, invert, flip, and rotation. Integrated with Explorer right-click (`Send to Alchemy`).
 - **🧰 Prism (Crypto, Encoding & Code Formatter):** 3-column transform pipeline with 47 chainable operations across encryption & hashing (`AES-256-GCM`, `HMAC-SHA256`, `SHA`, `MD5`, `XOR`, ciphers, password/UUID), encoding & compression (`Base64`, `Hex`, `Binary`, `URL`, `HTML`, `Unicode`, `JWT`, `GZip`), code formatting (`JSON`, `XML/XAML`, `HTML`, `CSS`, `JS/C-Style`, `SQL`), and text/regex utilities.
+- **✦ Glyphs (Character Map, Kaomoji & Special ASCII):** Curated symbol picker, 130+ kaomoji across 12 moods, ASCII dividers/borders/mini art, 28-block Unicode browser with `U+XXXX` jump, live font preview, glyph inspector chips (`U+`, HTML, `\u`, CSS, UTF-8), SQLite Favorites & Recent history, and a Compose bar with Unicode text styles and direct Terminal/Forge send.
 - **Ship's Manual Wiki (`docs/wiki/`):** Concise, space-themed reference documentation covering every bay, shortcut, CLI flag, widget format, and architecture note.
 
 ---

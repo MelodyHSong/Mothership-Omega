@@ -65,6 +65,7 @@ public partial class MainWindow : Window
     private SnapshotBayView? _captureView;
     private AlchemyBayView? _alchemyView;
     private PrismBayView? _prismView;
+    private GlyphsBayView? _glyphsView;
     private RoutinesView? _routinesView;
     private QuickLookWindow? _quickLookWindow;
     private HolodeckControl? _holodeck;
@@ -376,6 +377,13 @@ public partial class MainWindow : Window
         ShowAndFocus();
         EnsurePrismView();
         ApplyLayoutMode("prism");
+    }
+
+    public void OpenGlyphsBay()
+    {
+        ShowAndFocus();
+        EnsureGlyphsView();
+        ApplyLayoutMode("glyphs");
     }
 
     public void OpenRoutinesBay()
@@ -1051,6 +1059,18 @@ public partial class MainWindow : Window
         return _prismView;
     }
 
+    private GlyphsBayView EnsureGlyphsView()
+    {
+        if (_glyphsView is null)
+        {
+            _glyphsView = new GlyphsBayView(_db);
+            _glyphsView.SendToTerminalRequested += (_, text) => PasteTextToActiveTerminal(text);
+            _glyphsView.InsertInForgeRequested += (_, text) => InsertTextInForge(text);
+            GlyphsHost.Content = _glyphsView;
+        }
+        return _glyphsView;
+    }
+
     private RoutinesView EnsureRoutinesView()
     {
         if (_routinesView is null)
@@ -1135,6 +1155,7 @@ public partial class MainWindow : Window
             "capture" => "capture",
             "alchemy" => "alchemy",
             "prism" => "prism",
+            "glyphs" => "glyphs",
             "routines" => "routines",
             "impact" => "impact",
             "editor" => "editor",
@@ -1149,7 +1170,7 @@ public partial class MainWindow : Window
         BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
         BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
-        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "alchemy" or "prism" or "routines" or "impact" ? accent : cozy;
+        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "alchemy" or "prism" or "glyphs" or "routines" or "impact" ? accent : cozy;
         BtnBays.Content = _layoutMode switch
         {
             "notes" => "☆ Journal ▾",
@@ -1163,6 +1184,7 @@ public partial class MainWindow : Window
             "capture" => "📸 Snapshot ▾",
             "alchemy" => "🧪 Alchemy ▾",
             "prism" => "🧰 Prism ▾",
+            "glyphs" => "✦ Glyphs ▾",
             "routines" => "⏱️ Routines ▾",
             "impact" => "📊 Impact ▾",
             _ => "✦ Bays ▾",
@@ -1182,6 +1204,7 @@ public partial class MainWindow : Window
         CaptureHost.Visibility = _layoutMode == "capture" ? Visibility.Visible : Visibility.Collapsed;
         AlchemyHost.Visibility = _layoutMode == "alchemy" ? Visibility.Visible : Visibility.Collapsed;
         PrismHost.Visibility = _layoutMode == "prism" ? Visibility.Visible : Visibility.Collapsed;
+        GlyphsHost.Visibility = _layoutMode == "glyphs" ? Visibility.Visible : Visibility.Collapsed;
         RoutinesHost.Visibility = _layoutMode == "routines" ? Visibility.Visible : Visibility.Collapsed;
         ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
         DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
@@ -1209,6 +1232,8 @@ public partial class MainWindow : Window
             EnsureAlchemyView();
         else if (_layoutMode == "prism")
             EnsurePrismView();
+        else if (_layoutMode == "glyphs")
+            EnsureGlyphsView();
         else if (_layoutMode == "routines")
             EnsureRoutinesView().RefreshAll();
         else if (_layoutMode == "impact")
@@ -1239,7 +1264,7 @@ public partial class MainWindow : Window
             TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Visible;
             TerminalPanel.Visibility = Visibility.Visible;
-            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "alchemy" or "prism" or "routines" ? 1.50 : 1.18, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "alchemy" or "prism" or "glyphs" or "routines" ? 1.50 : 1.18, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(8);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
@@ -1257,7 +1282,7 @@ public partial class MainWindow : Window
     {
         DeckExplorer.SetDualPane(enabled);
         BtnToggleDual.Style = (Style)Resources[enabled ? "AccentButton" : "CozyButton"];
-        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "alchemy" or "prism" or "routines" or "impact" or "editor" or "settings")
+        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "alchemy" or "prism" or "glyphs" or "routines" or "impact" or "editor" or "settings")
             ApplyLayoutMode("split");
         if (!_isInitializing)
         {
@@ -1973,6 +1998,7 @@ public partial class MainWindow : Window
     private void BtnBayCapture_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenSnapshotBay("snap"); }
     private void BtnBayAlchemy_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenAlchemyBay(); }
     private void BtnBayPrism_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenPrismBay(); }
+    private void BtnBayGlyphs_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenGlyphsBay(); }
     private void BtnBayRoutines_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenRoutinesBay(); }
     private void BtnBayImpact_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("impact"); }
 

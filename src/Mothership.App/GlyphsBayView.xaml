@@ -1,0 +1,408 @@
+<UserControl x:Class="Mothership.App.GlyphsBayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+    <UserControl.Resources>
+        <Style x:Key="GlBtn" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{DynamicResource RadiusControl}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushHover}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GlAccentBtn" TargetType="Button" BasedOn="{StaticResource GlBtn}">
+            <Setter Property="Background" Value="{DynamicResource BrushAccentPrimary}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushCanvasOpaque}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentPrimary}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="GlNavBtn" TargetType="Button" BasedOn="{StaticResource GlBtn}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Margin" Value="0,1" />
+        </Style>
+
+        <Style x:Key="GlChipBtn" TargetType="Button" BasedOn="{StaticResource GlBtn}">
+            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+            <Setter Property="Margin" Value="0,0,5,0" />
+        </Style>
+
+        <Style x:Key="GlBox" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource BrushCanvas}" />
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource BrushAccentPrimary}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource BrushPanel}"
+            BorderBrush="{DynamicResource BrushBorderSubtle}"
+            BorderThickness="1"
+            CornerRadius="{DynamicResource RadiusPanel}"
+            Padding="10">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Top Header Bar -->
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="✦ GLYPHS"
+                               FontFamily="{DynamicResource FontMono}"
+                               FontSize="12"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource BrushAccentPrimary}"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="TxtHeaderCount"
+                               Text="Character Map, Kaomoji &amp; ASCII"
+                               FontSize="11"
+                               Foreground="{DynamicResource BrushTextMuted}"
+                               Margin="8,0,0,0"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Search Input -->
+                <Grid Grid.Column="1" MaxWidth="360" HorizontalAlignment="Stretch" Margin="0,0,10,0">
+                    <TextBox x:Name="TxtSearch"
+                             Style="{StaticResource GlBox}"
+                             Padding="8,4,26,4"
+                             FontSize="11.5"
+                             TextChanged="TxtSearch_TextChanged"
+                             ToolTip="Search by name, mood, keyword, or hex codepoint (e.g. star, shrug, cat, box, U+2726)" />
+                    <TextBlock x:Name="TxtSearchPlaceholder"
+                               Text="Search symbols, kaomoji, ASCII, or U+XXXX..."
+                               FontSize="11"
+                               Foreground="{DynamicResource BrushTextMuted}"
+                               Margin="10,0,26,0"
+                               VerticalAlignment="Center"
+                               IsHitTestVisible="False" />
+                    <Button x:Name="BtnClearSearch"
+                            Content="✕"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,4,0"
+                            Width="20"
+                            Height="20"
+                            Padding="0"
+                            FontSize="10"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{DynamicResource BrushTextMuted}"
+                            Cursor="Hand"
+                            Visibility="Collapsed"
+                            Click="BtnClearSearch_Click" />
+                </Grid>
+
+                <!-- Font Preview + Size Controls -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Font:" FontSize="10.5" Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                    <ComboBox x:Name="ComboFont"
+                              Width="148"
+                              FontSize="11"
+                              Margin="0,0,10,0"
+                              SelectionChanged="ComboFont_SelectionChanged"
+                              ToolTip="Preview glyphs in any installed Windows font" />
+                    <TextBlock Text="Size:" FontSize="10.5" Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <Slider x:Name="SliderSize"
+                            Width="74"
+                            Minimum="14"
+                            Maximum="36"
+                            Value="22"
+                            TickFrequency="2"
+                            IsSnapToTickEnabled="True"
+                            VerticalAlignment="Center"
+                            ValueChanged="SliderSize_ValueChanged" />
+                    <TextBlock x:Name="TxtSizeLabel"
+                               Text="22pt"
+                               FontFamily="{DynamicResource FontMono}"
+                               FontSize="10.5"
+                               Foreground="{DynamicResource BrushTextSecondary}"
+                               Width="32"
+                               Margin="5,0,0,0"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Main 2-Column Body: Category Sidebar | Glyph Grid -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="178" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left Category Sidebar -->
+                <Border Grid.Column="0"
+                        Background="{DynamicResource BrushCanvas}"
+                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="6">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="CategoryRail">
+                            <TextBlock Text="QUICK ACCESS"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="9"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushAccentPrimary}"
+                                       Margin="6,2,4,4" />
+                            <Button x:Name="NavFavorites" Content="☆  Favorites" Style="{StaticResource GlNavBtn}" Tag="fav" Click="NavCategory_Click" />
+                            <Button x:Name="NavRecent" Content="🕒  Recent" Style="{StaticResource GlNavBtn}" Tag="recent" Click="NavCategory_Click" />
+
+                            <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="4,6" />
+                            <TextBlock Text="CHARACTERS &amp; SYMBOLS"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="9"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushAccentPrimary}"
+                                       Margin="6,2,4,4" />
+                            <Button Content="✦  Cosmic &amp; Stars" Style="{StaticResource GlNavBtn}" Tag="cat:Cosmic &amp; Stars" Click="NavCategory_Click" />
+                            <Button Content="→  Arrows &amp; Keys" Style="{StaticResource GlNavBtn}" Tag="cat:Arrows &amp; Keys" Click="NavCategory_Click" />
+                            <Button Content="╔  Box &amp; Shapes" Style="{StaticResource GlNavBtn}" Tag="cat:Box &amp; Shapes" Click="NavCategory_Click" />
+                            <Button Content="∑  Math &amp; Tech" Style="{StaticResource GlNavBtn}" Tag="cat:Math &amp; Tech" Click="NavCategory_Click" />
+                            <Button Content="¢  Currency &amp; Marks" Style="{StaticResource GlNavBtn}" Tag="cat:Currency &amp; Marks" Click="NavCategory_Click" />
+                            <Button Content="Á  Latin Accents" Style="{StaticResource GlNavBtn}" Tag="cat:Latin Accents" Click="NavCategory_Click" />
+                            <Button Content="Ω  Greek &amp; Cyrillic" Style="{StaticResource GlNavBtn}" Tag="cat:Greek &amp; Cyrillic" Click="NavCategory_Click" />
+                            <Button Content="あ  Hiragana &amp; Katakana" Style="{StaticResource GlNavBtn}" Tag="cat:Hiragana &amp; Katakana" Click="NavCategory_Click" />
+
+                            <Separator Background="{DynamicResource BrushBorderSubtle}" Margin="4,6" />
+                            <TextBlock Text="EXPRESSIONS &amp; ART"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="9"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushAccentSecondary}"
+                                       Margin="6,2,4,4" />
+                            <Button Content="(◕‿◕)  Kaomoji" Style="{StaticResource GlNavBtn}" Tag="kaomoji" Click="NavCategory_Click" />
+                            <Button Content="╔═╗  ASCII &amp; Dividers" Style="{StaticResource GlNavBtn}" Tag="ascii" Click="NavCategory_Click" />
+                            <Button Content="❖  Unicode Blocks" Style="{StaticResource GlNavBtn}" Tag="unicode" Click="NavCategory_Click" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+
+                <!-- Right Content Pane -->
+                <Border Grid.Column="2"
+                        Background="{DynamicResource BrushCanvas}"
+                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Sub-Filter Bar (Kaomoji Moods / ASCII Groups / Unicode Block Picker / Favorites Custom Add) -->
+                        <DockPanel x:Name="SubFilterBar" Grid.Row="0" Margin="0,0,0,8">
+                            <StackPanel x:Name="UnicodeBlockPanel" Orientation="Horizontal" Visibility="Collapsed" DockPanel.Dock="Left">
+                                <TextBlock Text="Block:" FontSize="11" Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <ComboBox x:Name="ComboUnicodeBlock"
+                                          Width="270"
+                                          FontSize="11"
+                                          SelectionChanged="ComboUnicodeBlock_SelectionChanged" />
+                            </StackPanel>
+
+                            <WrapPanel x:Name="SubChipPanel" Orientation="Horizontal" />
+
+                            <Button x:Name="BtnSaveCustomFav"
+                                    DockPanel.Dock="Right"
+                                    Content="+ Save Compose to Favorites"
+                                    Style="{StaticResource GlBtn}"
+                                    FontSize="10.5"
+                                    Visibility="Collapsed"
+                                    Click="BtnSaveCustomFav_Click"
+                                    ToolTip="Pin whatever is currently in the Compose box into your Favorites" />
+                        </DockPanel>
+
+                        <!-- Smooth Scrollable Tile Surface -->
+                        <ScrollViewer x:Name="GlyphScrollViewer"
+                                      Grid.Row="1"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      PreviewMouseWheel="GlyphScrollViewer_PreviewMouseWheel">
+                            <StackPanel>
+                                <TextBlock x:Name="TxtEmptyHint"
+                                           Text="No matching glyphs found."
+                                           FontSize="12"
+                                           Foreground="{DynamicResource BrushTextMuted}"
+                                           Margin="8,16"
+                                           Visibility="Collapsed" />
+                                <WrapPanel x:Name="GlyphGridPanel" Orientation="Horizontal" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Live Glyph Inspector Bar -->
+            <Border Grid.Row="2"
+                    Background="{DynamicResource BrushCanvas}"
+                    BorderBrush="{DynamicResource BrushBorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="8,6"
+                    Margin="0,8,0,0">
+                <DockPanel>
+                    <Border DockPanel.Dock="Left"
+                            MinWidth="46"
+                            MaxWidth="180"
+                            Height="36"
+                            Background="{DynamicResource BrushPanelElevated}"
+                            BorderBrush="{DynamicResource BrushAccentPrimary}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="8,2"
+                            Margin="0,0,10,0">
+                        <TextBlock x:Name="TxtInspectGlyph"
+                                   Text="✦"
+                                   FontSize="20"
+                                   Foreground="{DynamicResource BrushTextPrimary}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Border>
+
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnToggleFav"
+                                Content="☆ Favorite"
+                                Style="{StaticResource GlBtn}"
+                                Margin="0,0,5,0"
+                                Click="BtnToggleFav_Click" />
+                        <Button Content="+ Compose"
+                                Style="{StaticResource GlBtn}"
+                                Margin="0,0,5,0"
+                                Click="BtnAppendInspected_Click"
+                                ToolTip="Append selected glyph to Compose bar (or double-click any tile)" />
+                        <Button Content="📋 Copy"
+                                Style="{StaticResource GlAccentBtn}"
+                                Click="BtnCopyInspected_Click" />
+                    </StackPanel>
+
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                            <TextBlock x:Name="TxtInspectName"
+                                       Text="Four-Pointed Star"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource BrushTextPrimary}" />
+                            <TextBlock x:Name="TxtInspectStatus"
+                                       Text="  •  Click any tile to copy, double-click to compose"
+                                       FontSize="10.5"
+                                       Foreground="{DynamicResource BrushSuccess}"
+                                       Margin="6,0,0,0"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <WrapPanel Orientation="Horizontal">
+                            <Button x:Name="ChipCodePoint" Content="U+2726" Style="{StaticResource GlChipBtn}" Click="InspectorChip_Click" ToolTip="Click to copy Unicode codepoint" />
+                            <Button x:Name="ChipHtml" Content="&amp;#x2726;" Style="{StaticResource GlChipBtn}" Click="InspectorChip_Click" ToolTip="Click to copy HTML entity" />
+                            <Button x:Name="ChipCodeEsc" Content="\u2726" Style="{StaticResource GlChipBtn}" Click="InspectorChip_Click" ToolTip="Click to copy C#/JS/JSON escape" />
+                            <Button x:Name="ChipCss" Content="\2726" Style="{StaticResource GlChipBtn}" Click="InspectorChip_Click" ToolTip="Click to copy CSS escape" />
+                            <Button x:Name="ChipUtf8" Content="UTF-8: E2 9C A6" Style="{StaticResource GlChipBtn}" Click="InspectorChip_Click" ToolTip="Click to copy UTF-8 hex bytes" />
+                        </WrapPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Bottom Compose & Unicode Styler Bar -->
+            <Border Grid.Row="3"
+                    Background="{DynamicResource BrushCanvas}"
+                    BorderBrush="{DynamicResource BrushBorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="8,6"
+                    Margin="0,6,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0"
+                               Text="COMPOSE:"
+                               FontFamily="{DynamicResource FontMono}"
+                               FontSize="10"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource BrushAccentPrimary}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+
+                    <TextBox x:Name="TxtCompose"
+                             Grid.Column="1"
+                             Style="{StaticResource GlBox}"
+                             Padding="8,4"
+                             FontSize="13"
+                             Margin="0,0,8,0"
+                             ToolTip="Double-click tiles to append here, or type text and apply a Unicode text style" />
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ComboBox x:Name="ComboTextStyle"
+                                  Width="128"
+                                  FontSize="11"
+                                  Margin="0,0,6,0"
+                                  ToolTip="Transform Compose text into styled Unicode characters">
+                            <ComboBoxItem Content="Style Text..." Tag="none" IsSelected="True" />
+                            <ComboBoxItem Content="𝐁𝐨𝐥𝐝" Tag="bold" />
+                            <ComboBoxItem Content="𝐼𝑡𝑎𝑙𝑖𝑐" Tag="italic" />
+                            <ComboBoxItem Content="𝑩𝒐𝒍𝒅 𝑰𝒕𝒂𝒍𝒊𝒄" Tag="bold_italic" />
+                            <ComboBoxItem Content="𝙼𝚘𝚗𝚘𝚜𝚙𝚊𝚌𝚎" Tag="monospace" />
+                            <ComboBoxItem Content="𝔻𝕠𝕦𝕓𝕝𝕖-𝕊𝕥𝕣𝕦𝕔𝕜" Tag="double_struck" />
+                            <ComboBoxItem Content="Ｆｕｌｌｗｉｄｔｈ" Tag="fullwidth" />
+                            <ComboBoxItem Content="ⓒⓘⓡⓒⓛⓔⓓ" Tag="circled" />
+                            <ComboBoxItem Content="sᴍᴀʟʟ ᴄᴀᴘs" Tag="small_caps" />
+                            <ComboBoxItem Content="ˢᵘᵖᵉʳˢᶜʳⁱᵖᵗ" Tag="superscript" />
+                            <ComboBoxItem Content="uʍop ǝpᴉsdn" Tag="upside_down" />
+                        </ComboBox>
+                        <Button Content="Apply" Style="{StaticResource GlBtn}" Margin="0,0,8,0" Click="BtnApplyTextStyle_Click" ToolTip="Apply selected Unicode text style to Compose box" />
+                        <Button Content="📋 Copy" Style="{StaticResource GlAccentBtn}" Margin="0,0,4,0" Click="BtnComposeCopy_Click" />
+                        <Button Content="⌨ Terminal" Style="{StaticResource GlBtn}" Margin="0,0,4,0" Click="BtnComposeTerminal_Click" ToolTip="Send Compose text to active Terminal tab" />
+                        <Button Content="⚒ Forge" Style="{StaticResource GlBtn}" Margin="0,0,4,0" Click="BtnComposeForge_Click" ToolTip="Insert Compose text at caret in Forge" />
+                        <Button Content="Clear" Style="{StaticResource GlBtn}" Click="BtnComposeClear_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

@@ -9,7 +9,7 @@
 ```text
 Mothership.sln
 ├── src/
-│   ├── Mothership.App          # MainWindow, CozyGlass Terminal, Holodeck, Prism, Launcher, Routines, Settings, Onboarding
+│   ├── Mothership.App          # MainWindow, CozyGlass Terminal, Holodeck, Prism, Glyphs, Launcher, Routines, Settings, Onboarding
 │   ├── Mothership.Core         # SQLite DB, Themes, Routines, Ship Profiles, Auto-Updater, Paths
 │   ├── Mothership.Explorer     # List/Grid/Columns Explorer, Batch Renamer, Checksums, ZIP, Undo, Quick-Peek
 │   ├── Mothership.Editor       # Forge IDE (AvalonEdit, Live Git, Quick-Open, Find/Replace, Markdown Preview)
@@ -58,4 +58,4 @@ dotnet build Mothership.sln -c Release --nologo
 ```
 
 ### What `--smoke-test` Verifies
-SQLite, themes, monitors, installed apps, PS 7 + PS 5.1 + Python runtimes, native ConPTY, file search, `Alt+Space` latency & inline queries, Explorer (create/rename/tag migration/undo/clipboard/ZIP/sort/hidden/env paths/batch rename/SHA-256 & MD5), Forge Git/Markdown, Clipboard Vault, WASAPI Audio, Jiggler, Purge, Lexicon, Inspector (3D/CSV/ZIP/Hex/Markdown/DOCX), Snapshot/Color Lab, Alchemy (resize/JPG/ICO), Prism (AES-256-GCM/GZip/JSON/HTML/SQL), Snap Zones, Wallpaper tinting, Ship Profiles, Auto-Updater JSON parser, and Holodeck URL resolver.
+SQLite, themes, monitors, installed apps, PS 7 + PS 5.1 + Python runtimes, native ConPTY, file search, `Alt+Space` latency & inline queries, Explorer (create/rename/tag migration/undo/clipboard/ZIP/sort/hidden/env paths/batch rename/SHA-256 & MD5), Forge Git/Markdown, Clipboard Vault, WASAPI Audio, Jiggler, Purge, Lexicon, Inspector (3D/CSV/ZIP/Hex/Markdown/DOCX), Snapshot/Color Lab, Alchemy (resize/JPG/ICO), Prism (AES-256-GCM/GZip/JSON/HTML/SQL), Glyphs (catalog/kaomoji/ASCII/Unicode blocks/text styler), Snap Zones, Wallpaper tinting, Ship Profiles, Auto-Updater JSON parser, and Holodeck URL resolver.

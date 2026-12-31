@@ -103,6 +103,8 @@ public partial class App : Application
                 cmd = "alchemy";
             else if (e.Args.Any(a => a.Equals("--prism", StringComparison.OrdinalIgnoreCase) || a.Equals("--cipher", StringComparison.OrdinalIgnoreCase)))
                 cmd = "prism";
+            else if (e.Args.Any(a => a.Equals("--glyphs", StringComparison.OrdinalIgnoreCase) || a.Equals("--charmap", StringComparison.OrdinalIgnoreCase) || a.Equals("--kaomoji", StringComparison.OrdinalIgnoreCase)))
+                cmd = "glyphs";
             else if (e.Args.Any(a => a.Equals("--color", StringComparison.OrdinalIgnoreCase) || a.Equals("--palette", StringComparison.OrdinalIgnoreCase)))
                 cmd = "color";
             else if (e.Args.Any(a => a.Equals("--eyedropper", StringComparison.OrdinalIgnoreCase)))
@@ -236,6 +238,10 @@ public partial class App : Application
             () =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenPrismBay());
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenGlyphsBay());
             });
 
         _ = _catalog.PreloadWindowsAppsAsync();
@@ -312,6 +318,8 @@ public partial class App : Application
                     _mainWindow.OpenAlchemyBay();
                 else if (cmd.Equals("prism", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenPrismBay();
+                else if (cmd.Equals("glyphs", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenGlyphsBay();
                 else if (cmd.Equals("color", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenSnapshotBay("color");
                 else if (cmd.Equals("eyedropper", StringComparison.OrdinalIgnoreCase))
@@ -376,6 +384,8 @@ public partial class App : Application
             _mainWindow.OpenAlchemyBay();
         else if (e.Args.Any(a => a.Equals("--prism", StringComparison.OrdinalIgnoreCase) || a.Equals("--cipher", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenPrismBay();
+        else if (e.Args.Any(a => a.Equals("--glyphs", StringComparison.OrdinalIgnoreCase) || a.Equals("--charmap", StringComparison.OrdinalIgnoreCase) || a.Equals("--kaomoji", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenGlyphsBay();
         else if (e.Args.Any(a => a.Equals("--color", StringComparison.OrdinalIgnoreCase) || a.Equals("--palette", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenSnapshotBay("color");
         else if (e.Args.Any(a => a.Equals("--eyedropper", StringComparison.OrdinalIgnoreCase)))
@@ -1080,6 +1090,26 @@ public partial class App : Application
                                sqlTidy.Success && sqlTidy.Output.Contains("SELECT") && sqlTidy.Output.Contains("\nFROM") &&
                                htmlTidy.Success && htmlTidy.Output.Contains("  <p>");
                 lines.Add($"Prism: ok={prismOk} ops={PrismChefEngine.Catalog.Count} aesRoundtrip={aesDec.Output == "Secret Mothership Payload Ω"}");
+
+                // v1.6 Phase 5: Glyphs Character Map, Kaomoji, Special ASCII & Unicode Block Explorer
+                var gSearchOmega = GlyphCatalog.Search("omega");
+                var gSearchShrug = GlyphCatalog.Search("shrug");
+                var gSearchHex = GlyphCatalog.Search("U+2726");
+                var gMeta = GlyphCatalog.Inspect("✦", "Four-Pointed Star");
+                var gBlock = GlyphCatalog.EnumerateUnicodeBlock(GlyphCatalog.UnicodeBlocks.First(b => b.Name == "Box Drawing"));
+                var gStyled = GlyphCatalog.TransformText("Mothership", "small_caps");
+                bool glyphsOk = GlyphCatalog.AllCurated.Count >= 600 &&
+                                GlyphCatalog.GetKaomoji().Count >= 120 &&
+                                GlyphCatalog.GetAscii().Count >= 30 &&
+                                gSearchOmega.Any(x => x.Text == "Ω") &&
+                                gSearchShrug.Any(x => x.Text.Contains("(ツ)")) &&
+                                gSearchHex.FirstOrDefault()?.Text == "✦" &&
+                                gMeta.CodePointLabel == "U+2726" &&
+                                gMeta.HtmlEntity == "&#x2726;" &&
+                                gMeta.Utf8Hex == "E2 9C A6" &&
+                                gBlock.Count >= 100 &&
+                                gStyled != "Mothership";
+                lines.Add($"Glyphs: ok={glyphsOk} curated={GlyphCatalog.AllCurated.Count} kaomoji={GlyphCatalog.GetKaomoji().Count} ascii={GlyphCatalog.GetAscii().Count} blocks={GlyphCatalog.UnicodeBlocks.Count}");
             }
             finally
             {
