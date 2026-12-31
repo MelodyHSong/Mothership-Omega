@@ -47,11 +47,26 @@ public static class AssetInspectors
     public static readonly HashSet<string> CsvExtensions = new(StringComparer.OrdinalIgnoreCase)
     { ".csv", ".tsv" };
 
+    public static readonly HashSet<string> MarkdownExtensions = new(StringComparer.OrdinalIgnoreCase)
+    { ".md", ".markdown" };
+
+    public static readonly HashSet<string> WebDocExtensions = new(StringComparer.OrdinalIgnoreCase)
+    { ".html", ".htm", ".xhtml", ".svg" };
+
+    public static readonly HashSet<string> PdfExtensions = new(StringComparer.OrdinalIgnoreCase)
+    { ".pdf" };
+
+    public static readonly HashSet<string> RichDocumentExtensions = new(StringComparer.OrdinalIgnoreCase)
+    { ".docx", ".odt", ".epub" };
+
+    public static readonly HashSet<string> RtfExtensions = new(StringComparer.OrdinalIgnoreCase)
+    { ".rtf" };
+
     public static readonly HashSet<string> CodeExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".json", ".xml", ".yaml", ".yml", ".toml", ".md", ".txt", ".log", ".ini", ".cfg",
-        ".ps1", ".psm1", ".py", ".cs", ".xaml", ".cpp", ".h", ".js", ".ts", ".html", ".css",
-        ".shader", ".hlsl", ".glsl", ".bat", ".cmd", ".sh", ".iss",
+        ".json", ".xml", ".yaml", ".yml", ".toml", ".txt", ".log", ".ini", ".cfg",
+        ".ps1", ".psm1", ".py", ".cs", ".xaml", ".cpp", ".h", ".js", ".ts", ".css",
+        ".shader", ".hlsl", ".glsl", ".bat", ".cmd", ".sh", ".iss", ".sql", ".csv",
     };
 
     public static string ClassifyFile(string filePath)
@@ -61,6 +76,11 @@ public static class AssetInspectors
         if (ImageExtensions.Contains(ext)) return "IMAGE";
         if (FontExtensions.Contains(ext)) return "FONT";
         if (AudioExtensions.Contains(ext)) return "AUDIO";
+        if (MarkdownExtensions.Contains(ext)) return "MARKDOWN";
+        if (WebDocExtensions.Contains(ext)) return "HTML";
+        if (PdfExtensions.Contains(ext)) return "PDF";
+        if (RichDocumentExtensions.Contains(ext)) return "DOCUMENT";
+        if (RtfExtensions.Contains(ext)) return "RTF";
         if (CsvExtensions.Contains(ext)) return "CSV";
         if (ArchiveExtensions.Contains(ext)) return "ARCHIVE";
         if (CodeExtensions.Contains(ext)) return "CODE";

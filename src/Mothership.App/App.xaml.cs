@@ -99,6 +99,12 @@ public partial class App : Application
             }
             else if (e.Args.Any(a => a.Equals("--capture", StringComparison.OrdinalIgnoreCase) || a.Equals("--snapshot", StringComparison.OrdinalIgnoreCase)))
                 cmd = "capture";
+            else if (e.Args.Any(a => a.Equals("--alchemy", StringComparison.OrdinalIgnoreCase)))
+                cmd = "alchemy";
+            else if (e.Args.Any(a => a.Equals("--prism", StringComparison.OrdinalIgnoreCase) || a.Equals("--cipher", StringComparison.OrdinalIgnoreCase)))
+                cmd = "prism";
+            else if (e.Args.Any(a => a.Equals("--glyphs", StringComparison.OrdinalIgnoreCase) || a.Equals("--charmap", StringComparison.OrdinalIgnoreCase) || a.Equals("--kaomoji", StringComparison.OrdinalIgnoreCase)))
+                cmd = "glyphs";
             else if (e.Args.Any(a => a.Equals("--color", StringComparison.OrdinalIgnoreCase) || a.Equals("--palette", StringComparison.OrdinalIgnoreCase)))
                 cmd = "color";
             else if (e.Args.Any(a => a.Equals("--eyedropper", StringComparison.OrdinalIgnoreCase)))
@@ -224,6 +230,18 @@ public partial class App : Application
             () =>
             {
                 Dispatcher.Invoke(() => _mainWindow?.OpenHolodeck());
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenAlchemyBay());
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenPrismBay());
+            },
+            () =>
+            {
+                Dispatcher.Invoke(() => _mainWindow?.OpenGlyphsBay());
             });
 
         _ = _catalog.PreloadWindowsAppsAsync();
@@ -296,6 +314,12 @@ public partial class App : Application
                     _mainWindow.OpenStellarViewer(cmd["viewer:".Length..]);
                 else if (cmd.Equals("capture", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenSnapshotBay("snap");
+                else if (cmd.Equals("alchemy", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenAlchemyBay();
+                else if (cmd.Equals("prism", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenPrismBay();
+                else if (cmd.Equals("glyphs", StringComparison.OrdinalIgnoreCase))
+                    _mainWindow.OpenGlyphsBay();
                 else if (cmd.Equals("color", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenSnapshotBay("color");
                 else if (cmd.Equals("eyedropper", StringComparison.OrdinalIgnoreCase))
@@ -356,6 +380,12 @@ public partial class App : Application
         }
         else if (e.Args.Any(a => a.Equals("--capture", StringComparison.OrdinalIgnoreCase) || a.Equals("--snapshot", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenSnapshotBay("snap");
+        else if (e.Args.Any(a => a.Equals("--alchemy", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenAlchemyBay();
+        else if (e.Args.Any(a => a.Equals("--prism", StringComparison.OrdinalIgnoreCase) || a.Equals("--cipher", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenPrismBay();
+        else if (e.Args.Any(a => a.Equals("--glyphs", StringComparison.OrdinalIgnoreCase) || a.Equals("--charmap", StringComparison.OrdinalIgnoreCase) || a.Equals("--kaomoji", StringComparison.OrdinalIgnoreCase)))
+            _mainWindow.OpenGlyphsBay();
         else if (e.Args.Any(a => a.Equals("--color", StringComparison.OrdinalIgnoreCase) || a.Equals("--palette", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenSnapshotBay("color");
         else if (e.Args.Any(a => a.Equals("--eyedropper", StringComparison.OrdinalIgnoreCase)))
@@ -972,6 +1002,114 @@ public partial class App : Application
                               vimeo is { Kind: HolodeckMediaKind.Vimeo, VideoId: "76979871" } &&
                               directMp4 is { Kind: HolodeckMediaKind.DirectVideo };
                 lines.Add($"Holodeck: resolveOk={holoOk} ytStart={ytWatch?.StartSeconds}s twitch='{twCh?.Title}'");
+
+                // v1.6 Phase 1: Batch File Renamer (plan + safe two-pass apply) & SHA-256 / MD5 Checksum Verifier
+                var batchDir = Path.Combine(tmpEx, "batch_probe");
+                Directory.CreateDirectory(batchDir);
+                var b1 = Path.Combine(batchDir, "tex_old_a.txt");
+                var b2 = Path.Combine(batchDir, "tex_old_b.txt");
+                File.WriteAllText(b1, "mothership-hash-test");
+                File.WriteAllText(b2, "second");
+                var batchEntries = ExplorerService.ListDirectory(batchDir, db);
+                var plan = ExplorerFileOps.BuildBatchRenamePlan(
+                    batchEntries,
+                    new ExplorerFileOps.BatchRenameOptions(
+                        FindText: "old",
+                        ReplaceText: "new",
+                        Prefix: "v1_",
+                        NumberMode: "Suffix",
+                        StartNumber: 1,
+                        NumberPad: 2));
+                var batchRes = ExplorerFileOps.ApplyBatchRename(plan, db);
+                bool batchRenOk = batchRes.Applied.Count == 2 &&
+                                  batchRes.Errors.Count == 0 &&
+                                  File.Exists(Path.Combine(batchDir, "v1_tex_new_a_01.txt")) &&
+                                  File.Exists(Path.Combine(batchDir, "v1_tex_new_b_02.txt"));
+                var hashRes = await ExplorerFileOps.ComputeChecksumsAsync(Path.Combine(batchDir, "v1_tex_new_a_01.txt"));
+                var expectedSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("mothership-hash-test"))).ToLowerInvariant();
+                var expectedMd5 = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("mothership-hash-test"))).ToLowerInvariant();
+                bool hashOk = hashRes.Sha256 == expectedSha && hashRes.Md5 == expectedMd5;
+                lines.Add($"ExplorerP4: batchRen={batchRenOk} ({batchRes.Applied.Count}/2) checksumOk={hashOk}");
+
+                // v1.6 Phase 2: Expanded Inspector Workstation (MD, HTML, SVG, PDF, DOCX, RTF)
+                var mdProbePath = Path.Combine(tmpEx, "probe.md");
+                File.WriteAllText(mdProbePath, "# Cosmic Spec\n\n- [x] **Markdown** ready\n\n| Key | Val |\n|---|---|\n| A | 1 |\n");
+                var mdRendered = DocumentInspectors.RenderMarkdownFile(mdProbePath);
+                var docxProbePath = Path.Combine(tmpEx, "probe.docx");
+                using (var z = System.IO.Compression.ZipFile.Open(docxProbePath, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    var eCore = z.CreateEntry("docProps/core.xml");
+                    using (var sw = new StreamWriter(eCore.Open()))
+                        sw.Write("<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Bridge Manual</dc:title><dc:creator>Melody</dc:creator></cp:coreProperties>");
+                    var eDoc = z.CreateEntry("word/document.xml");
+                    using (var sw = new StreamWriter(eDoc.Open()))
+                        sw.Write("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>Hello from Møthership DOCX</w:t></w:r></w:p></w:body></w:document>");
+                }
+                var docxParsed = DocumentInspectors.ParseDocx(docxProbePath);
+                bool clsOk = AssetInspectors.ClassifyFile("a.md") == "MARKDOWN" &&
+                             AssetInspectors.ClassifyFile("a.html") == "HTML" &&
+                             AssetInspectors.ClassifyFile("a.svg") == "HTML" &&
+                             AssetInspectors.ClassifyFile("a.pdf") == "PDF" &&
+                             AssetInspectors.ClassifyFile("a.docx") == "DOCUMENT" &&
+                             AssetInspectors.ClassifyFile("a.rtf") == "RTF";
+                lines.Add($"InspectorDocs: classify={clsOk} mdHtml={mdRendered.HtmlDocument.Contains("<table>")} docxTitle='{docxParsed.Title}' docxWords={docxParsed.WordCount}");
+
+                // v1.6 Phase 3: Alchemy Texture & Image Batch Lab (PNG -> resized JPG + multi-size ICO)
+                var alcDir = Path.Combine(tmpEx, "alchemy");
+                Directory.CreateDirectory(alcDir);
+                var srcPng = Path.Combine(alcDir, "sample.png");
+                var wb = new System.Windows.Media.Imaging.WriteableBitmap(256, 256, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null);
+                var px = new byte[256 * 256 * 4];
+                for (int p = 0; p < px.Length; p += 4) { px[p] = 198; px[p + 1] = 214; px[p + 2] = 94; px[p + 3] = 255; }
+                wb.WritePixels(new Int32Rect(0, 0, 256, 256), px, 256 * 4, 0);
+                using (var fs = File.Create(srcPng))
+                {
+                    var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(wb));
+                    enc.Save(fs);
+                }
+                var alcJpg = ImageAlchemyService.ProcessOne(srcPng, new AlchemyOptions(OutputFormat: "JPG", ResizeMode: "Max128", Grayscale: true, OutputDirectory: alcDir));
+                var alcIco = ImageAlchemyService.ProcessOne(srcPng, new AlchemyOptions(OutputFormat: "ICO", ResizeMode: "Keep", OutputDirectory: alcDir));
+                bool alcOk = alcJpg.Success && alcJpg.NewWidth == 128 && alcJpg.NewHeight == 128 && File.Exists(alcJpg.OutputPath) &&
+                             alcIco.Success && File.Exists(alcIco.OutputPath) && new FileInfo(alcIco.OutputPath).Length > 100;
+                lines.Add($"Alchemy: ok={alcOk} jpg={alcJpg.NewWidth}x{alcJpg.NewHeight} ({alcJpg.NewBytes}B) ico={alcIco.NewBytes}B");
+
+                // v1.6 Phase 4: Prism Transform Pipeline (AES-256-GCM roundtrip, GZip roundtrip, JSON Sort, HTML/SQL Tidy, JWT)
+                var aesEnc = PrismChefEngine.Bake("Secret Mothership Payload Ω", [new PrismRecipeStep { Op = PrismChefEngine.FindOp("aes_enc")!, Param1 = "starlight-key" }]);
+                var aesDec = PrismChefEngine.Bake(aesEnc.Output, [new PrismRecipeStep { Op = PrismChefEngine.FindOp("aes_dec")!, Param1 = "starlight-key" }]);
+                var gzRound = PrismChefEngine.Bake("Hello Cosmic GZip!", [
+                    new PrismRecipeStep { Op = PrismChefEngine.FindOp("gzip_enc")! },
+                    new PrismRecipeStep { Op = PrismChefEngine.FindOp("gzip_dec")! },
+                ]);
+                var jsonSort = PrismChefEngine.Bake("{\"z\":1,\"a\":2}", [new PrismRecipeStep { Op = PrismChefEngine.FindOp("json_sort")! }]);
+                var sqlTidy = PrismChefEngine.Bake("select id, name from ships where active = 1 order by id", [new PrismRecipeStep { Op = PrismChefEngine.FindOp("sql_pretty")! }]);
+                var htmlTidy = PrismChefEngine.Bake("<div><p>hi</p></div>", [new PrismRecipeStep { Op = PrismChefEngine.FindOp("html_pretty")! }]);
+                bool prismOk = aesEnc.Success && aesDec.Success && aesDec.Output == "Secret Mothership Payload Ω" &&
+                               gzRound.Success && gzRound.Output == "Hello Cosmic GZip!" &&
+                               jsonSort.Success && jsonSort.Output.IndexOf("\"a\"", StringComparison.Ordinal) < jsonSort.Output.IndexOf("\"z\"", StringComparison.Ordinal) &&
+                               sqlTidy.Success && sqlTidy.Output.Contains("SELECT") && sqlTidy.Output.Contains("\nFROM") &&
+                               htmlTidy.Success && htmlTidy.Output.Contains("  <p>");
+                lines.Add($"Prism: ok={prismOk} ops={PrismChefEngine.Catalog.Count} aesRoundtrip={aesDec.Output == "Secret Mothership Payload Ω"}");
+
+                // v1.6 Phase 5: Glyphs Character Map, Kaomoji, Special ASCII & Unicode Block Explorer
+                var gSearchOmega = GlyphCatalog.Search("omega");
+                var gSearchShrug = GlyphCatalog.Search("shrug");
+                var gSearchHex = GlyphCatalog.Search("U+2726");
+                var gMeta = GlyphCatalog.Inspect("✦", "Four-Pointed Star");
+                var gBlock = GlyphCatalog.EnumerateUnicodeBlock(GlyphCatalog.UnicodeBlocks.First(b => b.Name == "Box Drawing"));
+                var gStyled = GlyphCatalog.TransformText("Mothership", "small_caps");
+                bool glyphsOk = GlyphCatalog.AllCurated.Count >= 600 &&
+                                GlyphCatalog.GetKaomoji().Count >= 120 &&
+                                GlyphCatalog.GetAscii().Count >= 30 &&
+                                gSearchOmega.Any(x => x.Text == "Ω") &&
+                                gSearchShrug.Any(x => x.Text.Contains("(ツ)")) &&
+                                gSearchHex.FirstOrDefault()?.Text == "✦" &&
+                                gMeta.CodePointLabel == "U+2726" &&
+                                gMeta.HtmlEntity == "&#x2726;" &&
+                                gMeta.Utf8Hex == "E2 9C A6" &&
+                                gBlock.Count >= 100 &&
+                                gStyled != "Mothership";
+                lines.Add($"Glyphs: ok={glyphsOk} curated={GlyphCatalog.AllCurated.Count} kaomoji={GlyphCatalog.GetKaomoji().Count} ascii={GlyphCatalog.GetAscii().Count} blocks={GlyphCatalog.UnicodeBlocks.Count}");
             }
             finally
             {

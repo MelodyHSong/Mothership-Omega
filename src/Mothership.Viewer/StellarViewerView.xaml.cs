@@ -1,16 +1,20 @@
 using System.Data;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
+using Mothership.Core;
 using Path = System.IO.Path;
 
 namespace Mothership.Viewer;
@@ -60,6 +64,13 @@ public partial class StellarViewerView : UserControl, IDisposable
     private WavWaveformData? _waveform;
     private bool _audioPlaying;
     private bool _disposed;
+
+    // Document / WebView2 state
+    private static Task<CoreWebView2Environment>? _sharedDocEnvTask;
+    private static readonly object DocEnvLock = new();
+    private bool _docWebReady;
+    private string _docPlainOrSourceText = "";
+    private string? _docMappedFolder;
 
     public event EventHandler<string>? OpenInForgeRequested;
 
@@ -181,6 +192,8 @@ public partial class StellarViewerView : UserControl, IDisposable
         PanelCsv.Visibility = Visibility.Collapsed;
         PanelArchive.Visibility = Visibility.Collapsed;
         PanelTextHex.Visibility = Visibility.Collapsed;
+        PanelWebDoc.Visibility = Visibility.Collapsed;
+        PanelRtf.Visibility = Visibility.Collapsed;
         TextToolsBar.Visibility = Visibility.Collapsed;
     }
 
@@ -219,6 +232,21 @@ public partial class StellarViewerView : UserControl, IDisposable
                     break;
                 case "AUDIO":
                     LoadAudioMode(_currentFile);
+                    break;
+                case "MARKDOWN":
+                    _ = LoadMarkdownModeAsync(_currentFile);
+                    break;
+                case "HTML":
+                    _ = LoadHtmlOrSvgModeAsync(_currentFile);
+                    break;
+                case "PDF":
+                    _ = LoadPdfModeAsync(_currentFile);
+                    break;
+                case "DOCUMENT":
+                    _ = LoadRichDocumentModeAsync(_currentFile);
+                    break;
+                case "RTF":
+                    LoadRtfMode(_currentFile);
                     break;
                 case "CSV":
                     LoadCsvMode(_currentFile);
@@ -1065,7 +1093,7 @@ public partial class StellarViewerView : UserControl, IDisposable
         var dlg = new OpenFileDialog
         {
             Title = "Open Asset in Inspector",
-            Filter = "All Supported Assets|*.fbx;*.obj;*.stl;*.glb;*.gltf;*.ply;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.ico;*.ttf;*.otf;*.woff;*.wav;*.mp3;*.flac;*.ogg;*.csv;*.tsv;*.zip;*.json;*.md;*.txt;*.cs;*.py;*.ps1|All Files|*.*",
+            Filter = "All Supported Assets|*.fbx;*.obj;*.stl;*.glb;*.gltf;*.ply;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.ico;*.svg;*.ttf;*.otf;*.woff;*.wav;*.mp3;*.flac;*.ogg;*.pdf;*.docx;*.odt;*.epub;*.rtf;*.md;*.markdown;*.html;*.htm;*.csv;*.tsv;*.zip;*.json;*.txt;*.cs;*.py;*.ps1|Documents & Web|*.pdf;*.docx;*.odt;*.epub;*.rtf;*.md;*.markdown;*.html;*.htm;*.svg|3D & Textures|*.fbx;*.obj;*.stl;*.glb;*.gltf;*.ply;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp|All Files|*.*",
         };
         if (dlg.ShowDialog() == true)
             OpenFile(dlg.FileName);
@@ -1207,6 +1235,189 @@ public partial class StellarViewerView : UserControl, IDisposable
         }
     }
 
+    // ------------------------------------------------------------------
+    // v1.6 PHASE 2: DOCUMENT, MARKDOWN, HTML, SVG, PDF & RTF MODES
+    // ------------------------------------------------------------------
+    private async Task<bool> EnsureDocWebViewAsync()
+    {
+        if (_disposed) return false;
+        if (_docWebReady && DocWebView.CoreWebView2 is not null) return true;
+        try
+        {
+            Task<CoreWebView2Environment> envTask;
+            lock (DocEnvLock)
+            {
+                if (_sharedDocEnvTask is null)
+                {
+                    var dataDir = Path.Combine(MothershipPaths.AppDataDir, "WebView2Data");
+                    Directory.CreateDirectory(dataDir);
+                    _sharedDocEnvTask = CoreWebView2Environment.CreateAsync(null, dataDir);
+                }
+                envTask = _sharedDocEnvTask;
+            }
+            var env = await envTask;
+            if (_disposed) return false;
+            await DocWebView.EnsureCoreWebView2Async(env);
+            if (_disposed || DocWebView.CoreWebView2 is null) return false;
+            DocWebView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            DocWebView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+            _docWebReady = true;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void SetDocSubView(bool showRendered, bool allowSourceToggle = true)
+    {
+        BtnDocSource.Visibility = allowSourceToggle ? Visibility.Visible : Visibility.Collapsed;
+        BtnDocCopyText.Visibility = string.IsNullOrEmpty(_docPlainOrSourceText) ? Visibility.Collapsed : Visibility.Visible;
+        DocWebView.Visibility = showRendered ? Visibility.Visible : Visibility.Collapsed;
+        TxtDocSource.Visibility = showRendered ? Visibility.Collapsed : Visibility.Visible;
+        BtnDocRendered.Style = (Style)Resources[showRendered ? "VwAccentBtn" : "VwBtn"];
+        BtnDocSource.Style = (Style)Resources[!showRendered ? "VwAccentBtn" : "VwBtn"];
+    }
+
+    private async Task LoadMarkdownModeAsync(string filePath)
+    {
+        TxtModeBadge.Text = "MARKDOWN";
+        PanelWebDoc.Visibility = Visibility.Visible;
+        var res = DocumentInspectors.RenderMarkdownFile(filePath);
+        _docPlainOrSourceText = res.PlainText;
+        TxtDocSource.Text = res.PlainText;
+        AddDocumentTelemetry(res);
+        SetDocSubView(showRendered: true, allowSourceToggle: true);
+
+        if (await EnsureDocWebViewAsync())
+            DocWebView.NavigateToString(res.HtmlDocument);
+        else
+            SetDocSubView(showRendered: false, allowSourceToggle: true);
+    }
+
+    private async Task LoadRichDocumentModeAsync(string filePath)
+    {
+        var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        TxtModeBadge.Text = ext.TrimStart('.').ToUpperInvariant();
+        PanelWebDoc.Visibility = Visibility.Visible;
+
+        DocumentInspectResult res = ext switch
+        {
+            ".docx" => DocumentInspectors.ParseDocx(filePath),
+            ".odt" => DocumentInspectors.ParseOdt(filePath),
+            ".epub" => DocumentInspectors.ParseEpub(filePath),
+            _ => throw new NotSupportedException($"Unsupported document: {ext}"),
+        };
+
+        _docPlainOrSourceText = res.PlainText;
+        TxtDocSource.Text = res.PlainText;
+        AddDocumentTelemetry(res);
+        SetDocSubView(showRendered: true, allowSourceToggle: true);
+
+        if (await EnsureDocWebViewAsync())
+            DocWebView.NavigateToString(res.HtmlDocument);
+        else
+            SetDocSubView(showRendered: false, allowSourceToggle: true);
+    }
+
+    private async Task LoadHtmlOrSvgModeAsync(string filePath)
+    {
+        var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        TxtModeBadge.Text = ext == ".svg" ? "SVG VECTOR" : "HTML WEB";
+        PanelWebDoc.Visibility = Visibility.Visible;
+
+        var raw = File.ReadAllText(filePath, Encoding.UTF8);
+        _docPlainOrSourceText = raw;
+        TxtDocSource.Text = raw;
+
+        AddInspectorSection(ext == ".svg" ? "SVG VECTOR" : "WEB DOCUMENT");
+        AddInspectorRow("Lines", raw.Split('\n').Length.ToString("N0"));
+        AddInspectorRow("Characters", raw.Length.ToString("N0"));
+        SetDocSubView(showRendered: true, allowSourceToggle: true);
+
+        if (await EnsureDocWebViewAsync() && DocWebView.CoreWebView2 is not null)
+        {
+            var dir = Path.GetDirectoryName(filePath);
+            var file = Path.GetFileName(filePath);
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+            {
+                if (!string.Equals(_docMappedFolder, dir, StringComparison.OrdinalIgnoreCase))
+                {
+                    DocWebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                        "mothership.inspectdoc", dir, CoreWebView2HostResourceAccessKind.Allow);
+                    _docMappedFolder = dir;
+                }
+                DocWebView.CoreWebView2.Navigate($"https://mothership.inspectdoc/{Uri.EscapeDataString(file)}");
+            }
+            else
+            {
+                DocWebView.NavigateToString(raw);
+            }
+        }
+        else
+        {
+            SetDocSubView(showRendered: false, allowSourceToggle: true);
+        }
+    }
+
+    private async Task LoadPdfModeAsync(string filePath)
+    {
+        TxtModeBadge.Text = "PDF";
+        PanelWebDoc.Visibility = Visibility.Visible;
+        _docPlainOrSourceText = "";
+        AddInspectorSection("PDF DOCUMENT");
+        AddInspectorRow("Engine", "Native Chromium PDF");
+        SetDocSubView(showRendered: true, allowSourceToggle: false);
+
+        if (await EnsureDocWebViewAsync() && DocWebView.CoreWebView2 is not null)
+            DocWebView.CoreWebView2.Navigate(new Uri(filePath).AbsoluteUri);
+    }
+
+    private void LoadRtfMode(string filePath)
+    {
+        TxtModeBadge.Text = "RTF";
+        PanelRtf.Visibility = Visibility.Visible;
+        PanelRtf.Document = new FlowDocument();
+        using var fs = File.OpenRead(filePath);
+        var range = new TextRange(PanelRtf.Document.ContentStart, PanelRtf.Document.ContentEnd);
+        range.Load(fs, DataFormats.Rtf);
+
+        var plain = range.Text ?? "";
+        var words = DocumentInspectors.CountWords(plain);
+        AddInspectorSection("RTF DOCUMENT");
+        AddInspectorRow("Words", words.ToString("N0"));
+        AddInspectorRow("Read Time", $"~{Math.Max(1, words / 220)} min");
+    }
+
+    private void AddDocumentTelemetry(DocumentInspectResult res)
+    {
+        AddInspectorSection(res.FormatLabel.ToUpperInvariant());
+        if (!string.IsNullOrWhiteSpace(res.Title)) AddInspectorRow("Title", res.Title);
+        if (!string.IsNullOrWhiteSpace(res.Author)) AddInspectorRow("Author", res.Author);
+        AddInspectorRow("Words", res.WordCount.ToString("N0"));
+        AddInspectorRow("Paragraphs", res.ParagraphCount.ToString("N0"));
+        AddInspectorRow("Sections", res.SectionCount.ToString("N0"));
+        AddInspectorRow("Read Time", $"~{Math.Max(1, res.WordCount / 220)} min");
+    }
+
+    private void BtnDocRendered_Click(object sender, RoutedEventArgs e) => SetDocSubView(showRendered: true, allowSourceToggle: BtnDocSource.Visibility == Visibility.Visible);
+    private void BtnDocSource_Click(object sender, RoutedEventArgs e) => SetDocSubView(showRendered: false, allowSourceToggle: true);
+
+    private void BtnDocCopyText_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(_docPlainOrSourceText))
+            Clipboard.SetText(_docPlainOrSourceText);
+    }
+
+    private void BtnDocOpenExternal_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_currentFile) && File.Exists(_currentFile))
+        {
+            try { Process.Start(new ProcessStartInfo(_currentFile) { UseShellExecute = true }); } catch { }
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -1214,5 +1425,6 @@ public partial class StellarViewerView : UserControl, IDisposable
         _turntableTimer.Stop();
         StopAudioInternal();
         try { _audioPlayer.Close(); } catch { }
+        try { DocWebView.Dispose(); } catch { }
     }
 }

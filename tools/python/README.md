@@ -1,5 +1,5 @@
-# Python On-Demand Helper Sidecars
+# Python Helper Sidecars
 
-On branch `feat/csharp-core`, Python is no longer the desktop UI host — it serves as an on-demand helper runtime invoked by the C# Command Deck or PowerShell modules when specialized Python libraries or scripts are needed.
+Python runs on demand when invoked by the Command Deck or a PowerShell module (for example `modules/doctor/doctor.py` or a Python-backed script widget).
 
-Place standalone Python helper scripts here and register them in `tools.json` (or `modules/<slug>/module.json` with `"runtime": "python"`).
+Place standalone helper scripts here and register them in `tools.json` or a module's `module.json` (`"runtime": "python"`).

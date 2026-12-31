@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: core/Theme.ps1
@@ -424,7 +424,8 @@ function Get-MshipGreetingContext {
 
 function Show-MshipHud {
     param(
-        [string]$Style = ""
+        [string]$Style = "",
+        [switch]$NoAnimation
     )
 
     $g = $script:MshipGlyphs
@@ -491,18 +492,149 @@ function Show-MshipHud {
     $uBlank = "               "
 
     $hello = "$(Format-MshipText $gr.Text 'Fg' -Bold) $(Format-MshipText $gr.Badge 'Gold')"
+    $dockRow  = "{0} {1}{2}" -f (Format-MshipText "Dock  " "Muted"), $ctx.DockLink, $ctx.GitPart
+    $shellRow = "{0} {1}"    -f (Format-MshipText "Shell " "Muted"), $ctx.ShellLine
 
-    Write-Host ""
-    Write-Host "  $topRule$topTitle$topRight"
-    Write-Host "  $bar"
-    Write-Host "  $bar $u1 $hello"
-    Write-Host ("  {0} {1} {2} {3}{4}" -f $bar, $u2, (Format-MshipText "Dock  " "Muted"), $ctx.DockLink, $ctx.GitPart)
-    Write-Host ("  {0} {1} {2} {3}" -f $bar, $u3, (Format-MshipText "Shell " "Muted"), $ctx.ShellLine)
-    Write-Host "  $bar $u4"
-    Write-Host "  $bar $uBlank $($ctx.ActionStrip)"
-    Write-Host "  $bar"
-    Write-Host "  $botRule"
-    Write-Host ""
+    $finalLines = @(
+        "  $topRule$topTitle$topRight",
+        "  $bar",
+        "  $bar $u1 $hello",
+        "  $bar $u2 $dockRow",
+        "  $bar $u3 $shellRow",
+        "  $bar $u4",
+        "  $bar $uBlank $($ctx.ActionStrip)",
+        "  $bar",
+        "  $botRule"
+    )
+
+    $allowAnim = (-not $NoAnimation) -and (Test-MshipColorEnabled)
+    if ($allowAnim -and $script:MshipConfig -and $script:MshipConfig.shell -and ($script:MshipConfig.shell.animate_greeting -eq $false)) {
+        $allowAnim = $false
+    }
+    if ($allowAnim) {
+        try {
+            if ([Console]::IsOutputRedirected) { $allowAnim = $false }
+        } catch {
+            $allowAnim = $false
+        }
+    }
+
+    if (-not $allowAnim) {
+        Write-Host ""
+        foreach ($ln in $finalLines) { Write-Host $ln }
+        Write-Host ""
+        return
+    }
+
+    $esc = [string][char]27
+    $sp4 = [string][char]0x2726
+    $sp4o = [string][char]0x2727
+    $height = $finalLines.Count
+
+    $drawCard = {
+        param([string[]]$Lines, [bool]$MoveUp)
+        $sb = New-Object System.Text.StringBuilder
+        if ($MoveUp) { [void]$sb.Append("$esc[$($height)A") }
+        for ($i = 0; $i -lt $height; $i++) {
+            $ln = if ($i -lt $Lines.Count) { $Lines[$i] } else { "" }
+            [void]$sb.Append("`r$ln$esc[K`n")
+        }
+        [Console]::Write($sb.ToString())
+    }
+
+    $makeShiftedSaucer = {
+        param([int]$Offset, [string]$BeamColor, [bool]$ShowBeam, [int]$Step)
+        $raw1 = "  .---.  "
+        $raw2 = "_/_____\_"
+        $raw3 = "'-(---)-'"
+        $raw4 = "  /   \  "
+
+        $padL = [Math]::Max(0, $Offset)
+        $s1 = ((" " * $padL) + $raw1).PadRight(15).Substring(0, 15)
+        $s2 = ((" " * $padL) + $raw2).PadRight(15).Substring(0, 15)
+        $s3 = ((" " * $padL) + $raw3).PadRight(15).Substring(0, 15)
+        $s4 = if ($ShowBeam) {
+            if ($Step -eq 1) {
+                ((" " * $padL) + "  /$sp4o\  ").PadRight(15).Substring(0, 15)
+            } else {
+                ((" " * $padL) + $raw4).PadRight(15).Substring(0, 15)
+            }
+        } else {
+            $uBlank
+        }
+
+        return @(
+            (Format-MshipText $s1 "Gold" -Bold),
+            (Format-MshipText $s2 "Peach"),
+            (Format-MshipText $s3 "Lavender" -Bold),
+            (Format-MshipText $s4 $BeamColor)
+        )
+    }
+
+    try {
+        [Console]::Write("$esc[?25l")
+        Write-Host ""
+
+        $first = $true
+
+        # Phase 1: Frame unfurls & saucer glides smoothly into its dock slot
+        $glideOffsets = @(0, 1, 2, 3)
+        for ($i = 0; $i -lt $glideOffsets.Count; $i++) {
+            $w = [Math]::Min(22, 6 + ($i * 6))
+            $bw = [Math]::Min(62, 18 + ($i * 15))
+            $tr = Format-MshipText ("$($g.BoxTL)" + ($g.BoxH * $w) + " ") "Dim"
+            $rr = Format-MshipText (" " + ($g.BoxH * $w) + "$($g.BoxTR)") "Dim"
+            $br = Format-MshipText ("$($g.BoxBL)" + ($g.BoxH * $bw) + "$($g.BoxBR)") "Dim"
+            $sc = & $makeShiftedSaucer $glideOffsets[$i] "Mint" $false 0
+            $spark = if (($i % 2) -eq 0) { Format-MshipText " $sp4o" "Dim" } else { Format-MshipText " $sp4" "Gold" }
+
+            $frame = @(
+                "  $tr$topTitle$rr",
+                "  $bar",
+                "  $bar $($sc[0])$spark",
+                "  $bar $($sc[1])",
+                "  $bar $($sc[2])",
+                "  $bar $uBlank",
+                "  $bar $uBlank",
+                "  $bar",
+                "  $br"
+            )
+            & $drawCard $frame (-not $first)
+            $first = $false
+            Start-Sleep -Milliseconds 42
+        }
+
+        # Phase 2: Tractor beam powers on & beams in greeting, dock, shell, and action strip
+        for ($step = 1; $step -le 4; $step++) {
+            $beamCol = if ($step -eq 1) { "Gold" } elseif ($step -eq 2) { "Sky" } else { "Mint" }
+            $sc = & $makeShiftedSaucer 3 $beamCol $true $step
+
+            $rHello = if ($step -ge 1) { $hello } else { "" }
+            $rDock  = if ($step -ge 2) { $dockRow } else { "" }
+            $rShell = if ($step -ge 3) { $shellRow } else { "" }
+            $rAct   = if ($step -ge 4) { $ctx.ActionStrip } else { "" }
+
+            $frame = @(
+                "  $topRule$topTitle$topRight",
+                "  $bar",
+                "  $bar $($sc[0]) $rHello",
+                "  $bar $($sc[1]) $rDock",
+                "  $bar $($sc[2]) $rShell",
+                "  $bar $($sc[3])",
+                "  $bar $uBlank $rAct",
+                "  $bar",
+                "  $botRule"
+            )
+            & $drawCard $frame $true
+            Start-Sleep -Milliseconds 55
+        }
+
+        # Final settled crisp card
+        & $drawCard $finalLines $true
+        Write-Host ""
+    } finally {
+        [Console]::Write("$esc[?25h")
+    }
 }
 
 function Show-MshipGreeting {
