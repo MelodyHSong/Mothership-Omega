@@ -18,6 +18,7 @@ function Show-MshipHelp {
 
     $coreRows = @(
         @("mship status",                   "mship status",     "Show the cute Paper Saucer HUD"),
+        @("mship hello",                    "mship hello",      "Play the animated Paper Saucer greeting"),
         @("mship modules",                  "mship modules",    "List discovered PowerShell & Python modules"),
         @("mship doctor",                   "mship doctor",     "Run environment & toolchain telemetry check"),
         @("mship reload",                   "mship reload",     "Hot-reload config, prompt, theme, and modules"),
@@ -55,6 +56,9 @@ function Show-MshipHelp {
             (Format-MshipBayAction -Text "[Jiggler]"               -Bay "jiggler"   -Color "Mint"),
             (Format-MshipBayAction -Text "[Inspector]"             -Bay "inspector" -Color "Mint"),
             (Format-MshipBayAction -Text "[Snapshot]"              -Bay "capture"   -Color "Gold"),
+            (Format-MshipBayAction -Text "[Alchemy]"               -Bay "alchemy"   -Color "Mint"),
+            (Format-MshipBayAction -Text "[Prism]"                 -Bay "prism"     -Color "Lavender"),
+            (Format-MshipBayAction -Text "[Glyphs]"                -Bay "glyphs"    -Color "Gold"),
             (Format-MshipBayAction -Text "[Routines]"              -Bay "routines"  -Color "Mint"),
             (Format-MshipBayAction -Text "[Purge]"                 -Bay "purge"     -Color "Coral"),
             (Format-MshipBayAction -Text "[Lexicon]"               -Bay "lexicon"   -Color "Sky"),
@@ -266,6 +270,231 @@ Export-ModuleMember -Function '$fnName' -Alias '$cleanSlug'
     Reload-Mothership
 }
 
+function Show-MshipHelloAnimation {
+    param(
+        [string]$Message = "Hello World!"
+    )
+
+    if (-not $Message -or -not $Message.Trim()) {
+        $Message = "Hello World!"
+    }
+
+    $esc     = [string][char]27
+    $star4   = [string][char]0x2726   # ✦
+    $star4o  = [string][char]0x2727   # ✧
+    $starSh  = [string][char]0x2730   # ✰
+    $dotMid  = [string][char]0x00B7   # ·
+    $oSlashU = [string][char]0x00D8   # Ø
+    $omegaU  = [string][char]0x03A9   # Ω
+    $shade1  = [string][char]0x2591   # ░
+    $shade2  = [string][char]0x2592   # ▒
+    $boxTL   = [string][char]0x2554   # ╔
+    $boxH    = [string][char]0x2550   # ═
+    $boxTR   = [string][char]0x2557   # ╗
+    $boxV    = [string][char]0x2551   # ║
+    $boxBL   = [string][char]0x255A   # ╚
+    $boxBR   = [string][char]0x255D   # ╝
+
+    $innerText = " $star4 M$($oSlashU)THERSHIP $omegaU   "
+    $barH      = $boxH * $innerText.Length
+    $boxTop    = "$boxTL$barH$boxTR"
+    $boxMid    = "$boxV$innerText$boxV"
+    $boxBot    = "$boxBL$barH$boxBR"
+
+    $isInteractive = $true
+    try {
+        if ([Console]::IsOutputRedirected) { $isInteractive = $false }
+    } catch {
+        $isInteractive = $false
+    }
+
+    if (-not $isInteractive) {
+        Write-Host ""
+        Write-Host "  $Message"
+        Write-Host ""
+        Write-Host "  $boxTop"
+        Write-Host "  $boxMid"
+        Write-Host "  $boxBot"
+        Write-Host "  Made with $starSh by Paper Saucer Softworks"
+        Write-Host ""
+        return
+    }
+
+    $stageHeight = 9
+    $stageWidth  = 46
+    $centerCol   = 14
+
+    $renderStage = {
+        param([string[]]$FrameLines, [bool]$MoveUp)
+        $sb = New-Object System.Text.StringBuilder
+        if ($MoveUp) {
+            [void]$sb.Append("$esc[$($stageHeight)A")
+        }
+        for ($i = 0; $i -lt $stageHeight; $i++) {
+            $ln = if ($i -lt $FrameLines.Count) { $FrameLines[$i] } else { "" }
+            [void]$sb.Append("`r$ln$esc[K`n")
+        }
+        [Console]::Write($sb.ToString())
+    }
+
+    $makeSaucer = {
+        param([int]$Col, [int]$Tick, [bool]$WithTrail)
+        $dome = "  .---.  "
+        $l1 = if (($Tick % 3) -eq 0) { $star4 } else { $star4o }
+        $l2 = if (($Tick % 3) -eq 1) { $star4 } else { $star4o }
+        $l3 = if (($Tick % 3) -eq 2) { $star4 } else { $dotMid }
+        $body = "_/$l1 $l2 $l3\_"
+        $rim  = "'-(---)-'"
+
+        $pad = if ($Col -gt 0) { " " * $Col } else { "" }
+        $trail = ""
+        if ($WithTrail -and $Col -ge 5) {
+            $tPad = " " * ($Col - 4)
+            $tGlyph = if (($Tick % 2) -eq 0) { "$star4o $dotMid " } else { "$dotMid $star4o " }
+            $trail = $tPad + (Format-MshipText $tGlyph "Dim")
+        }
+
+        $sliceText = {
+            param([string]$Txt, [int]$Offset)
+            if ($Offset -lt 0) {
+                $cut = -$Offset
+                if ($cut -ge $Txt.Length) { return "" }
+                return $Txt.Substring($cut)
+            }
+            $space = " " * $Offset
+            $full = $space + $Txt
+            if ($full.Length -gt $stageWidth) { return $full.Substring(0, $stageWidth) }
+            return $full
+        }
+
+        $s1 = & $sliceText $dome $Col
+        $s2 = & $sliceText $body $Col
+        $s3 = & $sliceText $rim  $Col
+
+        $line1 = Format-MshipText $s1 "Sky"
+        $line2 = if ($trail -and $Col -lt ($stageWidth - 2)) {
+            $visBody = if (($Col + $body.Length) -gt $stageWidth) { $body.Substring(0, [Math]::Max(0, $stageWidth - $Col)) } else { $body }
+            $trail + (Format-MshipText $visBody "Gold" -Bold)
+        } else {
+            Format-MshipText $s2 "Gold" -Bold
+        }
+        $line3 = Format-MshipText $s3 "Lavender"
+        return @($line1, $line2, $line3)
+    }
+
+    try {
+        [Console]::Write("$esc[?25l")
+        Write-Host ""
+
+        $first = $true
+        $tick  = 0
+
+        # Act 1: Cute saucer flies in from the left and settles at center
+        for ($c = -6; $c -le $centerCol; $c += 2) {
+            $tick++
+            $sc = & $makeSaucer $c $tick $true
+            $starLine = if (($tick % 2) -eq 0) {
+                "    " + (Format-MshipText $star4o "Dim") + "                " + (Format-MshipText $dotMid "Dim") + "             " + (Format-MshipText $star4 "Dim")
+            } else {
+                "    " + (Format-MshipText $dotMid "Dim") + "                " + (Format-MshipText $star4o "Dim") + "             " + (Format-MshipText $dotMid "Dim")
+            }
+            $frame = @($starLine, $sc[0], $sc[1], $sc[2], "", "", "", "", "")
+            & $renderStage $frame (-not $first)
+            $first = $false
+            Start-Sleep -Milliseconds 50
+        }
+
+        # Act 2: Tractor beam powers on & beams down "Hello World!"
+        $beamSteps = @(1, 2, 3)
+        foreach ($depth in $beamSteps) {
+            $tick++
+            $sc = & $makeSaucer $centerCol $tick $false
+            $pad = " " * $centerCol
+            $b1 = if ($depth -ge 1) { "$pad  " + (Format-MshipText "/$($shade1 * 3)\" "Mint") } else { "" }
+            $b2 = if ($depth -ge 2) { "$pad "  + (Format-MshipText "/$($shade1 * 5)\" "Sky") } else { "" }
+            $b3 = if ($depth -ge 3) { "$pad"   + (Format-MshipText "/$($shade2 * 7)\" "Mint") } else { "" }
+            $frame = @("", $sc[0], $sc[1], $sc[2], $b1, $b2, $b3, "", "")
+            & $renderStage $frame $true
+            Start-Sleep -Milliseconds 75
+        }
+
+        $msgPadCol = [Math]::Max(2, $centerCol + 4 - [int]([Math]::Floor($Message.Length / 2.0)))
+        $msgPad = " " * $msgPadCol
+
+        for ($len = 1; $len -le $Message.Length; $len++) {
+            $tick++
+            $sc = & $makeSaucer $centerCol $tick $false
+            $pad = " " * $centerCol
+            $spL = if (($tick % 2) -eq 0) { $star4 } else { $star4o }
+            $spR = if (($tick % 2) -eq 0) { $star4o } else { $star4 }
+            $b1 = "$pad  " + (Format-MshipText "/$($shade1 * 3)\" "Mint")
+            $b2 = "$pad "  + (Format-MshipText "/$($shade1)$spL$($shade1)$spR$($shade1)\" "Sky")
+            $b3 = "$pad"   + (Format-MshipText "/$($shade1 * 7)\" "Mint")
+
+            $partial = $Message.Substring(0, $len)
+            $cursorSpark = if ($len -lt $Message.Length) { Format-MshipText $star4 "Gold" } else { "" }
+            $msgLine = "$msgPad" + (Format-MshipText $partial "Peach" -Bold) + $cursorSpark
+
+            $frame = @("", $sc[0], $sc[1], $sc[2], $b1, $b2, $b3, $msgLine, "")
+            & $renderStage $frame $true
+            Start-Sleep -Milliseconds 60
+        }
+
+        # Celebratory sparkle hover with full beamed message
+        for ($h = 0; $h -lt 4; $h++) {
+            $tick++
+            $sc = & $makeSaucer $centerCol $tick $false
+            $pad = " " * $centerCol
+            $sp = if (($h % 2) -eq 0) { $star4 } else { $star4o }
+            $b1 = "$pad  " + (Format-MshipText "/$($shade1 * 3)\" "Mint")
+            $b2 = "$pad "  + (Format-MshipText "/$($shade1 * 5)\" "Sky")
+            $msgLine = "$msgPad" + (Format-MshipText "$sp " "Gold") + (Format-MshipText $Message "Peach" -Bold) + (Format-MshipText " $sp" "Gold")
+            $frame = @("", $sc[0], $sc[1], $sc[2], $b1, $b2, "", $msgLine, "")
+            & $renderStage $frame $true
+            Start-Sleep -Milliseconds 110
+        }
+
+        # Act 3: Tractor beam retracts & saucer zips off to the right
+        $finalMsgLine = "  " + (Format-MshipText $star4 "Gold") + " " + (Format-MshipText $Message "Peach" -Bold)
+        for ($c = $centerCol + 2; $c -le $stageWidth + 2; $c += 3) {
+            $tick++
+            $sc = & $makeSaucer $c $tick $true
+            $frame = @("", $sc[0], $sc[1], $sc[2], "", "", "", $finalMsgLine, "")
+            & $renderStage $frame $true
+            Start-Sleep -Milliseconds 48
+        }
+
+        # Act 4: Clean final reveal of Møthership Ω badge & Paper Saucer Softworks signature
+        $styledTop = "  " + (Format-MshipText $boxTop "Sky" -Bold)
+        $styledMid = "  " + (Format-MshipText $boxV "Sky" -Bold) +
+                     (Format-MshipText " $star4 " "Gold" -Bold) +
+                     (Format-MshipText "M$($oSlashU)THERSHIP " "Fg" -Bold) +
+                     (Format-MshipText "$omegaU" "Gold" -Bold) +
+                     "   " +
+                     (Format-MshipText $boxV "Sky" -Bold)
+        $styledBot = "  " + (Format-MshipText $boxBot "Sky" -Bold)
+        $madeWith  = "  " + (Format-MshipText "Made with " "Muted") +
+                     (Format-MshipText $starSh "Gold" -Bold) +
+                     (Format-MshipText " by " "Muted") +
+                     (Format-MshipLink -Text "Paper Saucer Softworks" -Url "https://papersaucer.com" -Color "Peach")
+
+        $finalFrame = @(
+            "",
+            $finalMsgLine,
+            "",
+            $styledTop,
+            $styledMid,
+            $styledBot,
+            $madeWith,
+            "",
+            ""
+        )
+        & $renderStage $finalFrame $true
+    } finally {
+        [Console]::Write("$esc[?25h")
+    }
+}
+
 function Invoke-MshipCli {
     param(
         [Parameter(Position = 0)][string]$Subcommand = "help",
@@ -281,6 +510,10 @@ function Invoke-MshipCli {
         "modules" { Show-MshipModules }
         "mods"    { Show-MshipModules }
         "status"  { Show-MshipHud }
+        "hello"   {
+            $customMsg = if ($Rest -and $Rest.Count -gt 0) { ($Rest -join " ") } else { "Hello World!" }
+            Show-MshipHelloAnimation -Message $customMsg
+        }
         "reload"  { Reload-Mothership }
         "deck"      { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
         "gui"       { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
@@ -297,6 +530,12 @@ function Invoke-MshipCli {
         "ports-ui"  { Start-MshipDeckGui -DeckArgs @("--ports") }
         "capture"   { Start-MshipDeckGui -DeckArgs @("--capture") }
         "snapshot"  { Start-MshipDeckGui -DeckArgs @("--capture") }
+        "alchemy"   { Start-MshipDeckGui -DeckArgs @("--alchemy") }
+        "prism"     { Start-MshipDeckGui -DeckArgs @("--prism") }
+        "cipher"    { Start-MshipDeckGui -DeckArgs @("--prism") }
+        "glyphs"    { Start-MshipDeckGui -DeckArgs @("--glyphs") }
+        "charmap"   { Start-MshipDeckGui -DeckArgs @("--glyphs") }
+        "kaomoji"   { Start-MshipDeckGui -DeckArgs @("--glyphs") }
         "color"     { Start-MshipDeckGui -DeckArgs @("--color") }
         "eyedropper"{ Start-MshipDeckGui -DeckArgs @("--eyedropper") }
         "routines"  { Start-MshipDeckGui -DeckArgs @("--routines") }
@@ -484,6 +723,7 @@ Set-Alias -Name "mothership" -Value "Invoke-MshipCli" -Scope Global -Force
 Export-ModuleMember -Function @(
     "Invoke-MshipCli",
     "Show-MshipHelp",
+    "Show-MshipHelloAnimation",
     "Show-MshipModules",
     "Start-MshipDeckGui",
     "New-MshipModuleScaffold"

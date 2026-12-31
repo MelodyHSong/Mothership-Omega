@@ -92,3 +92,8 @@ run.bat --onboarding          :: First-Run Guide
 run.bat --smoke-test          :: Headless self-diagnostics
 run.bat <file-or-folder>      :: Open file in Forge or folder in Explorer
 ```
+
+### Interactive PowerShell Commands (`mship`)
+Inside any Møthership Ω PowerShell tab:
+- `mship hello` — plays the animated Paper Saucer `Hello World!` beam-down sequence (also accepts custom text: `mship hello "Welcome aboard!"`).
+- `mship help` / `mship status` / `mship modules` / `mship reload` / `mship theme` / `mship hud` / `mship doctor` / `mship version`.

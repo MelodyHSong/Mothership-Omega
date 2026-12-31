@@ -1795,6 +1795,21 @@ public partial class MainWindow : Window
                     case "snapshot":
                         OpenSnapshotBay("snap");
                         break;
+                    case "alchemy":
+                        OpenAlchemyBay();
+                        break;
+                    case "prism":
+                    case "cipher":
+                        OpenPrismBay();
+                        break;
+                    case "glyphs":
+                    case "charmap":
+                    case "kaomoji":
+                        OpenGlyphsBay();
+                        break;
+                    case "holodeck":
+                        OpenHolodeck();
+                        break;
                     case "color":
                     case "palette":
                         OpenSnapshotBay("color");
