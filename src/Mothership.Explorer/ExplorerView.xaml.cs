@@ -63,7 +63,10 @@ public partial class ExplorerView : UserControl
     private int _suppressWatcherCount;
     private CancellationTokenSource? _thumbCts;
     private CancellationTokenSource? _folderSizeCts;
+    private CancellationTokenSource? _hashCts;
     private string? _previewedFolderPath;
+    private string? _previewedFilePath;
+    private ExplorerFileOps.FileChecksumResult? _lastChecksum;
     private string _typeAheadBuffer = "";
     private DateTime _typeAheadLastUtc = DateTime.MinValue;
 
@@ -104,6 +107,7 @@ public partial class ExplorerView : UserControl
     public event EventHandler<string>? SelectedFileChanged;
     public event EventHandler<string>? BrowseFolderInInspectorRequested;
     public event EventHandler<(string Path, bool EnqueueOnly)>? PlayInHolodeckRequested;
+    public event EventHandler<IReadOnlyList<string>>? SendToAlchemyRequested;
 
     private ExplorerTabState? ActiveTab =>
         (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count) ? _tabs[_activeTabIndex] : null;
@@ -231,6 +235,13 @@ public partial class ExplorerView : UserControl
         DisposeWatcher();
         CancelThumbLoader();
         CancelFolderSizeCalc();
+        CancelHashCalc();
+    }
+
+    private void CancelHashCalc()
+    {
+        try { _hashCts?.Cancel(); _hashCts?.Dispose(); } catch { }
+        _hashCts = null;
     }
 
     private void CancelThumbLoader()
@@ -972,7 +983,12 @@ public partial class ExplorerView : UserControl
     private void ClearPreview(string folderPath)
     {
         CancelFolderSizeCalc();
+        CancelHashCalc();
         _previewedFolderPath = folderPath;
+        _previewedFilePath = null;
+        _lastChecksum = null;
+        HashVerifierBox.Visibility = Visibility.Collapsed;
+        BtnCalcHash.Visibility = Visibility.Collapsed;
         TxtPreviewTitle.Text = Path.GetFileName(folderPath.TrimEnd('\\')) is { Length: > 0 } leaf ? leaf : folderPath;
         TxtPreviewMeta.Text = folderPath;
         ImgPreview.Visibility = Visibility.Collapsed;
@@ -986,8 +1002,15 @@ public partial class ExplorerView : UserControl
     {
         if (!_previewVisible) return;
         CancelFolderSizeCalc();
+        CancelHashCalc();
         _previewedFolderPath = entry.IsDirectory ? entry.FullPath : null;
+        _previewedFilePath = !entry.IsDirectory ? entry.FullPath : null;
+        _lastChecksum = null;
+        HashVerifierBox.Visibility = Visibility.Collapsed;
+        TxtExpectedHash.Text = "";
+        TxtHashMatchStatus.Visibility = Visibility.Collapsed;
         BtnCalcFolderSize.Visibility = entry.IsDirectory ? Visibility.Visible : Visibility.Collapsed;
+        BtnCalcHash.Visibility = !entry.IsDirectory ? Visibility.Visible : Visibility.Collapsed;
 
         var preview = FilePreviewHelper.BuildPreview(entry);
         TxtPreviewTitle.Text = preview.Title;
@@ -1135,8 +1158,11 @@ public partial class ExplorerView : UserControl
             pIns.Click += (_, _) => BrowseFolderInInspectorRequested?.Invoke(this, primary.FullPath);
             var pSnp = new MenuItem { Header = "🔍 Audit Heavy Files in Snooper" };
             pSnp.Click += (_, _) => SnoopFolderRequested?.Invoke(this, primary.FullPath);
+            var pAlc = new MenuItem { Header = "🧪 Batch Textures in Alchemy" };
+            pAlc.Click += (_, _) => SendToAlchemyRequested?.Invoke(this, [primary.FullPath]);
             pipelineMenu.Items.Add(pLex);
             pipelineMenu.Items.Add(pIns);
+            pipelineMenu.Items.Add(pAlc);
             pipelineMenu.Items.Add(pSnp);
             menu.Items.Add(pipelineMenu);
             Add("🔍 Snoop Storage Here", () => SnoopFolderRequested?.Invoke(this, primary.FullPath));
@@ -1157,6 +1183,15 @@ public partial class ExplorerView : UserControl
             {
                 Add("📡 Play in Holodeck", () => PlayInHolodeckRequested?.Invoke(this, (primary.FullPath, false)));
                 Add("📡 + Queue in Holodeck", () => PlayInHolodeckRequested?.Invoke(this, (primary.FullPath, true)));
+            }
+            if (ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".tif" or ".tiff" or ".webp" or ".ico")
+            {
+                var imgPaths = selected
+                    .Where(s => !s.IsDirectory && s.Extension.ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".tif" or ".tiff" or ".webp" or ".ico")
+                    .Select(s => s.FullPath)
+                    .ToList();
+                Add(imgPaths.Count > 1 ? $"🧪 Send {imgPaths.Count} Images to Alchemy" : "🧪 Send to Alchemy Image Lab",
+                    () => SendToAlchemyRequested?.Invoke(this, imgPaths));
             }
             if (ext is ".md" or ".markdown" or ".txt" or ".note")
                 Add("☆ Open in Journal", () => OpenInNotesRequested?.Invoke(this, primary.FullPath));
@@ -1203,6 +1238,8 @@ public partial class ExplorerView : UserControl
         Add("📑 Duplicate  (Ctrl+D)", DuplicateSelected);
         if (selected.Count == 1)
             Add("✎ Rename  (F2)", PromptRenameSelected);
+        Add(selected.Count > 1 ? $"✎ Batch Rename ({selected.Count})  (Ctrl+Shift+R)" : "✎ Batch Rename...  (Ctrl+Shift+R)",
+            PromptBatchRenameSelected);
         if (topUndo is not null)
             Add($"↶ Undo {topUndo.Description}  (Ctrl+Z)", UndoLastAction);
 
@@ -1251,6 +1288,21 @@ public partial class ExplorerView : UserControl
         menu.Items.Add(new Separator());
         Add("Copy as Path  (Ctrl+Shift+C)", CopySelectedAsQuotedPath);
         Add("Copy Full Path", () => Clipboard.SetText(string.Join(Environment.NewLine, selected.Select(s => s.FullPath))));
+        if (!primary.IsDirectory && selected.Count == 1)
+        {
+            var hashMenu = new MenuItem { Header = "# Checksum (SHA-256 / MD5)" };
+            var cpSha = new MenuItem { Header = "Copy SHA-256" };
+            cpSha.Click += (_, _) => _ = CopyFileHashAsync(primary.FullPath, sha256: true);
+            var cpMd5 = new MenuItem { Header = "Copy MD5" };
+            cpMd5.Click += (_, _) => _ = CopyFileHashAsync(primary.FullPath, sha256: false);
+            var verHash = new MenuItem { Header = "Verify Hash in Preview Pane" };
+            verHash.Click += (_, _) => _ = RunPreviewHashAsync(primary.FullPath);
+            hashMenu.Items.Add(cpSha);
+            hashMenu.Items.Add(cpMd5);
+            hashMenu.Items.Add(new Separator());
+            hashMenu.Items.Add(verHash);
+            menu.Items.Add(hashMenu);
+        }
         Add("Open in VS Code", () => OpenInVsCode(primary.FullPath));
         Add("🔥 Force Unlock & Delete...", () => ForceDeleteRequested?.Invoke(this, primary.FullPath));
         Add("Reveal in Windows Explorer", () => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{primary.FullPath}\"") { UseShellExecute = true }));
@@ -1953,6 +2005,7 @@ public partial class ExplorerView : UserControl
             e.Handled = true;
         }
         else if (key == Key.F2 && mods == ModifierKeys.None) { PromptRenameSelected(); e.Handled = true; }
+        else if (key == Key.R && mods == (ModifierKeys.Control | ModifierKeys.Shift)) { PromptBatchRenameSelected(); e.Handled = true; }
         else if (key == Key.H && mods == ModifierKeys.Control) { ToggleShowHidden(); e.Handled = true; }
         else if ((key == Key.D0 || key == Key.NumPad0) && mods == ModifierKeys.Control) { ResetZoom(); e.Handled = true; }
         else if (key == Key.N && mods == (ModifierKeys.Control | ModifierKeys.Shift)) { PromptCreateNewFolder(); e.Handled = true; }
@@ -2247,6 +2300,128 @@ public partial class ExplorerView : UserControl
             BtnCalcFolderSize.Content = "Calc Size";
             BtnCalcFolderSize.IsEnabled = true;
         }
+    }
+
+    // ------------------------------------------------------------------
+    // v1.6 PHASE 1: BATCH RENAMER & ASYNC SHA-256 / MD5 VERIFIER
+    // ------------------------------------------------------------------
+    private void PromptBatchRenameSelected()
+    {
+        var selected = GetSelectedEntries();
+        if (selected.Count == 0 && ActiveFileControl.ItemsSource is IEnumerable<ExplorerEntry> all)
+            selected = all.ToList();
+        if (selected.Count == 0) return;
+
+        var dlg = new ExplorerBatchRenameDialog(selected) { Owner = Window.GetWindow(this) };
+        if (dlg.ShowDialog() != true) return;
+
+        (List<ExplorerUndoItem> applied, List<string> errors) res;
+        using (SuppressWatcher())
+            res = ExplorerFileOps.ApplyBatchRename(dlg.CurrentPlan, _db);
+
+        if (res.applied.Count > 0)
+        {
+            ActiveTab?.PushUndo(new ExplorerUndoRecord(
+                ExplorerUndoKind.Rename,
+                $"Batch Rename ({res.applied.Count} items)",
+                res.applied));
+            RefreshCurrentFolder();
+            SelectPathsInView(res.applied.Select(a => a.TargetPath));
+            TxtSyncHint.Text = $"✎ Batch renamed {res.applied.Count} item(s)  (Ctrl+Z to undo)";
+        }
+
+        if (res.errors.Count > 0)
+        {
+            MessageBox.Show(
+                string.Join("\n", res.errors.Take(10)),
+                "Batch Rename Notice",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task CopyFileHashAsync(string filePath, bool sha256)
+    {
+        TxtSyncHint.Text = $"# Computing {(sha256 ? "SHA-256" : "MD5")} for '{Path.GetFileName(filePath)}'...";
+        try
+        {
+            var res = await ExplorerFileOps.ComputeChecksumsAsync(filePath);
+            var hex = sha256 ? res.Sha256 : res.Md5;
+            Clipboard.SetText(hex);
+            TxtSyncHint.Text = $"# Copied {(sha256 ? "SHA-256" : "MD5")}: {hex[..Math.Min(16, hex.Length)]}…";
+        }
+        catch (Exception ex)
+        {
+            TxtSyncHint.Text = $"⚠ Hash error: {ex.Message}";
+        }
+    }
+
+    private void BtnCalcHash_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_previewedFilePath))
+            _ = RunPreviewHashAsync(_previewedFilePath);
+    }
+
+    private async Task RunPreviewHashAsync(string filePath)
+    {
+        if (!File.Exists(filePath)) return;
+        if (!_previewVisible) SetChromeVisibility(_sidebarVisible, showPreview: true);
+
+        CancelHashCalc();
+        var cts = new CancellationTokenSource();
+        _hashCts = cts;
+
+        HashVerifierBox.Visibility = Visibility.Visible;
+        TxtHashValues.Text = "Computing SHA-256 & MD5...";
+        TxtHashMatchStatus.Visibility = Visibility.Collapsed;
+        BtnCalcHash.IsEnabled = false;
+
+        try
+        {
+            var res = await ExplorerFileOps.ComputeChecksumsAsync(filePath, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            _lastChecksum = res;
+            TxtHashValues.Text = $"SHA-256:\n{res.Sha256}\nMD5:\n{res.Md5}";
+            EvaluateExpectedHashMatch();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            TxtHashValues.Text = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            BtnCalcHash.IsEnabled = true;
+        }
+    }
+
+    private void TxtExpectedHash_TextChanged(object sender, TextChangedEventArgs e) => EvaluateExpectedHashMatch();
+
+    private void EvaluateExpectedHashMatch()
+    {
+        var expected = TxtExpectedHash.Text.Trim().Replace(" ", "").Replace("-", "").ToLowerInvariant();
+        if (string.IsNullOrEmpty(expected) || _lastChecksum is null)
+        {
+            TxtHashMatchStatus.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (expected == _lastChecksum.Sha256)
+        {
+            TxtHashMatchStatus.Text = "✓ SHA-256 EXACT MATCH";
+            TxtHashMatchStatus.Foreground = (Brush)Application.Current.Resources["BrushSuccess"];
+        }
+        else if (expected == _lastChecksum.Md5)
+        {
+            TxtHashMatchStatus.Text = "✓ MD5 EXACT MATCH";
+            TxtHashMatchStatus.Foreground = (Brush)Application.Current.Resources["BrushSuccess"];
+        }
+        else
+        {
+            TxtHashMatchStatus.Text = "✕ HASH MISMATCH";
+            TxtHashMatchStatus.Foreground = (Brush)Application.Current.Resources["BrushDanger"];
+        }
+        TxtHashMatchStatus.Visibility = Visibility.Visible;
     }
 
     private void BtnViewList_Click(object sender, RoutedEventArgs e) => SetViewMode(ExplorerViewMode.List);

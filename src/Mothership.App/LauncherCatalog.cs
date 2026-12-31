@@ -45,6 +45,8 @@ public sealed class LauncherCatalog
     private readonly Action<WorkspaceRoutine>? _runRoutine;
     private readonly Action? _openPortRadar;
     private readonly Action? _openHolodeck;
+    private readonly Action? _openAlchemyBay;
+    private readonly Action? _openPrismBay;
     private readonly Action? _openClipboardVault;
     private readonly ClipboardHistoryService? _clipboard;
     private readonly AudioControlService? _audio;
@@ -82,7 +84,9 @@ public sealed class LauncherCatalog
         Action? openRoutinesBay = null,
         Action<WorkspaceRoutine>? runRoutine = null,
         Action? openPortRadar = null,
-        Action? openHolodeck = null)
+        Action? openHolodeck = null,
+        Action? openAlchemyBay = null,
+        Action? openPrismBay = null)
     {
         _themes = themes;
         _db = db;
@@ -108,6 +112,8 @@ public sealed class LauncherCatalog
         _runRoutine = runRoutine;
         _openPortRadar = openPortRadar;
         _openHolodeck = openHolodeck;
+        _openAlchemyBay = openAlchemyBay;
+        _openPrismBay = openPrismBay;
     }
 
     public Task PreloadWindowsAppsAsync()
@@ -357,8 +363,20 @@ public sealed class LauncherCatalog
 
         if (_openStellarViewer is not null)
         {
-            entries.Add(new("bay:stellar-viewer", "Bay", "🧊 Inspector", "Universal 3D viewer (FBX/OBJ/STL/GLB/PLY), RGBA texture, font, audio waveform, CSV/ZIP & Hex",
+            entries.Add(new("bay:stellar-viewer", "Bay", "🧊 Inspector", "Universal 3D viewer, RGBA texture, Docs/MD/HTML/SVG/PDF/RTF, font, audio, CSV/ZIP & Hex",
                 () => _openStellarViewer()));
+        }
+
+        if (_openAlchemyBay is not null)
+        {
+            entries.Add(new("bay:alchemy", "Bay", "🧪 Alchemy — Texture & Image Batch Lab", "Batch resize (Power-of-2 VRChat/Unity), convert PNG/JPG/BMP/TIFF/ICO, strip EXIF & pixel ops",
+                () => _openAlchemyBay()));
+        }
+
+        if (_openPrismBay is not null)
+        {
+            entries.Add(new("bay:prism", "Bay", "🧰 Prism — CyberChef Crypto & Code Tidy", "AES-256-GCM, SHA/MD5/HMAC, Base64/Hex/JWT/GZip, JSON/XML/HTML/CSS/JS/SQL Tidy",
+                () => _openPrismBay()));
         }
 
         if (_openSnapshotBay is not null)

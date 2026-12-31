@@ -557,10 +557,49 @@
                                          TextWrapping="NoWrap" />
                             </Grid>
 
-                            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,6,0,0">
-                                <Button Content="Copy Path" Style="{StaticResource ExBtn}" Padding="7,3" Margin="0,0,5,0" Click="BtnCopySelectedPath_Click" />
-                                <Button Content="Properties" Style="{StaticResource ExBtn}" Padding="7,3" Margin="0,0,5,0" Click="BtnSelectedProperties_Click" />
-                                <Button x:Name="BtnCalcFolderSize" Content="Calc Size" Visibility="Collapsed" Style="{StaticResource SyncBtn}" Padding="7,3" Click="BtnCalcFolderSize_Click" ToolTip="Calculate total recursive size of this folder" />
+                            <StackPanel Grid.Row="3" Margin="0,6,0,0">
+                                <!-- Collapsible SHA-256 / MD5 Checksum Verifier Card -->
+                                <Border x:Name="HashVerifierBox"
+                                        Visibility="Collapsed"
+                                        Background="{DynamicResource BrushPanel}"
+                                        BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="7,5"
+                                        Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock x:Name="TxtHashValues"
+                                                   Text="Computing SHA-256 &amp; MD5..."
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="9"
+                                                   Foreground="{DynamicResource BrushTextSecondary}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,4" />
+                                        <TextBox x:Name="TxtExpectedHash"
+                                                 Background="{DynamicResource BrushViewport}"
+                                                 Foreground="{DynamicResource BrushTextPrimary}"
+                                                 BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                                 BorderThickness="1"
+                                                 FontFamily="{DynamicResource FontMono}"
+                                                 FontSize="9.5"
+                                                 Padding="5,2"
+                                                 ToolTip="Paste expected SHA-256 or MD5 hash to verify integrity"
+                                                 TextChanged="TxtExpectedHash_TextChanged" />
+                                        <TextBlock x:Name="TxtHashMatchStatus"
+                                                   Visibility="Collapsed"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="9.5"
+                                                   FontWeight="Bold"
+                                                   Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <WrapPanel>
+                                    <Button Content="Copy Path" Style="{StaticResource ExBtn}" Padding="7,3" Margin="0,0,5,0" Click="BtnCopySelectedPath_Click" />
+                                    <Button Content="Properties" Style="{StaticResource ExBtn}" Padding="7,3" Margin="0,0,5,0" Click="BtnSelectedProperties_Click" />
+                                    <Button x:Name="BtnCalcHash" Content="# Hash" Visibility="Collapsed" Style="{StaticResource SyncBtn}" Padding="7,3" Margin="0,0,5,0" Click="BtnCalcHash_Click" ToolTip="Compute &amp; verify SHA-256 / MD5 checksums" />
+                                    <Button x:Name="BtnCalcFolderSize" Content="Calc Size" Visibility="Collapsed" Style="{StaticResource SyncBtn}" Padding="7,3" Click="BtnCalcFolderSize_Click" ToolTip="Calculate total recursive size of this folder" />
+                                </WrapPanel>
                             </StackPanel>
                         </Grid>
 

@@ -2,7 +2,9 @@ using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using Mothership.Core;
 
@@ -620,5 +622,226 @@ public static class ExplorerFileOps
 
         s = Environment.ExpandEnvironmentVariables(s);
         return s.Replace('/', '\\');
+    }
+
+    // ------------------------------------------------------------------
+    // v1.6 PHASE 1: BATCH FILE RENAMER & ASYNC SHA-256 / MD5 CHECKSUMS
+    // ------------------------------------------------------------------
+    public sealed record BatchRenameOptions(
+        string FindText = "",
+        string ReplaceText = "",
+        bool UseRegex = false,
+        bool CaseSensitive = false,
+        string Prefix = "",
+        string Suffix = "",
+        string NumberMode = "None",       // None | Suffix | Prefix | Replace
+        int StartNumber = 1,
+        int NumberPad = 3,
+        string NumberSeparator = "_",
+        string CaseMode = "Keep",         // Keep | Lower | Upper | Title | Snake | Kebab
+        string SpaceMode = "Keep",        // Keep | Underscore | Hyphen | Strip
+        bool IncludeExtension = false);
+
+    public sealed record BatchRenamePlanItem(
+        string OriginalPath,
+        string OriginalName,
+        string ProposedName,
+        string TargetPath,
+        bool IsDirectory,
+        bool IsChanged,
+        bool HasError,
+        string Status);
+
+    public static List<BatchRenamePlanItem> BuildBatchRenamePlan(
+        IEnumerable<ExplorerEntry> entries,
+        BatchRenameOptions opt)
+    {
+        var list = entries.ToList();
+        var results = new List<BatchRenamePlanItem>(list.Count);
+        var sourceSet = list.Select(e => Path.GetFullPath(e.FullPath).TrimEnd('\\'))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        Regex? compiledRegex = null;
+        string? regexError = null;
+        if (opt.UseRegex && !string.IsNullOrEmpty(opt.FindText))
+        {
+            try
+            {
+                var rxOpts = opt.CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase;
+                compiledRegex = new Regex(opt.FindText, rxOpts, TimeSpan.FromMilliseconds(250));
+            }
+            catch (Exception ex)
+            {
+                regexError = $"Invalid regex: {ex.Message}";
+            }
+        }
+
+        int seq = opt.StartNumber;
+        var seenTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var entry in list)
+        {
+            var src = Path.GetFullPath(entry.FullPath).TrimEnd('\\');
+            var parent = Path.GetDirectoryName(src) ?? "";
+            string stem = entry.IsDirectory || opt.IncludeExtension
+                ? entry.Name
+                : Path.GetFileNameWithoutExtension(entry.Name);
+            string ext = entry.IsDirectory || opt.IncludeExtension
+                ? ""
+                : Path.GetExtension(entry.Name);
+
+            if (regexError is not null)
+            {
+                results.Add(new BatchRenamePlanItem(src, entry.Name, entry.Name, src, entry.IsDirectory, false, true, regexError));
+                continue;
+            }
+
+            string work = stem;
+
+            // 1. Find & Replace
+            if (!string.IsNullOrEmpty(opt.FindText))
+            {
+                if (compiledRegex is not null)
+                    work = compiledRegex.Replace(work, opt.ReplaceText ?? "");
+                else
+                    work = work.Replace(opt.FindText, opt.ReplaceText ?? "",
+                        opt.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+            }
+
+            // 2. Spaces cleanup
+            work = opt.SpaceMode switch
+            {
+                "Underscore" => Regex.Replace(work.Trim(), @"\s+", "_"),
+                "Hyphen" => Regex.Replace(work.Trim(), @"\s+", "-"),
+                "Strip" => Regex.Replace(work, @"\s+", ""),
+                _ => work,
+            };
+
+            // 3. Case transform
+            work = opt.CaseMode switch
+            {
+                "Lower" => work.ToLowerInvariant(),
+                "Upper" => work.ToUpperInvariant(),
+                "Title" => System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(work.ToLowerInvariant()),
+                "Snake" => Regex.Replace(work.Trim(), @"[\s\-]+", "_").ToLowerInvariant(),
+                "Kebab" => Regex.Replace(work.Trim(), @"[\s_]+", "-").ToLowerInvariant(),
+                _ => work,
+            };
+
+            // 4. Prefix & Suffix
+            work = $"{opt.Prefix}{work}{opt.Suffix}";
+
+            // 5. Sequential numbering
+            string numStr = seq.ToString().PadLeft(Math.Clamp(opt.NumberPad, 1, 6), '0');
+            seq++;
+            work = opt.NumberMode switch
+            {
+                "Suffix" => $"{work}{opt.NumberSeparator}{numStr}",
+                "Prefix" => $"{numStr}{opt.NumberSeparator}{work}",
+                "Replace" => string.IsNullOrEmpty(opt.Prefix) && string.IsNullOrEmpty(opt.Suffix)
+                    ? numStr
+                    : $"{opt.Prefix}{numStr}{opt.Suffix}",
+                _ => work,
+            };
+
+            string proposed = (work + ext).Trim();
+            string target = string.IsNullOrEmpty(parent) ? proposed : Path.Combine(parent, proposed);
+            bool changed = !string.Equals(entry.Name, proposed, StringComparison.Ordinal);
+
+            string? err = ValidateEntryName(proposed);
+            if (err is null && !seenTargets.Add(target))
+                err = "Duplicate target name in batch";
+            if (err is null && changed && !sourceSet.Contains(target) && (File.Exists(target) || Directory.Exists(target)))
+                err = "Already exists on disk";
+
+            string status = err is not null
+                ? $"⚠ {err}"
+                : (changed ? "✓ Ready" : "— Unchanged");
+
+            results.Add(new BatchRenamePlanItem(src, entry.Name, proposed, target, entry.IsDirectory, changed, err is not null, status));
+        }
+
+        return results;
+    }
+
+    public static (List<ExplorerUndoItem> Applied, List<string> Errors) ApplyBatchRename(
+        IReadOnlyList<BatchRenamePlanItem> plan,
+        MothershipDatabase? db = null)
+    {
+        var toApply = plan.Where(p => p.IsChanged && !p.HasError).ToList();
+        var applied = new List<ExplorerUndoItem>();
+        var errors = new List<string>();
+        if (toApply.Count == 0) return (applied, errors);
+
+        // Two-pass staging rename prevents collisions on swaps or case-only renames (e.g., 1->2, 2->3)
+        var staged = new List<(BatchRenamePlanItem Item, string TempPath)>();
+        foreach (var item in toApply)
+        {
+            var parent = Path.GetDirectoryName(item.OriginalPath) ?? "";
+            var tmp = Path.Combine(parent, $"__mship_bren_{Guid.NewGuid():N}");
+            try
+            {
+                if (item.IsDirectory) Directory.Move(item.OriginalPath, tmp);
+                else File.Move(item.OriginalPath, tmp);
+                staged.Add((item, tmp));
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{item.OriginalName}: {ex.Message}");
+            }
+        }
+
+        foreach (var (item, tmp) in staged)
+        {
+            try
+            {
+                if (item.IsDirectory) Directory.Move(tmp, item.TargetPath);
+                else File.Move(tmp, item.TargetPath);
+                db?.MigrateItemTagPath(item.OriginalPath, item.TargetPath);
+                applied.Add(new ExplorerUndoItem(item.OriginalPath, item.TargetPath, item.IsDirectory));
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{item.OriginalName} → {item.ProposedName}: {ex.Message}");
+                // Best-effort rollback of this single staged entry
+                try
+                {
+                    if (item.IsDirectory && Directory.Exists(tmp)) Directory.Move(tmp, item.OriginalPath);
+                    else if (!item.IsDirectory && File.Exists(tmp)) File.Move(tmp, item.OriginalPath);
+                }
+                catch { }
+            }
+        }
+
+        return (applied, errors);
+    }
+
+    public sealed record FileChecksumResult(string Sha256, string Md5, long SizeBytes);
+
+    public static Task<FileChecksumResult> ComputeChecksumsAsync(string filePath, CancellationToken ct = default)
+    {
+        return Task.Run(() =>
+        {
+            if (!File.Exists(filePath))
+                throw new FileNotFoundException("File not found.", filePath);
+
+            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 131072);
+            var buf = new byte[131072];
+            long total = 0;
+            int read;
+            while ((read = fs.Read(buf, 0, buf.Length)) > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                sha.AppendData(buf, 0, read);
+                md5.AppendData(buf, 0, read);
+                total += read;
+            }
+            return new FileChecksumResult(
+                Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant(),
+                Convert.ToHexString(md5.GetHashAndReset()).ToLowerInvariant(),
+                total);
+        }, ct);
     }
 }

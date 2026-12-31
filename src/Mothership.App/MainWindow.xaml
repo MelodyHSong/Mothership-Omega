@@ -264,7 +264,7 @@
                                                 Click="BtnBayViewer_Click">
                                             <StackPanel>
                                                 <TextBlock Text="🧊  Inspector" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentPrimary}" />
-                                                <TextBlock Text="Universal 3D, RGBA texture, font, audio, &amp; hex viewer" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                                <TextBlock Text="3D, textures, Docs/MD/HTML/PDF, fonts, audio &amp; hex" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
                                             </StackPanel>
                                         </Button>
 
@@ -277,6 +277,30 @@
                                             <StackPanel>
                                                 <TextBlock Text="📸  Snapshot &amp; Color Lab" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushWarmAlert}" />
                                                 <TextBlock Text="Region snip, annotate, desktop eyedropper &amp; theme forge" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayAlchemy_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="🧪  Alchemy" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushSuccess}" />
+                                                <TextBlock Text="Batch texture &amp; image resize, convert, ICO &amp; EXIF strip" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource CozyButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Margin="0,0,0,5"
+                                                Padding="10,7"
+                                                Click="BtnBayPrism_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="🧰  Prism" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentSecondary}" />
+                                                <TextBlock Text="CyberChef crypto, AES/hashes, encoding &amp; code tidy" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
                                             </StackPanel>
                                         </Button>
 
@@ -572,6 +596,8 @@
                         <ContentControl x:Name="TranslatorHost" Visibility="Collapsed" />
                         <ContentControl x:Name="ViewerHost" Visibility="Collapsed" />
                         <ContentControl x:Name="CaptureHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="AlchemyHost" Visibility="Collapsed" />
+                        <ContentControl x:Name="PrismHost" Visibility="Collapsed" />
                         <ContentControl x:Name="RoutinesHost" Visibility="Collapsed" />
                         <ContentControl x:Name="ImpactMapHost" Visibility="Collapsed" />
                         <editor:DeckEditorView x:Name="DeckEditor" Visibility="Collapsed" />

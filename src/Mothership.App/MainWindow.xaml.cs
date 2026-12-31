@@ -63,6 +63,8 @@ public partial class MainWindow : Window
     private UniTranslatorView? _translatorView;
     private StellarViewerView? _viewerView;
     private SnapshotBayView? _captureView;
+    private AlchemyBayView? _alchemyView;
+    private PrismBayView? _prismView;
     private RoutinesView? _routinesView;
     private QuickLookWindow? _quickLookWindow;
     private HolodeckControl? _holodeck;
@@ -206,6 +208,7 @@ public partial class MainWindow : Window
         DeckExplorer.SelectedFileChanged += (_, file) => _quickLookWindow?.UpdateIfOpen(file);
         DeckExplorer.BrowseFolderInInspectorRequested += (_, dir) => BrowseFolderInInspector(dir);
         DeckExplorer.PlayInHolodeckRequested += (_, req) => OpenHolodeck(req.Path, req.EnqueueOnly);
+        DeckExplorer.SendToAlchemyRequested += (_, paths) => OpenAlchemyBay(paths);
         DeckExplorer.CurrentDirectoryChanged += (_, _) =>
         {
             UpdateStatusBar();
@@ -357,6 +360,22 @@ public partial class MainWindow : Window
         view.SelectMode(mode);
         if (triggerSnip) view.TriggerRegionSnip();
         else if (triggerEyedropper) view.TriggerDesktopEyedropper();
+    }
+
+    public void OpenAlchemyBay(IEnumerable<string>? paths = null)
+    {
+        ShowAndFocus();
+        var view = EnsureAlchemyView();
+        ApplyLayoutMode("alchemy");
+        if (paths is not null)
+            view.EnqueuePaths(paths);
+    }
+
+    public void OpenPrismBay()
+    {
+        ShowAndFocus();
+        EnsurePrismView();
+        ApplyLayoutMode("prism");
     }
 
     public void OpenRoutinesBay()
@@ -1011,6 +1030,27 @@ public partial class MainWindow : Window
         return _captureView;
     }
 
+    private AlchemyBayView EnsureAlchemyView()
+    {
+        if (_alchemyView is null)
+        {
+            _alchemyView = new AlchemyBayView();
+            _alchemyView.OpenDirectoryInExplorerRequested += (_, dir) => OpenDirectoryInExplorer(dir);
+            AlchemyHost.Content = _alchemyView;
+        }
+        return _alchemyView;
+    }
+
+    private PrismBayView EnsurePrismView()
+    {
+        if (_prismView is null)
+        {
+            _prismView = new PrismBayView();
+            PrismHost.Content = _prismView;
+        }
+        return _prismView;
+    }
+
     private RoutinesView EnsureRoutinesView()
     {
         if (_routinesView is null)
@@ -1093,6 +1133,8 @@ public partial class MainWindow : Window
             "translator" => "translator",
             "viewer" => "viewer",
             "capture" => "capture",
+            "alchemy" => "alchemy",
+            "prism" => "prism",
             "routines" => "routines",
             "impact" => "impact",
             "editor" => "editor",
@@ -1107,7 +1149,7 @@ public partial class MainWindow : Window
         BtnModeSplit.Style = _layoutMode == "split" ? accent : cozy;
         BtnModeExplorer.Style = _layoutMode == "explorer" ? accent : cozy;
         BtnModeTerminal.Style = _layoutMode == "terminal" ? accent : cozy;
-        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "routines" or "impact" ? accent : cozy;
+        BtnBays.Style = _layoutMode is "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "alchemy" or "prism" or "routines" or "impact" ? accent : cozy;
         BtnBays.Content = _layoutMode switch
         {
             "notes" => "☆ Journal ▾",
@@ -1119,6 +1161,8 @@ public partial class MainWindow : Window
             "translator" => "🌐 Lexicon ▾",
             "viewer" => "🧊 Inspector ▾",
             "capture" => "📸 Snapshot ▾",
+            "alchemy" => "🧪 Alchemy ▾",
+            "prism" => "🧰 Prism ▾",
             "routines" => "⏱️ Routines ▾",
             "impact" => "📊 Impact ▾",
             _ => "✦ Bays ▾",
@@ -1136,6 +1180,8 @@ public partial class MainWindow : Window
         TranslatorHost.Visibility = _layoutMode == "translator" ? Visibility.Visible : Visibility.Collapsed;
         ViewerHost.Visibility = _layoutMode == "viewer" ? Visibility.Visible : Visibility.Collapsed;
         CaptureHost.Visibility = _layoutMode == "capture" ? Visibility.Visible : Visibility.Collapsed;
+        AlchemyHost.Visibility = _layoutMode == "alchemy" ? Visibility.Visible : Visibility.Collapsed;
+        PrismHost.Visibility = _layoutMode == "prism" ? Visibility.Visible : Visibility.Collapsed;
         RoutinesHost.Visibility = _layoutMode == "routines" ? Visibility.Visible : Visibility.Collapsed;
         ImpactMapHost.Visibility = _layoutMode == "impact" ? Visibility.Visible : Visibility.Collapsed;
         DeckEditor.Visibility = _layoutMode == "editor" ? Visibility.Visible : Visibility.Collapsed;
@@ -1159,6 +1205,10 @@ public partial class MainWindow : Window
             EnsureViewerView();
         else if (_layoutMode == "capture")
             EnsureCaptureView();
+        else if (_layoutMode == "alchemy")
+            EnsureAlchemyView();
+        else if (_layoutMode == "prism")
+            EnsurePrismView();
         else if (_layoutMode == "routines")
             EnsureRoutinesView().RefreshAll();
         else if (_layoutMode == "impact")
@@ -1189,7 +1239,7 @@ public partial class MainWindow : Window
             TopWorkspaceHost.Visibility = Visibility.Visible;
             DeckSplitter.Visibility = Visibility.Visible;
             TerminalPanel.Visibility = Visibility.Visible;
-            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "routines" ? 1.50 : 1.18, GridUnitType.Star);
+            TopWorkspaceRow.Height = new GridLength(_layoutMode is "editor" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "alchemy" or "prism" or "routines" ? 1.50 : 1.18, GridUnitType.Star);
             DeckSplitterRow.Height = new GridLength(8);
             TerminalRow.Height = new GridLength(1, GridUnitType.Star);
         }
@@ -1207,7 +1257,7 @@ public partial class MainWindow : Window
     {
         DeckExplorer.SetDualPane(enabled);
         BtnToggleDual.Style = (Style)Resources[enabled ? "AccentButton" : "CozyButton"];
-        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "routines" or "impact" or "editor" or "settings")
+        if (enabled && _layoutMode is "terminal" or "notes" or "snooper" or "visor" or "audio" or "jiggler" or "purge" or "translator" or "viewer" or "capture" or "alchemy" or "prism" or "routines" or "impact" or "editor" or "settings")
             ApplyLayoutMode("split");
         if (!_isInitializing)
         {
@@ -1921,6 +1971,8 @@ public partial class MainWindow : Window
     private void BtnBayTranslator_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("translator"); }
     private void BtnBayViewer_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("viewer"); }
     private void BtnBayCapture_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenSnapshotBay("snap"); }
+    private void BtnBayAlchemy_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenAlchemyBay(); }
+    private void BtnBayPrism_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenPrismBay(); }
     private void BtnBayRoutines_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; OpenRoutinesBay(); }
     private void BtnBayImpact_Click(object sender, RoutedEventArgs e) { BaysPopup.IsOpen = false; ApplyLayoutMode("impact"); }
 
