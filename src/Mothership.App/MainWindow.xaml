@@ -300,7 +300,7 @@
                                                 Click="BtnBayPrism_Click">
                                             <StackPanel>
                                                 <TextBlock Text="🧰  Prism" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentSecondary}" />
-                                                <TextBlock Text="CyberChef crypto, AES/hashes, encoding &amp; code tidy" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                                <TextBlock Text="Crypto, AES/hashes, encoding &amp; code tidy" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
                                             </StackPanel>
                                         </Button>
 

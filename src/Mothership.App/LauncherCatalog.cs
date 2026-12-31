@@ -375,7 +375,7 @@ public sealed class LauncherCatalog
 
         if (_openPrismBay is not null)
         {
-            entries.Add(new("bay:prism", "Bay", "🧰 Prism — CyberChef Crypto & Code Tidy", "AES-256-GCM, SHA/MD5/HMAC, Base64/Hex/JWT/GZip, JSON/XML/HTML/CSS/JS/SQL Tidy",
+            entries.Add(new("bay:prism", "Bay", "🧰 Prism — Crypto, Encoding & Code Tidy", "AES-256-GCM, SHA/MD5/HMAC, Base64/Hex/JWT/GZip, JSON/XML/HTML/CSS/JS/SQL Tidy",
                 () => _openPrismBay()));
         }
 

@@ -88,7 +88,7 @@ public partial class PrismBayView : UserControl
         {
             RecipePanel.Children.Add(new TextBlock
             {
-                Text = "Click any operation on the left (e.g. JSON Prettify, AES-256-GCM Encrypt, From Base64, HTML Tidy) to add steps to your CyberChef pipeline.",
+                Text = "Click any operation on the left (e.g. JSON Prettify, AES-256-GCM Encrypt, From Base64, HTML Tidy) to chain steps in your Prism pipeline.",
                 FontSize = 11,
                 Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
                 TextWrapping = TextWrapping.Wrap,

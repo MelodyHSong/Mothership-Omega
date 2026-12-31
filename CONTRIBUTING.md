@@ -1,48 +1,48 @@
 # Contributing to Møthership Ω
 
-Thank you for your interest in contributing to **Møthership Ω**!
+Crew guidelines for building, testing, and submitting changes to **Møthership Ω**.
 
 ---
 
-## Development Setup
+## Local Setup
 
-### Prerequisites
-- **Windows 10 / 11 (x64)**
-- **.NET 10 SDK (LTS)**
-- **PowerShell 7+** *(optional, recommended for CLI module testing; Windows PowerShell 5.1 is also supported)*
-- **Inno Setup 6** *(optional, only needed to build the Windows `.exe` installer via `package.bat`)*
-
-### Building & Testing Locally
+- **OS:** Windows 10 / 11 (x64)
+- **SDK:** .NET 10 SDK
+- **Optional:** PowerShell 7+ (for CLI module testing) and Inno Setup 6 (for `package.bat`)
 
 ```powershell
-# Build the full 18-project solution in Release mode (must compile with 0 warnings, 0 errors)
+# Build all 18 projects in Release mode (must finish with 0 warnings, 0 errors)
 dotnet build Mothership.sln -c Release --nologo
 
-# Run the automated non-interactive smoke test suite (exits 0 on success)
+# Run automated headless diagnostics (exits 0 on pass)
 .\src\Mothership.App\bin\Release\net10.0-windows10.0.19041.0\MothershipCommandDeck.exe --smoke-test
 
 # Launch the Command Deck
 .\run.bat
 ```
 
-### Code & Packaging Guidelines
-- Keep Release builds strictly at **0 warnings, 0 errors**.
-- Preserve the **ClearGlass** theme system by using `{DynamicResource Brush...}` tokens rather than hardcoded colors.
-- Keep idle background CPU usage at **0%** — pause animations and timers when minimized or hidden.
-- Save all PowerShell scripts (`.ps1`, `.psm1`) with **UTF-8 BOM** and pure ASCII syntax so **Windows PowerShell 5.1** and **PowerShell 7+** both parse cleanly.
-- Do not commit local runtime state (`dock.json` personal workspaces, `*.db`, `dist/`, `user_data/`, or custom local widget configs).
+---
+
+## Engineering Rules
+
+- Keep Release builds at **0 warnings, 0 errors**.
+- Use theme tokens (`{DynamicResource Brush...}`) instead of hardcoded colors so all 5 themes stay consistent.
+- Keep idle background CPU at **0%** — pause animations and timers when minimized or hidden.
+- Save PowerShell files (`.ps1`, `.psm1`) as **UTF-8 with BOM** and pure ASCII syntax so both Windows PowerShell 5.1 and PowerShell 7 parse them cleanly.
+- Never commit personal runtime state (`dock.json`, `*.db`, `dist/`, `user_data/`, or local widget configs).
 
 ---
 
-## Pull Request Process
-1. Fork the repository and create a topic branch off `main`.
-2. Make focused, clean changes and add or update probes in `--smoke-test` when adding core services.
-3. Verify `dotnet build Mothership.sln -c Release --nologo` and `--smoke-test` both pass.
-4. Open a Pull Request describing the motivation, behavior changes, and how you tested it.
+## Pull Requests
+
+1. Branch off `main` with a focused topic branch.
+2. Add or update probes in `--smoke-test` ([App.xaml.cs](src/Mothership.App/App.xaml.cs)) when introducing new core logic.
+3. Confirm `dotnet build Mothership.sln -c Release --nologo` and `--smoke-test` both pass cleanly.
+4. Open a Pull Request describing what changed and how you verified it.
 
 ---
 
-## License & Branding Notice
+## License & Branding
 
-- **Source Code:** Licensed under the **MIT License** (see [LICENSE](LICENSE)). By contributing source code, you agree that your contributions will be licensed under the MIT License.
-- **Website, Branding & Assets:** © 2026 **Paper Saucer Softworks, a division of Cassiopeia Studios**. All rights reserved. The name **Møthership Ω**, Paper Saucer Softworks / Gold Sakura logos, and proprietary assets are **not** covered by the MIT License and may not be redistributed or used to represent derivative forks without permission.
+- **Source Code:** Licensed under the [MIT License](LICENSE). Contributions are licensed under the MIT License.
+- **Website, Branding & Assets:** © 2026 **Paper Saucer Softworks, a division of Cassiopeia Studios**. All rights reserved. The name **Møthership Ω**, Paper Saucer Softworks / Gold Sakura logos, and proprietary assets are not covered by the MIT License and may not be redistributed or used to represent derivative forks without permission.

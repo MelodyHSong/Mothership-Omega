@@ -37,7 +37,7 @@ public sealed record PrismBakeResult(
     double ElapsedMs);
 
 /// <summary>
-/// Pure .NET 10 CyberChef-inspired Recipe Engine ("Prism"):
+/// Pure .NET 10 Chained Transform Engine ("Prism"):
 /// - Cryptography: AES-256-GCM (PBKDF2-SHA256), HMAC-SHA256, SHA-256/512/1, MD5, XOR, ROT13, Caesar, Atbash, Password/UUID
 /// - Encoding: Base64, Base64URL, Hex, Binary, URL, HTML Entities, Unicode Escapes, JWT Decoder, GZip
 /// - Code Tidy: JSON (Prettify/Minify/Sort Keys), XML/XAML, HTML, CSS (Prettify/Minify), JS/C-Style Tidy, SQL Prettify

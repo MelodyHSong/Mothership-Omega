@@ -101,7 +101,7 @@ public partial class App : Application
                 cmd = "capture";
             else if (e.Args.Any(a => a.Equals("--alchemy", StringComparison.OrdinalIgnoreCase)))
                 cmd = "alchemy";
-            else if (e.Args.Any(a => a.Equals("--prism", StringComparison.OrdinalIgnoreCase) || a.Equals("--cyberchef", StringComparison.OrdinalIgnoreCase)))
+            else if (e.Args.Any(a => a.Equals("--prism", StringComparison.OrdinalIgnoreCase) || a.Equals("--cipher", StringComparison.OrdinalIgnoreCase)))
                 cmd = "prism";
             else if (e.Args.Any(a => a.Equals("--color", StringComparison.OrdinalIgnoreCase) || a.Equals("--palette", StringComparison.OrdinalIgnoreCase)))
                 cmd = "color";
@@ -374,7 +374,7 @@ public partial class App : Application
             _mainWindow.OpenSnapshotBay("snap");
         else if (e.Args.Any(a => a.Equals("--alchemy", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenAlchemyBay();
-        else if (e.Args.Any(a => a.Equals("--prism", StringComparison.OrdinalIgnoreCase) || a.Equals("--cyberchef", StringComparison.OrdinalIgnoreCase)))
+        else if (e.Args.Any(a => a.Equals("--prism", StringComparison.OrdinalIgnoreCase) || a.Equals("--cipher", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenPrismBay();
         else if (e.Args.Any(a => a.Equals("--color", StringComparison.OrdinalIgnoreCase) || a.Equals("--palette", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenSnapshotBay("color");
@@ -1064,7 +1064,7 @@ public partial class App : Application
                              alcIco.Success && File.Exists(alcIco.OutputPath) && new FileInfo(alcIco.OutputPath).Length > 100;
                 lines.Add($"Alchemy: ok={alcOk} jpg={alcJpg.NewWidth}x{alcJpg.NewHeight} ({alcJpg.NewBytes}B) ico={alcIco.NewBytes}B");
 
-                // v1.6 Phase 4: Prism CyberChef (AES-256-GCM roundtrip, GZip roundtrip, JSON Sort, HTML/SQL Tidy, JWT)
+                // v1.6 Phase 4: Prism Transform Pipeline (AES-256-GCM roundtrip, GZip roundtrip, JSON Sort, HTML/SQL Tidy, JWT)
                 var aesEnc = PrismChefEngine.Bake("Secret Mothership Payload Ω", [new PrismRecipeStep { Op = PrismChefEngine.FindOp("aes_enc")!, Param1 = "starlight-key" }]);
                 var aesDec = PrismChefEngine.Bake(aesEnc.Output, [new PrismRecipeStep { Op = PrismChefEngine.FindOp("aes_dec")!, Param1 = "starlight-key" }]);
                 var gzRound = PrismChefEngine.Bake("Hello Cosmic GZip!", [
