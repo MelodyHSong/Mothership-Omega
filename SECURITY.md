@@ -6,8 +6,8 @@ Security fixes apply to the latest release of **Møthership Ω**:
 
 | Version | Supported |
 | :--- | :--- |
-| `1.6.x` / `1.5.x` (Latest) | ✅ Supported |
-| `< 1.5.0` | ❌ Upgrade to the latest release |
+| `2.0.x` (Latest) | ✅ Supported |
+| `< 2.0.0` | ❌ Upgrade to the latest release |
 
 ---
 
