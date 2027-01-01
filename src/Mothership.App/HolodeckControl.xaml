@@ -44,6 +44,13 @@
             <Setter Property="Foreground" Value="{DynamicResource BrushAccentPrimary}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
+
+        <Style x:Key="HoloMiniBtn" TargetType="Button" BasedOn="{StaticResource HoloBtn}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4,1" />
+            <Setter Property="FontSize" Value="9.5" />
+        </Style>
     </UserControl.Resources>
 
     <Border x:Name="OuterFrame"
@@ -58,21 +65,73 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Compact VRChat-Style Link Bar & Controls -->
+            <!-- Compact Link Bar & Controls -->
             <DockPanel Grid.Row="0" Margin="0,0,0,5">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="📋" Style="{StaticResource HoloBtn}" Width="24" Padding="0,2" Margin="4,0,2,0" Click="BtnPastePlay_Click" ToolTip="Paste link from clipboard &amp; play immediately" />
-                    <Button Content="+" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnQueueAdd_Click" ToolTip="Add link to Up Next queue" />
-                    <Button x:Name="BtnFav" Content="☆" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnFav_Click" ToolTip="Save current link to Holodeck Favorites" />
-                    <Button x:Name="BtnQueueDrawer" Content="☰" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnQueueDrawer_Click" ToolTip="Toggle Queue, Favorites &amp; Recent History" />
-                    <Button x:Name="BtnLoop" Content="↻" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" FontWeight="Bold" Margin="0,0,2,0" Click="BtnLoop_Click" ToolTip="Toggle Loop" />
+                    <Button Content="+" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnQueueAdd_Click" ToolTip="Add link (or clipboard link) to Up Next queue" />
+                    <Button x:Name="BtnFav" Content="☆" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnFav_Click" ToolTip="Save current link to Favorites" />
+                    <Button x:Name="BtnQueueDrawer" Content="☰" Style="{StaticResource HoloBtn}" Padding="5,2" FontSize="10" Margin="0,0,2,0" Click="BtnQueueDrawer_Click" ToolTip="Toggle Queue, Favorites &amp; History panel" />
+                    <Button x:Name="BtnLoop" Content="↻" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" FontWeight="Bold" Margin="0,0,2,0" Click="BtnLoop_Click" ToolTip="Cycle Loop Mode: Off → Repeat Track → Repeat Queue" />
                     <Button x:Name="BtnSpeed" Content="1x" Style="{StaticResource HoloBtn}" Padding="5,2" FontSize="9.5" FontFamily="{DynamicResource FontMono}" Margin="0,0,2,0" Click="BtnSpeed_Click" ToolTip="Cycle playback speed (0.5x – 2x)" />
-                    <Button x:Name="BtnVolume" Content="🔊 85%" Style="{StaticResource HoloBtn}" Padding="5,2" FontSize="9.5" FontFamily="{DynamicResource FontMono}" Margin="0,0,2,0" Click="BtnVolume_Click" PreviewMouseWheel="BtnVolume_PreviewMouseWheel" ToolTip="Holodeck independent volume • Click: Mute/Unmute • Scroll: Volume ±5%" />
-                    <Button x:Name="BtnCrt" Content="CRT" Style="{StaticResource HoloAccentBtn}" Padding="5,2" FontSize="9.5" FontFamily="{DynamicResource FontMono}" Margin="0,0,2,0" Click="BtnCrt_Click" ToolTip="Toggle curved CRT monitor screen effect" />
+                    <Button x:Name="BtnVolume" Content="🔊 85%" Style="{StaticResource HoloBtn}" Padding="5,2" FontSize="9.5" FontFamily="{DynamicResource FontMono}" Margin="0,0,2,0" Click="BtnVolume_Click" MouseRightButtonUp="BtnVolume_MouseRightButtonUp" PreviewMouseWheel="BtnVolume_PreviewMouseWheel" ToolTip="Click: Volume Slider &amp; Lock • Right-Click: Mute • Scroll: ±5%" />
+                    <Button x:Name="BtnCrt" Content="CRT" Style="{StaticResource HoloAccentBtn}" Padding="5,2" FontSize="9.5" FontFamily="{DynamicResource FontMono}" Margin="0,0,2,0" Click="BtnCrt_Click" ToolTip="Toggle curved CRT screen effect" />
                     <Button x:Name="BtnDirectWeb" Content="🌐" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnDirectWeb_Click" ToolTip="Switch between clean Embed Player and Direct Web Page" />
                     <Button x:Name="BtnPopout" Content="⧉" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnPopout_Click" ToolTip="Pop out into floating always-on-top window" />
                     <Button x:Name="BtnStop" Content="⏹" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Margin="0,0,2,0" Click="BtnStop_Click" ToolTip="Stop &amp; unload video" />
                     <Button x:Name="BtnHide" Content="✕" Style="{StaticResource HoloBtn}" Width="23" Padding="0,2" Click="BtnHide_Click" ToolTip="Hide Holodeck (keeps playing in background)" />
+
+                    <!-- Floating Volume Popover (separate HWND — floats cleanly above WebView2 with zero airspace clipping!) -->
+                    <Popup x:Name="VolumePopup"
+                           PlacementTarget="{Binding ElementName=BtnVolume}"
+                           Placement="Bottom"
+                           VerticalOffset="5"
+                           StaysOpen="False"
+                           AllowsTransparency="True"
+                           PopupAnimation="Fade">
+                        <Border Background="{DynamicResource BrushCanvasOpaque}"
+                                BorderBrush="{DynamicResource BrushAccentPrimary}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="10"
+                                Width="228">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button x:Name="BtnPopupMute" DockPanel.Dock="Right" Content="Mute" Style="{StaticResource HoloBtn}" Padding="7,2" FontSize="10" Click="BtnPopupMute_Click" />
+                                    <TextBlock x:Name="TxtPopupVolLabel"
+                                               Text="🔊 VOLUME — 85%"
+                                               FontFamily="{DynamicResource FontMono}"
+                                               FontSize="10"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource BrushAccentPrimary}"
+                                               VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <Slider x:Name="SliderHolodeckVolume"
+                                        Minimum="0"
+                                        Maximum="100"
+                                        Value="85"
+                                        TickFrequency="5"
+                                        Margin="0,0,0,8"
+                                        ValueChanged="SliderHolodeckVolume_ValueChanged" />
+
+                                <UniformGrid Columns="4" Margin="0,0,0,8">
+                                    <Button Content="25%" Style="{StaticResource HoloBtn}" FontSize="9.5" Margin="0,0,3,0" Tag="25" Click="BtnVolPreset_Click" />
+                                    <Button Content="50%" Style="{StaticResource HoloBtn}" FontSize="9.5" Margin="0,0,3,0" Tag="50" Click="BtnVolPreset_Click" />
+                                    <Button Content="75%" Style="{StaticResource HoloBtn}" FontSize="9.5" Margin="0,0,3,0" Tag="75" Click="BtnVolPreset_Click" />
+                                    <Button Content="100%" Style="{StaticResource HoloBtn}" FontSize="9.5" Tag="100" Click="BtnVolPreset_Click" />
+                                </UniformGrid>
+
+                                <CheckBox x:Name="ChkLockVolume"
+                                          Content="🔒 Lock volume across tracks"
+                                          Foreground="{DynamicResource BrushTextSecondary}"
+                                          FontSize="10.5"
+                                          Checked="ChkLockVolume_Changed"
+                                          Unchecked="ChkLockVolume_Changed"
+                                          ToolTip="Prevents YouTube or new videos from changing your Holodeck volume level" />
+                            </StackPanel>
+                        </Border>
+                    </Popup>
                 </StackPanel>
 
                 <Border Background="{DynamicResource BrushPanelElevated}"
@@ -103,9 +162,16 @@
                 </Border>
             </DockPanel>
 
-            <!-- Video Screen Stage (antialiased rounded bezel rendered cleanly inside transparent WebView2 — zero square corner clipping!) -->
+            <!-- Video Screen Stage + Docked Side Queue/Favorites/History Drawer (zero WebView2 airspace overlap!) -->
             <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="160" />
+                    <ColumnDefinition x:Name="DrawerSpacerCol" Width="0" />
+                    <ColumnDefinition x:Name="DrawerCol" Width="0" />
+                </Grid.ColumnDefinitions>
+
                 <Border x:Name="ScreenBezel"
+                        Grid.Column="0"
                         Background="Transparent"
                         BorderThickness="0"
                         Padding="0">
@@ -113,54 +179,98 @@
                                   DefaultBackgroundColor="Transparent" />
                 </Border>
 
-                <!-- Collapsible Queue, Favorites & Recently Watched Drawer -->
+                <GridSplitter x:Name="DrawerSplitter"
+                              Grid.Column="1"
+                              Width="6"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Stretch"
+                              Background="Transparent"
+                              Visibility="Collapsed" />
+
+                <!-- Tabbed Queue, Favorites & Recently Watched Side Panel -->
                 <Border x:Name="QueueDrawer"
+                        Grid.Column="2"
                         Visibility="Collapsed"
                         Background="{DynamicResource BrushCanvasOpaque}"
-                        BorderBrush="{DynamicResource BrushAccentPrimary}"
+                        BorderBrush="{DynamicResource BrushBorderSubtle}"
                         BorderThickness="1"
                         CornerRadius="8"
-                        Padding="10"
-                        Margin="6"
-                        HorizontalAlignment="Right"
-                        Width="278">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <DockPanel Margin="0,0,0,5">
-                                <Button DockPanel.Dock="Right" Content="Clear" Style="{StaticResource HoloBtn}" Padding="6,1" FontSize="9.5" Click="BtnClearQueue_Click" />
-                                <TextBlock x:Name="TxtQueueHeader"
-                                           Text="📡 UP NEXT QUEUE (0)"
-                                           FontFamily="{DynamicResource FontMono}"
-                                           FontSize="9.5"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource BrushAccentPrimary}"
-                                           VerticalAlignment="Center" />
-                            </DockPanel>
-                            <StackPanel x:Name="QueueListPanel" Margin="0,0,0,10" />
+                        Padding="8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
 
-                            <DockPanel Margin="0,0,0,5">
-                                <Button DockPanel.Dock="Right" Content="📂 File..." Style="{StaticResource HoloBtn}" Padding="6,1" FontSize="9.5" Click="BtnOpenLocalMedia_Click" ToolTip="Open a local video or audio file" />
-                                <TextBlock Text="☆ SAVED FAVORITES"
-                                           FontFamily="{DynamicResource FontMono}"
-                                           FontSize="9.5"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource BrushAccentSecondary}"
-                                           VerticalAlignment="Center" />
-                            </DockPanel>
-                            <StackPanel x:Name="FavoritesListPanel" Margin="0,0,0,10" />
+                        <!-- Drawer Tabs -->
+                        <UniformGrid Grid.Row="0" Columns="3" Margin="0,0,0,7">
+                            <Button x:Name="BtnTabQueue" Content="📋 Queue" Style="{StaticResource HoloAccentBtn}" FontSize="10" Padding="4,4" Margin="0,0,3,0" Click="BtnTabQueue_Click" />
+                            <Button x:Name="BtnTabFavs" Content="☆ Favs" Style="{StaticResource HoloBtn}" FontSize="10" Padding="4,4" Margin="0,0,3,0" Click="BtnTabFavs_Click" />
+                            <Button x:Name="BtnTabHistory" Content="🕒 History" Style="{StaticResource HoloBtn}" FontSize="10" Padding="4,4" Click="BtnTabHistory_Click" />
+                        </UniformGrid>
 
-                            <DockPanel Margin="0,0,0,5">
-                                <Button DockPanel.Dock="Right" Content="Clear" Style="{StaticResource HoloBtn}" Padding="6,1" FontSize="9.5" Click="BtnClearHistory_Click" />
-                                <TextBlock Text="🕒 RECENTLY WATCHED"
+                        <!-- Contextual Tab Action Bar -->
+                        <StackPanel Grid.Row="1" Margin="0,0,0,6">
+                            <!-- Queue Controls -->
+                            <StackPanel x:Name="QueueControlsBar">
+                                <DockPanel Margin="0,0,0,5">
+                                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                        <Button Content="⏮" Style="{StaticResource HoloBtn}" Padding="6,2" FontSize="10" Margin="0,0,3,0" Click="BtnQueuePrev_Click" ToolTip="Previous in queue" />
+                                        <Button Content="⏭" Style="{StaticResource HoloBtn}" Padding="6,2" FontSize="10" Margin="0,0,3,0" Click="BtnQueueNext_Click" ToolTip="Next in queue" />
+                                        <Button Content="🔀" Style="{StaticResource HoloBtn}" Padding="6,2" FontSize="10" Margin="0,0,3,0" Click="BtnQueueShuffle_Click" ToolTip="Shuffle upcoming tracks" />
+                                        <Button x:Name="BtnAutoAdvance" Content="Auto" Style="{StaticResource HoloAccentBtn}" Padding="6,2" FontSize="9.5" Click="BtnAutoAdvance_Click" ToolTip="Toggle automatic advance to next track" />
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="Clear Played" Style="{StaticResource HoloBtn}" Padding="5,2" FontSize="9.5" Margin="0,0,3,0" Click="BtnClearPlayedQueue_Click" ToolTip="Remove tracks before the currently playing item" />
+                                        <Button Content="Clear" Style="{StaticResource HoloBtn}" Padding="5,2" FontSize="9.5" Click="BtnClearQueue_Click" ToolTip="Clear entire queue" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock x:Name="TxtQueueSummary"
+                                           Text="Up Next (0)"
                                            FontFamily="{DynamicResource FontMono}"
                                            FontSize="9.5"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource BrushWarmAlert}"
-                                           VerticalAlignment="Center" />
-                            </DockPanel>
-                            <StackPanel x:Name="HistoryListPanel" />
+                                           Foreground="{DynamicResource BrushTextMuted}" />
+                            </StackPanel>
+
+                            <!-- Favorites Controls -->
+                            <StackPanel x:Name="FavsControlsBar" Visibility="Collapsed">
+                                <DockPanel Margin="0,0,0,5">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="▶ Queue All" Style="{StaticResource HoloBtn}" Padding="6,2" FontSize="9.5" Margin="0,0,3,0" Click="BtnQueueAllFavs_Click" ToolTip="Add all favorites to Up Next queue" />
+                                        <Button Content="📂 File" Style="{StaticResource HoloBtn}" Padding="6,2" FontSize="9.5" Click="BtnOpenLocalMedia_Click" ToolTip="Open local video or audio file" />
+                                    </StackPanel>
+                                    <Border Background="{DynamicResource BrushPanelElevated}" BorderBrush="{DynamicResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="5,2" Margin="0,0,4,0">
+                                        <Grid>
+                                            <TextBlock x:Name="TxtFavSearchPh" Text="Filter favorites..." FontSize="10" Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center" IsHitTestVisible="False" />
+                                            <TextBox x:Name="TxtFavSearch" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource BrushTextPrimary}" CaretBrush="{DynamicResource BrushAccentPrimary}" FontSize="10.5" TextChanged="DrawerFilter_TextChanged" />
+                                        </Grid>
+                                    </Border>
+                                </DockPanel>
+                            </StackPanel>
+
+                            <!-- History Controls -->
+                            <StackPanel x:Name="HistoryControlsBar" Visibility="Collapsed">
+                                <DockPanel Margin="0,0,0,5">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="+Q All" Style="{StaticResource HoloBtn}" Padding="5,2" FontSize="9.5" Margin="0,0,3,0" Click="BtnQueueFilteredHistory_Click" ToolTip="Add shown history items to Up Next queue" />
+                                        <Button Content="Clear" Style="{StaticResource HoloBtn}" Padding="5,2" FontSize="9.5" Click="BtnClearHistory_Click" ToolTip="Clear watch history" />
+                                    </StackPanel>
+                                    <Border Background="{DynamicResource BrushPanelElevated}" BorderBrush="{DynamicResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="5,2" Margin="0,0,4,0">
+                                        <Grid>
+                                            <TextBlock x:Name="TxtHistSearchPh" Text="Search history..." FontSize="10" Foreground="{DynamicResource BrushTextMuted}" VerticalAlignment="Center" IsHitTestVisible="False" />
+                                            <TextBox x:Name="TxtHistSearch" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource BrushTextPrimary}" CaretBrush="{DynamicResource BrushAccentPrimary}" FontSize="10.5" TextChanged="DrawerFilter_TextChanged" />
+                                        </Grid>
+                                    </Border>
+                                </DockPanel>
+                            </StackPanel>
                         </StackPanel>
-                    </ScrollViewer>
+
+                        <!-- Active Tab Scrollable List -->
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="DrawerListPanel" />
+                        </ScrollViewer>
+                    </Grid>
                 </Border>
             </Grid>
         </Grid>

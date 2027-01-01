@@ -11,9 +11,9 @@ using Mothership.Core;
 namespace Mothership.App;
 
 /// <summary>
-/// VRChat-inspired Holodeck link video player control (dockable beside Terminal OR popped out as floating PiP).
-/// Supports YouTube IFrame API, Twitch, Vimeo, Streamable, SoundCloud, local .mp4/.webm/.mp3 drag-drop,
-/// Queue + Favorites + Recent History, independent volume & speed, curved CRT barrel-warp screen effect,
+/// Holodeck link &amp; local media player (dockable beside Terminal OR popped out as floating PiP).
+/// Features two-way volume sync + optional Volume Lock, tabbed Queue / Favorites / History panel
+/// (with persistence, search, shuffle, Play Next, Repeat Track / Repeat Queue), curved CRT mode,
 /// and background audio sync with MainWindow's Media Pill.
 /// </summary>
 public partial class HolodeckControl : UserControl, IDisposable
@@ -21,6 +21,7 @@ public partial class HolodeckControl : UserControl, IDisposable
     private static Task<CoreWebView2Environment>? _sharedEnvTask;
     private static readonly object EnvLock = new();
     private static readonly double[] SpeedSteps = [1.0, 1.25, 1.5, 2.0, 0.5, 0.75];
+    private const int MaxHistoryItems = 50;
 
     private readonly MothershipDatabase _db;
     private ThemeDefinition _theme;
@@ -36,13 +37,17 @@ public partial class HolodeckControl : UserControl, IDisposable
     private bool _playerPageReady;
     private bool _directWebMode;
     private bool _crtEnabled = true;
-    private bool _loopEnabled;
+    private HolodeckLoopMode _loopMode = HolodeckLoopMode.Off;
+    private bool _autoAdvance = true;
     private bool _isPlaying;
     private bool _isPoppedOut;
     private bool _disposed;
     private int _volume = 85;
     private bool _muted;
+    private bool _lockVolume;
+    private bool _suppressVolumeSlider;
     private int _speedIndex;
+    private string _activeDrawerTab = "queue"; // queue | favs | history
     private string? _mappedLocalFolder;
     private Action? _pendingLoadAction;
 
@@ -65,11 +70,22 @@ public partial class HolodeckControl : UserControl, IDisposable
         _crtEnabled = db.GetSetting("holodeck_crt_enabled", "true").Equals("true", StringComparison.OrdinalIgnoreCase);
         if (int.TryParse(db.GetSetting("holodeck_volume", "85"), out var savedVol))
             _volume = Math.Clamp(savedVol, 0, 100);
+        _lockVolume = db.GetSetting("holodeck_lock_volume", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+        _autoAdvance = db.GetSetting("holodeck_auto_advance", "true").Equals("true", StringComparison.OrdinalIgnoreCase);
+        if (Enum.TryParse<HolodeckLoopMode>(db.GetSetting("holodeck_loop_mode", "Off"), true, out var savedLoop))
+            _loopMode = savedLoop;
 
+        LoadQueueFromDb();
         LoadFavoritesFromDb();
         LoadHistoryFromDb();
+
+        _suppressVolumeSlider = true;
+        SliderHolodeckVolume.Value = _volume;
+        ChkLockVolume.IsChecked = _lockVolume;
+        _suppressVolumeSlider = false;
+
         UpdateToggleVisuals();
-        RenderQueueAndFavorites();
+        RenderDrawer();
 
         Loaded += HolodeckControl_Loaded;
     }
@@ -159,7 +175,7 @@ public partial class HolodeckControl : UserControl, IDisposable
         if (!string.IsNullOrWhiteSpace(docTitle))
         {
             _currentItem.Title = docTitle;
-            UpdateHistoryTitle(_currentItem.OriginalUrl, docTitle);
+            UpdateTitlesEverywhere(_currentItem.OriginalUrl, docTitle);
             EmitSnapshot();
         }
     }
@@ -168,7 +184,8 @@ public partial class HolodeckControl : UserControl, IDisposable
     {
         if (!_directWebMode || PlayerWeb.CoreWebView2 is null) return;
         await InjectDirectWebCrtAsync();
-        await PushDirectWebAudioAndSpeedAsync();
+        await PushDirectWebVolumeAsync();
+        await PushDirectWebSpeedAsync();
     }
 
     private void CoreWebView2_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -186,11 +203,27 @@ public partial class HolodeckControl : UserControl, IDisposable
                 _playerPageReady = true;
                 PushThemeToWeb();
                 PushCrtToWeb();
-                PushVolumeAndSpeedToWeb();
-                SendCommand(new { action = "setLoop", loop = _loopEnabled });
+                PushVolumeToWeb();
+                PushSpeedToWeb();
+                SendCommand(new { action = "setLoop", loop = _loopMode == HolodeckLoopMode.Track });
                 var pending = _pendingLoadAction;
                 _pendingLoadAction = null;
                 pending?.Invoke();
+            }
+            else if (type == "volumeChanged")
+            {
+                // Player UI volume changed by the user (e.g. YouTube slider) — adopt cleanly so we never fight or snap back!
+                if (_lockVolume) return;
+                if (root.TryGetProperty("volume", out var vEl) && vEl.TryGetInt32(out var v))
+                    _volume = Math.Clamp(v, 0, 100);
+                if (root.TryGetProperty("muted", out var mEl))
+                    _muted = mEl.GetBoolean();
+
+                _db.SetSetting("holodeck_volume", _volume.ToString());
+                _suppressVolumeSlider = true;
+                SliderHolodeckVolume.Value = _volume;
+                _suppressVolumeSlider = false;
+                UpdateToggleVisuals();
             }
             else if (type == "state")
             {
@@ -202,14 +235,18 @@ public partial class HolodeckControl : UserControl, IDisposable
                 if (_currentItem is not null && !string.IsNullOrWhiteSpace(title))
                 {
                     _currentItem.Title = title;
-                    UpdateHistoryTitle(_currentItem.OriginalUrl, title);
-                    RenderQueueAndFavorites();
+                    UpdateTitlesEverywhere(_currentItem.OriginalUrl, title);
                 }
 
                 EmitSnapshot();
 
-                if (ended && !_loopEnabled && _currentQueueIndex + 1 < _queue.Count)
-                    PlayQueueIndex(_currentQueueIndex + 1);
+                if (ended && _loopMode != HolodeckLoopMode.Track && _autoAdvance)
+                {
+                    if (_currentQueueIndex + 1 < _queue.Count)
+                        PlayQueueIndex(_currentQueueIndex + 1);
+                    else if (_loopMode == HolodeckLoopMode.Queue && _queue.Count > 0)
+                        PlayQueueIndex(0);
+                }
             }
             else if (type == "requestDirectWeb")
             {
@@ -223,22 +260,28 @@ public partial class HolodeckControl : UserControl, IDisposable
     // ------------------------------------------------------------------
     // PLAYBACK, QUEUE & MEDIA PILL PUBLIC CONTROLS
     // ------------------------------------------------------------------
-    public void PlayUrlOrFile(string input, bool enqueueOnly = false)
+    public void PlayUrlOrFile(string input, bool enqueueOnly = false, bool insertNext = false)
     {
         var item = HolodeckUrlResolver.Resolve(input);
         if (item is null) return;
 
         _ = EnrichTitleAsync(item);
 
-        if (enqueueOnly && _currentItem is not null)
+        if ((enqueueOnly || insertNext) && _currentItem is not null)
         {
-            _queue.Add(item);
-            RenderQueueAndFavorites();
+            if (insertNext && _currentQueueIndex >= 0 && _currentQueueIndex < _queue.Count)
+                _queue.Insert(_currentQueueIndex + 1, item);
+            else
+                _queue.Add(item);
+
+            SaveQueueToDb();
+            RenderDrawer();
             EmitSnapshot();
             return;
         }
 
         _queue.Add(item);
+        SaveQueueToDb();
         PlayQueueIndex(_queue.Count - 1);
     }
 
@@ -250,8 +293,7 @@ public partial class HolodeckControl : UserControl, IDisposable
             await Dispatcher.InvokeAsync(() =>
             {
                 item.Title = friendly;
-                UpdateHistoryTitle(item.OriginalUrl, friendly);
-                RenderQueueAndFavorites();
+                UpdateTitlesEverywhere(item.OriginalUrl, friendly);
                 if (ReferenceEquals(_currentItem, item))
                     EmitSnapshot();
             });
@@ -266,8 +308,9 @@ public partial class HolodeckControl : UserControl, IDisposable
         _currentItem = item;
         UrlBox.Text = item.OriginalUrl;
         RecordHistory(item);
+        SaveQueueToDb();
         UpdateFavoriteButton();
-        RenderQueueAndFavorites();
+        RenderDrawer();
 
         if (_directWebMode || item.Kind == HolodeckMediaKind.WebPage)
         {
@@ -341,7 +384,8 @@ public partial class HolodeckControl : UserControl, IDisposable
                 });
             }
             _isPlaying = true;
-            PushVolumeAndSpeedToWeb();
+            PushVolumeToWeb();
+            PushSpeedToWeb();
             EmitSnapshot();
         }
 
@@ -412,12 +456,16 @@ public partial class HolodeckControl : UserControl, IDisposable
     {
         if (_currentQueueIndex + 1 < _queue.Count)
             PlayQueueIndex(_currentQueueIndex + 1);
+        else if (_loopMode == HolodeckLoopMode.Queue && _queue.Count > 0)
+            PlayQueueIndex(0);
     }
 
     public void PlayPreviousInQueue()
     {
         if (_currentQueueIndex > 0)
             PlayQueueIndex(_currentQueueIndex - 1);
+        else if (_loopMode == HolodeckLoopMode.Queue && _queue.Count > 0)
+            PlayQueueIndex(_queue.Count - 1);
     }
 
     public void StopAndUnload()
@@ -468,29 +516,43 @@ public partial class HolodeckControl : UserControl, IDisposable
             SendCommand(new { action = "setCrt", enabled = _crtEnabled });
     }
 
-    private void PushVolumeAndSpeedToWeb()
+    private void PushVolumeToWeb()
     {
         if (_directWebMode)
-        {
-            _ = PushDirectWebAudioAndSpeedAsync();
-        }
+            _ = PushDirectWebVolumeAsync();
         else
-        {
-            SendCommand(new { action = "setVolume", volume = _volume, muted = _muted });
-            SendCommand(new { action = "setRate", rate = SpeedSteps[_speedIndex] });
-        }
+            SendCommand(new { action = "setVolume", volume = _volume, muted = _muted, lockVolume = _lockVolume });
     }
 
-    private async Task PushDirectWebAudioAndSpeedAsync()
+    private void PushSpeedToWeb()
+    {
+        if (_directWebMode)
+            _ = PushDirectWebSpeedAsync();
+        else
+            SendCommand(new { action = "setRate", rate = SpeedSteps[_speedIndex] });
+    }
+
+    private async Task PushDirectWebVolumeAsync()
     {
         if (!_webReady || PlayerWeb.CoreWebView2 is null) return;
         try
         {
             var vol = (_volume / 100.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-            var rate = SpeedSteps[_speedIndex].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
             var muted = _muted ? "true" : "false";
             await PlayerWeb.CoreWebView2.ExecuteScriptAsync(
-                $"document.querySelectorAll('video,audio').forEach(m => {{ m.volume = {vol}; m.muted = {muted}; m.playbackRate = {rate}; }});");
+                $"document.querySelectorAll('video,audio').forEach(m => {{ m.volume = {vol}; m.muted = {muted}; }});");
+        }
+        catch { }
+    }
+
+    private async Task PushDirectWebSpeedAsync()
+    {
+        if (!_webReady || PlayerWeb.CoreWebView2 is null) return;
+        try
+        {
+            var rate = SpeedSteps[_speedIndex].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            await PlayerWeb.CoreWebView2.ExecuteScriptAsync(
+                $"document.querySelectorAll('video,audio').forEach(m => {{ m.playbackRate = {rate}; }});");
         }
         catch { }
     }
@@ -533,19 +595,63 @@ public partial class HolodeckControl : UserControl, IDisposable
 
     private void EmitSnapshot()
     {
+        bool hasNext = (_currentQueueIndex >= 0 && _currentQueueIndex + 1 < _queue.Count) ||
+                       (_loopMode == HolodeckLoopMode.Queue && _queue.Count > 1);
+        bool hasPrev = _currentQueueIndex > 0 ||
+                       (_loopMode == HolodeckLoopMode.Queue && _queue.Count > 1);
         var snap = new HolodeckPlaybackSnapshot(
             IsActive: _currentItem is not null,
             IsPlaying: _isPlaying,
             Title: _currentItem?.Title ?? "",
             SourceLabel: _currentItem?.SourceLabel ?? "Holodeck",
-            HasPrev: _currentQueueIndex > 0,
-            HasNext: _currentQueueIndex >= 0 && _currentQueueIndex + 1 < _queue.Count);
+            HasPrev: hasPrev,
+            HasNext: hasNext);
         StateChanged?.Invoke(this, snap);
     }
 
     // ------------------------------------------------------------------
-    // QUEUE, FAVORITES & RECENTLY WATCHED HISTORY (SQLITE)
+    // PERSISTENCE: QUEUE, FAVORITES & HISTORY (SQLITE)
     // ------------------------------------------------------------------
+    private sealed record SavedHolodeckEntry(string Title, string Url, DateTime? WatchedAtUtc = null);
+    private sealed record SavedQueueState(int CurrentIndex, List<SavedHolodeckEntry> Items);
+
+    private void LoadQueueFromDb()
+    {
+        _queue.Clear();
+        _currentQueueIndex = -1;
+        try
+        {
+            var raw = _db.GetSetting("holodeck_queue", "");
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            var saved = JsonSerializer.Deserialize<SavedQueueState>(raw);
+            if (saved?.Items is null) return;
+            foreach (var entry in saved.Items)
+            {
+                var resolved = HolodeckUrlResolver.Resolve(entry.Url);
+                if (resolved is not null)
+                {
+                    if (!string.IsNullOrWhiteSpace(entry.Title)) resolved.Title = entry.Title;
+                    _queue.Add(resolved);
+                }
+            }
+            if (saved.CurrentIndex >= 0 && saved.CurrentIndex < _queue.Count)
+                _currentQueueIndex = saved.CurrentIndex;
+        }
+        catch { }
+    }
+
+    private void SaveQueueToDb()
+    {
+        try
+        {
+            var state = new SavedQueueState(
+                _currentQueueIndex,
+                _queue.Select(q => new SavedHolodeckEntry(q.Title, q.OriginalUrl)).ToList());
+            _db.SetSetting("holodeck_queue", JsonSerializer.Serialize(state));
+        }
+        catch { }
+    }
+
     private void LoadFavoritesFromDb()
     {
         _favorites.Clear();
@@ -588,12 +694,13 @@ public partial class HolodeckControl : UserControl, IDisposable
             if (string.IsNullOrWhiteSpace(raw)) return;
             var saved = JsonSerializer.Deserialize<List<SavedHolodeckEntry>>(raw);
             if (saved is null) return;
-            foreach (var h in saved.Take(15))
+            foreach (var h in saved.Take(MaxHistoryItems))
             {
                 var resolved = HolodeckUrlResolver.Resolve(h.Url);
                 if (resolved is not null)
                 {
                     if (!string.IsNullOrWhiteSpace(h.Title)) resolved.Title = h.Title;
+                    resolved.WatchedAtUtc = h.WatchedAtUtc ?? DateTime.UtcNow;
                     _history.Add(resolved);
                 }
             }
@@ -605,7 +712,9 @@ public partial class HolodeckControl : UserControl, IDisposable
     {
         try
         {
-            var list = _history.Take(15).Select(h => new SavedHolodeckEntry(h.Title, h.OriginalUrl)).ToList();
+            var list = _history.Take(MaxHistoryItems)
+                .Select(h => new SavedHolodeckEntry(h.Title, h.OriginalUrl, h.WatchedAtUtc))
+                .ToList();
             _db.SetSetting("holodeck_history", JsonSerializer.Serialize(list));
         }
         catch { }
@@ -620,139 +729,290 @@ public partial class HolodeckControl : UserControl, IDisposable
             Title = item.Title,
             Kind = item.Kind,
             SourceLabel = item.SourceLabel,
+            WatchedAtUtc = DateTime.UtcNow,
         });
-        if (_history.Count > 15) _history.RemoveRange(15, _history.Count - 15);
+        if (_history.Count > MaxHistoryItems)
+            _history.RemoveRange(MaxHistoryItems, _history.Count - MaxHistoryItems);
         SaveHistoryToDb();
     }
 
-    private void UpdateHistoryTitle(string url, string title)
+    private void UpdateTitlesEverywhere(string url, string title)
     {
-        var hit = _history.FirstOrDefault(h => h.OriginalUrl.Equals(url, StringComparison.OrdinalIgnoreCase));
-        if (hit is not null && !string.Equals(hit.Title, title, StringComparison.Ordinal))
+        bool histDirty = false;
+        foreach (var h in _history.Where(x => x.OriginalUrl.Equals(url, StringComparison.OrdinalIgnoreCase)))
         {
-            hit.Title = title;
-            SaveHistoryToDb();
+            if (!string.Equals(h.Title, title, StringComparison.Ordinal)) { h.Title = title; histDirty = true; }
         }
+        if (histDirty) SaveHistoryToDb();
+
+        bool qDirty = false;
+        foreach (var q in _queue.Where(x => x.OriginalUrl.Equals(url, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (!string.Equals(q.Title, title, StringComparison.Ordinal)) { q.Title = title; qDirty = true; }
+        }
+        if (qDirty) SaveQueueToDb();
+
+        RenderDrawer();
     }
 
-    private sealed record SavedHolodeckEntry(string Title, string Url);
+    private bool IsFavorited(string url) =>
+        _favorites.Any(f => f.OriginalUrl.Equals(url, StringComparison.OrdinalIgnoreCase));
 
+    private void ToggleFavoriteFor(HolodeckMediaItem item)
+    {
+        var existing = _favorites.FirstOrDefault(f => f.OriginalUrl.Equals(item.OriginalUrl, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            _favorites.Remove(existing);
+        }
+        else
+        {
+            _favorites.Insert(0, new HolodeckMediaItem
+            {
+                OriginalUrl = item.OriginalUrl,
+                Title = item.Title,
+                Kind = item.Kind,
+                SourceLabel = item.SourceLabel,
+                IsFavorite = true,
+            });
+        }
+        SaveFavoritesToDb();
+        UpdateFavoriteButton();
+        RenderDrawer();
+    }
+
+    // ------------------------------------------------------------------
+    // VISUALS & TABBED DRAWER RENDERING
+    // ------------------------------------------------------------------
     private void UpdateToggleVisuals()
     {
         BtnCrt.Style = (Style)Resources[_crtEnabled ? "HoloAccentBtn" : "HoloBtn"];
-        BtnLoop.Style = (Style)Resources[_loopEnabled ? "HoloAccentBtn" : "HoloBtn"];
         BtnDirectWeb.Style = (Style)Resources[_directWebMode ? "HoloAccentBtn" : "HoloBtn"];
-        BtnQueueDrawer.Style = (Style)Resources[QueueDrawer.Visibility == Visibility.Visible ? "HoloAccentBtn" : "HoloBtn"];
+
+        bool drawerOpen = QueueDrawer.Visibility == Visibility.Visible;
+        BtnQueueDrawer.Style = (Style)Resources[drawerOpen ? "HoloAccentBtn" : "HoloBtn"];
+        BtnQueueDrawer.Content = _queue.Count > 0 ? $"☰ {_queue.Count}" : "☰";
+
+        BtnLoop.Content = _loopMode switch
+        {
+            HolodeckLoopMode.Track => "↻1",
+            HolodeckLoopMode.Queue => "🔁",
+            _ => "↻",
+        };
+        BtnLoop.Style = (Style)Resources[_loopMode != HolodeckLoopMode.Off ? "HoloAccentBtn" : "HoloBtn"];
+        BtnLoop.ToolTip = _loopMode switch
+        {
+            HolodeckLoopMode.Track => "Loop: Repeat Current Track (click for Repeat Queue)",
+            HolodeckLoopMode.Queue => "Loop: Repeat Entire Queue (click for Off)",
+            _ => "Loop: Off (click for Repeat Track)",
+        };
+
+        BtnAutoAdvance.Style = (Style)Resources[_autoAdvance ? "HoloAccentBtn" : "HoloBtn"];
 
         double rate = SpeedSteps[_speedIndex];
         BtnSpeed.Content = $"{rate:0.##}x";
         BtnSpeed.Style = (Style)Resources[Math.Abs(rate - 1.0) > 0.01 ? "HoloAccentBtn" : "HoloBtn"];
 
-        BtnVolume.Content = _muted || _volume == 0 ? "🔇" : $"🔊 {_volume}%";
-        BtnVolume.Style = (Style)Resources[_muted ? "HoloAccentBtn" : "HoloBtn"];
+        var lockMark = _lockVolume ? "🔒" : "";
+        BtnVolume.Content = _muted || _volume == 0 ? $"🔇{lockMark}" : $"🔊 {_volume}%{lockMark}";
+        BtnVolume.Style = (Style)Resources[(_muted || _lockVolume) ? "HoloAccentBtn" : "HoloBtn"];
+
+        TxtPopupVolLabel.Text = _muted ? "🔇 MUTED" : $"🔊 VOLUME — {_volume}%";
+        BtnPopupMute.Content = _muted ? "Unmute" : "Mute";
     }
 
     private void UpdateFavoriteButton()
     {
-        bool isFav = _currentItem is not null &&
-            _favorites.Any(f => f.OriginalUrl.Equals(_currentItem.OriginalUrl, StringComparison.OrdinalIgnoreCase));
+        bool isFav = _currentItem is not null && IsFavorited(_currentItem.OriginalUrl);
         BtnFav.Content = isFav ? "★" : "☆";
         BtnFav.Style = (Style)Resources[isFav ? "HoloAccentBtn" : "HoloBtn"];
     }
 
-    private void RenderQueueAndFavorites()
+    private void RenderDrawer()
     {
-        TxtQueueHeader.Text = $"📡 UP NEXT QUEUE ({_queue.Count})";
-        QueueListPanel.Children.Clear();
+        BtnTabQueue.Content = $"📋 Queue ({_queue.Count})";
+        BtnTabFavs.Content = $"☆ Favs ({_favorites.Count})";
+        BtnTabHistory.Content = $"🕒 Hist ({_history.Count})";
 
-        if (_queue.Count == 0)
+        BtnTabQueue.Style = (Style)Resources[_activeDrawerTab == "queue" ? "HoloAccentBtn" : "HoloBtn"];
+        BtnTabFavs.Style = (Style)Resources[_activeDrawerTab == "favs" ? "HoloAccentBtn" : "HoloBtn"];
+        BtnTabHistory.Style = (Style)Resources[_activeDrawerTab == "history" ? "HoloAccentBtn" : "HoloBtn"];
+
+        QueueControlsBar.Visibility = _activeDrawerTab == "queue" ? Visibility.Visible : Visibility.Collapsed;
+        FavsControlsBar.Visibility = _activeDrawerTab == "favs" ? Visibility.Visible : Visibility.Collapsed;
+        HistoryControlsBar.Visibility = _activeDrawerTab == "history" ? Visibility.Visible : Visibility.Collapsed;
+
+        UpdateToggleVisuals();
+        DrawerListPanel.Children.Clear();
+
+        if (_activeDrawerTab == "queue")
         {
-            QueueListPanel.Children.Add(MakeMutedHint("Queue is empty. Paste a link and click + to queue tracks."));
-        }
-        else
-        {
+            int remaining = _currentQueueIndex >= 0 ? Math.Max(0, _queue.Count - _currentQueueIndex - 1) : _queue.Count;
+            TxtQueueSummary.Text = _queue.Count == 0
+                ? "Queue empty"
+                : $"{_queue.Count} track(s) • {remaining} up next";
+
+            if (_queue.Count == 0)
+            {
+                DrawerListPanel.Children.Add(MakeMutedHint("Queue is empty. Paste a link and click + or add from Favorites / History."));
+                return;
+            }
+
             for (int i = 0; i < _queue.Count; i++)
             {
                 int idx = i;
                 var item = _queue[i];
                 bool isCurrent = idx == _currentQueueIndex;
-                QueueListPanel.Children.Add(BuildDrawerRow(
-                    title: isCurrent ? $"▶ {item.Title}" : item.Title,
+                bool isFav = IsFavorited(item.OriginalUrl);
+                bool canPlayNext = _currentQueueIndex >= 0 && idx > _currentQueueIndex + 1;
+
+                DrawerListPanel.Children.Add(BuildDrawerRow(
+                    title: isCurrent ? $"▶ {item.Title}" : $"{idx + 1}. {item.Title}",
                     subtitle: item.SourceLabel,
                     highlight: isCurrent,
+                    dimmed: _currentQueueIndex > idx,
                     onPlay: () => PlayQueueIndex(idx),
-                    onRemove: () =>
-                    {
-                        _queue.RemoveAt(idx);
-                        if (_currentQueueIndex == idx) _currentQueueIndex = -1;
-                        else if (_currentQueueIndex > idx) _currentQueueIndex--;
-                        RenderQueueAndFavorites();
-                        EmitSnapshot();
-                    },
-                    onMoveUp: idx > 0 ? () => MoveQueueItem(idx, -1) : null,
-                    onMoveDown: idx + 1 < _queue.Count ? () => MoveQueueItem(idx, +1) : null));
+                    extraButtons:
+                    [
+                        .. (canPlayNext ? [MakeMiniBtn("⤒", "Move to Play Next", () => MoveQueueItemTo(idx, _currentQueueIndex + 1))] : Array.Empty<Button>()),
+                        .. (idx > 0 ? [MakeMiniBtn("↑", "Move up", () => MoveQueueItem(idx, -1))] : Array.Empty<Button>()),
+                        .. (idx + 1 < _queue.Count ? [MakeMiniBtn("↓", "Move down", () => MoveQueueItem(idx, +1))] : Array.Empty<Button>()),
+                        MakeMiniBtn(isFav ? "★" : "☆", isFav ? "Remove favorite" : "Pin favorite", () => ToggleFavoriteFor(item)),
+                        MakeMiniBtn("✕", "Remove from queue", () => RemoveQueueIndex(idx)),
+                    ]));
             }
         }
+        else if (_activeDrawerTab == "favs")
+        {
+            var q = TxtFavSearch.Text.Trim();
+            var items = string.IsNullOrEmpty(q)
+                ? _favorites
+                : _favorites.Where(f =>
+                    f.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    f.SourceLabel.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    f.OriginalUrl.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        FavoritesListPanel.Children.Clear();
-        if (_favorites.Count == 0)
-        {
-            FavoritesListPanel.Children.Add(MakeMutedHint("Click ☆ while playing to pin favorite streams or videos."));
-        }
-        else
-        {
-            foreach (var fav in _favorites.ToList())
+            if (items.Count == 0)
+            {
+                DrawerListPanel.Children.Add(MakeMutedHint(
+                    _favorites.Count == 0
+                        ? "Click ☆ while playing (or in Queue/History) to pin favorites."
+                        : "No favorites match your filter."));
+                return;
+            }
+
+            foreach (var fav in items.ToList())
             {
                 var f = fav;
-                FavoritesListPanel.Children.Add(BuildDrawerRow(
+                DrawerListPanel.Children.Add(BuildDrawerRow(
                     title: f.Title,
                     subtitle: f.SourceLabel,
-                    highlight: false,
+                    highlight: _currentItem?.OriginalUrl.Equals(f.OriginalUrl, StringComparison.OrdinalIgnoreCase) == true,
+                    dimmed: false,
                     onPlay: () => PlayUrlOrFile(f.OriginalUrl, enqueueOnly: false),
-                    onRemove: () =>
-                    {
-                        _favorites.Remove(f);
-                        SaveFavoritesToDb();
-                        UpdateFavoriteButton();
-                        RenderQueueAndFavorites();
-                    }));
+                    extraButtons:
+                    [
+                        MakeMiniBtn("+Q", "Add to end of queue", () => PlayUrlOrFile(f.OriginalUrl, enqueueOnly: true)),
+                        MakeMiniBtn("⏭", "Insert as Play Next", () => PlayUrlOrFile(f.OriginalUrl, enqueueOnly: true, insertNext: true)),
+                        MakeMiniBtn("📋", "Copy link", () => CopyLink(f.OriginalUrl)),
+                        MakeMiniBtn("✕", "Remove favorite", () => ToggleFavoriteFor(f)),
+                    ]));
             }
-        }
-
-        HistoryListPanel.Children.Clear();
-        if (_history.Count == 0)
-        {
-            HistoryListPanel.Children.Add(MakeMutedHint("Recent links you play will appear here."));
         }
         else
         {
-            foreach (var hist in _history.ToList())
+            var items = GetFilteredHistory();
+            if (items.Count == 0)
+            {
+                DrawerListPanel.Children.Add(MakeMutedHint(
+                    _history.Count == 0
+                        ? "Recently played links will appear here (up to 50)."
+                        : "No history entries match your search."));
+                return;
+            }
+
+            foreach (var hist in items)
             {
                 var h = hist;
-                HistoryListPanel.Children.Add(BuildDrawerRow(
+                bool isFav = IsFavorited(h.OriginalUrl);
+                var ago = h.FormatWatchedAgo();
+                var sub = string.IsNullOrEmpty(ago) ? h.SourceLabel : $"{h.SourceLabel}  •  {ago}";
+
+                DrawerListPanel.Children.Add(BuildDrawerRow(
                     title: h.Title,
-                    subtitle: h.SourceLabel,
-                    highlight: false,
+                    subtitle: sub,
+                    highlight: _currentItem?.OriginalUrl.Equals(h.OriginalUrl, StringComparison.OrdinalIgnoreCase) == true,
+                    dimmed: false,
                     onPlay: () => PlayUrlOrFile(h.OriginalUrl, enqueueOnly: false),
-                    onRemove: () =>
-                    {
-                        _history.Remove(h);
-                        SaveHistoryToDb();
-                        RenderQueueAndFavorites();
-                    }));
+                    extraButtons:
+                    [
+                        MakeMiniBtn("+Q", "Add to end of queue", () => PlayUrlOrFile(h.OriginalUrl, enqueueOnly: true)),
+                        MakeMiniBtn("⏭", "Insert as Play Next", () => PlayUrlOrFile(h.OriginalUrl, enqueueOnly: true, insertNext: true)),
+                        MakeMiniBtn(isFav ? "★" : "☆", isFav ? "Unpin favorite" : "Pin favorite", () => ToggleFavoriteFor(h)),
+                        MakeMiniBtn("📋", "Copy link", () => CopyLink(h.OriginalUrl)),
+                        MakeMiniBtn("✕", "Delete from history", () =>
+                        {
+                            _history.Remove(h);
+                            SaveHistoryToDb();
+                            RenderDrawer();
+                        }),
+                    ]));
             }
         }
     }
 
-    private void MoveQueueItem(int idx, int delta)
+    private List<HolodeckMediaItem> GetFilteredHistory()
     {
-        int target = idx + delta;
-        if (target < 0 || target >= _queue.Count) return;
-        (_queue[idx], _queue[target]) = (_queue[target], _queue[idx]);
-        if (_currentQueueIndex == idx) _currentQueueIndex = target;
-        else if (_currentQueueIndex == target) _currentQueueIndex = idx;
-        RenderQueueAndFavorites();
+        var q = TxtHistSearch.Text.Trim();
+        return string.IsNullOrEmpty(q)
+            ? _history.ToList()
+            : _history.Where(h =>
+                h.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                h.SourceLabel.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                h.OriginalUrl.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private void RemoveQueueIndex(int idx)
+    {
+        if (idx < 0 || idx >= _queue.Count) return;
+        _queue.RemoveAt(idx);
+        if (_currentQueueIndex == idx) _currentQueueIndex = -1;
+        else if (_currentQueueIndex > idx) _currentQueueIndex--;
+        SaveQueueToDb();
+        RenderDrawer();
         EmitSnapshot();
+    }
+
+    private void MoveQueueItem(int idx, int delta) => MoveQueueItemTo(idx, idx + delta);
+
+    private void MoveQueueItemTo(int from, int to)
+    {
+        if (from < 0 || from >= _queue.Count || to < 0 || to >= _queue.Count || from == to) return;
+        var currentRef = (_currentQueueIndex >= 0 && _currentQueueIndex < _queue.Count) ? _queue[_currentQueueIndex] : null;
+        var item = _queue[from];
+        _queue.RemoveAt(from);
+        _queue.Insert(to, item);
+        _currentQueueIndex = currentRef is not null ? _queue.IndexOf(currentRef) : -1;
+        SaveQueueToDb();
+        RenderDrawer();
+        EmitSnapshot();
+    }
+
+    private static void CopyLink(string url)
+    {
+        try { Clipboard.SetText(url); } catch { }
+    }
+
+    private Button MakeMiniBtn(string label, string tooltip, Action onClick)
+    {
+        var b = new Button
+        {
+            Content = label,
+            Style = (Style)Resources["HoloMiniBtn"],
+            ToolTip = tooltip,
+        };
+        b.Click += (_, e) => { e.Handled = true; onClick(); };
+        return b;
     }
 
     private static TextBlock MakeMutedHint(string text) => new()
@@ -761,43 +1021,20 @@ public partial class HolodeckControl : UserControl, IDisposable
         FontSize = 10.5,
         Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
         TextWrapping = TextWrapping.Wrap,
-        Margin = new Thickness(2, 3, 2, 3),
+        Margin = new Thickness(3, 8, 3, 4),
     };
 
     private Border BuildDrawerRow(
         string title,
         string subtitle,
         bool highlight,
+        bool dimmed,
         Action onPlay,
-        Action onRemove,
-        Action? onMoveUp = null,
-        Action? onMoveDown = null)
+        Button[] extraButtons)
     {
         var dp = new DockPanel();
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        if (onMoveUp is not null)
-        {
-            var up = new Button { Content = "↑", Style = (Style)Resources["HoloBtn"], Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(3, 1, 3, 1), FontSize = 9.5 };
-            up.Click += (_, e) => { e.Handled = true; onMoveUp(); };
-            actions.Children.Add(up);
-        }
-        if (onMoveDown is not null)
-        {
-            var dn = new Button { Content = "↓", Style = (Style)Resources["HoloBtn"], Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(3, 1, 3, 1), FontSize = 9.5 };
-            dn.Click += (_, e) => { e.Handled = true; onMoveDown(); };
-            actions.Children.Add(dn);
-        }
-        var rm = new Button
-        {
-            Content = "✕",
-            Style = (Style)Resources["HoloBtn"],
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(4, 1, 4, 1),
-            FontSize = 9.5,
-        };
-        rm.Click += (_, e) => { e.Handled = true; onRemove(); };
-        actions.Children.Add(rm);
+        foreach (var b in extraButtons) actions.Children.Add(b);
         DockPanel.SetDock(actions, Dock.Right);
         dp.Children.Add(actions);
 
@@ -809,6 +1046,7 @@ public partial class HolodeckControl : UserControl, IDisposable
             FontWeight = highlight ? FontWeights.SemiBold : FontWeights.Normal,
             Foreground = (Brush)Application.Current.Resources[highlight ? "BrushAccentPrimary" : "BrushTextPrimary"],
             TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = title,
         });
         sp.Children.Add(new TextBlock
         {
@@ -816,6 +1054,7 @@ public partial class HolodeckControl : UserControl, IDisposable
             FontFamily = (FontFamily)Application.Current.Resources["FontMono"],
             FontSize = 9,
             Foreground = (Brush)Application.Current.Resources["BrushTextMuted"],
+            TextTrimming = TextTrimming.CharacterEllipsis,
         });
         sp.MouseLeftButtonUp += (_, _) => onPlay();
         dp.Children.Add(sp);
@@ -828,6 +1067,7 @@ public partial class HolodeckControl : UserControl, IDisposable
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(7, 4, 4, 4),
             Margin = new Thickness(0, 0, 0, 4),
+            Opacity = dimmed ? 0.62 : 1.0,
             Child = dp,
         };
     }
@@ -851,69 +1091,162 @@ public partial class HolodeckControl : UserControl, IDisposable
 
     private void BtnPastePlay_Click(object sender, RoutedEventArgs e)
     {
+        var link = TryReadClipboardLink();
+        if (!string.IsNullOrWhiteSpace(link))
+            PlayUrlOrFile(link, enqueueOnly: false);
+    }
+
+    private void BtnQueueAdd_Click(object sender, RoutedEventArgs e)
+    {
+        var candidate = UrlBox.Text.Trim();
+        // Smart +: if URL box is empty or already matches the currently playing link, pull from clipboard!
+        if (string.IsNullOrWhiteSpace(candidate) ||
+            (_currentItem is not null && candidate.Equals(_currentItem.OriginalUrl, StringComparison.OrdinalIgnoreCase)))
+        {
+            var clip = TryReadClipboardLink();
+            if (!string.IsNullOrWhiteSpace(clip))
+            {
+                PlayUrlOrFile(clip, enqueueOnly: true);
+                return;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(candidate)) return;
+        PlayUrlOrFile(candidate, enqueueOnly: true);
+        if (_currentItem is not null)
+            UrlBox.Text = _currentItem.OriginalUrl;
+    }
+
+    private static string? TryReadClipboardLink()
+    {
         try
         {
             if (Clipboard.ContainsFileDropList())
             {
                 var files = Clipboard.GetFileDropList();
                 if (files.Count > 0 && !string.IsNullOrWhiteSpace(files[0]))
-                {
-                    PlayUrlOrFile(files[0]!, enqueueOnly: false);
-                    return;
-                }
+                    return files[0];
             }
             if (Clipboard.ContainsText())
-            {
-                var text = Clipboard.GetText()?.Trim();
-                if (!string.IsNullOrWhiteSpace(text))
-                    PlayUrlOrFile(text, enqueueOnly: false);
-            }
+                return Clipboard.GetText()?.Trim();
         }
         catch { }
-    }
-
-    private void BtnQueueAdd_Click(object sender, RoutedEventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(UrlBox.Text)) return;
-        PlayUrlOrFile(UrlBox.Text, enqueueOnly: true);
-        UrlBox.Text = "";
+        return null;
     }
 
     private void BtnFav_Click(object sender, RoutedEventArgs e)
     {
         if (_currentItem is null) return;
-        var existing = _favorites.FirstOrDefault(f => f.OriginalUrl.Equals(_currentItem.OriginalUrl, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null)
-        {
-            _favorites.Remove(existing);
-        }
-        else
-        {
-            _favorites.Add(new HolodeckMediaItem
-            {
-                OriginalUrl = _currentItem.OriginalUrl,
-                Title = _currentItem.Title,
-                Kind = _currentItem.Kind,
-                SourceLabel = _currentItem.SourceLabel,
-                IsFavorite = true,
-            });
-        }
-        SaveFavoritesToDb();
-        UpdateFavoriteButton();
-        RenderQueueAndFavorites();
+        ToggleFavoriteFor(_currentItem);
     }
 
     private void BtnQueueDrawer_Click(object sender, RoutedEventArgs e)
     {
-        QueueDrawer.Visibility = QueueDrawer.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        bool open = QueueDrawer.Visibility != Visibility.Visible;
+        QueueDrawer.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        DrawerSplitter.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        DrawerSpacerCol.Width = new GridLength(open ? 6 : 0);
+        double targetW = ActualWidth > 0 ? Math.Clamp(ActualWidth * 0.46, 215, 296) : 268;
+        DrawerCol.Width = new GridLength(open ? targetW : 0);
+        RenderDrawer();
+    }
+
+    private void BtnTabQueue_Click(object sender, RoutedEventArgs e) { _activeDrawerTab = "queue"; RenderDrawer(); }
+    private void BtnTabFavs_Click(object sender, RoutedEventArgs e) { _activeDrawerTab = "favs"; RenderDrawer(); }
+    private void BtnTabHistory_Click(object sender, RoutedEventArgs e) { _activeDrawerTab = "history"; RenderDrawer(); }
+
+    private void DrawerFilter_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        TxtFavSearchPh.Visibility = string.IsNullOrEmpty(TxtFavSearch.Text) ? Visibility.Visible : Visibility.Collapsed;
+        TxtHistSearchPh.Visibility = string.IsNullOrEmpty(TxtHistSearch.Text) ? Visibility.Visible : Visibility.Collapsed;
+        RenderDrawer();
+    }
+
+    private void BtnQueuePrev_Click(object sender, RoutedEventArgs e) => PlayPreviousInQueue();
+    private void BtnQueueNext_Click(object sender, RoutedEventArgs e) => PlayNextInQueue();
+
+    private void BtnQueueShuffle_Click(object sender, RoutedEventArgs e)
+    {
+        int start = _currentQueueIndex >= 0 ? _currentQueueIndex + 1 : 0;
+        if (_queue.Count - start < 2) return;
+        var rng = Random.Shared;
+        for (int i = _queue.Count - 1; i > start; i--)
+        {
+            int j = rng.Next(start, i + 1);
+            (_queue[i], _queue[j]) = (_queue[j], _queue[i]);
+        }
+        SaveQueueToDb();
+        RenderDrawer();
+        EmitSnapshot();
+    }
+
+    private void BtnAutoAdvance_Click(object sender, RoutedEventArgs e)
+    {
+        _autoAdvance = !_autoAdvance;
+        _db.SetSetting("holodeck_auto_advance", _autoAdvance ? "true" : "false");
         UpdateToggleVisuals();
+    }
+
+    private void BtnClearPlayedQueue_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentQueueIndex <= 0) return;
+        _queue.RemoveRange(0, _currentQueueIndex);
+        _currentQueueIndex = 0;
+        SaveQueueToDb();
+        RenderDrawer();
+        EmitSnapshot();
     }
 
     private void BtnClearQueue_Click(object sender, RoutedEventArgs e)
     {
         _queue.Clear();
         _currentQueueIndex = -1;
-        RenderQueueAndFavorites();
+        SaveQueueToDb();
+        RenderDrawer();
+        EmitSnapshot();
+    }
+
+    private void BtnQueueAllFavs_Click(object sender, RoutedEventArgs e)
+    {
+        if (_favorites.Count == 0) return;
+        bool hadCurrent = _currentItem is not null;
+        int firstAdded = _queue.Count;
+        foreach (var fav in _favorites)
+        {
+            var resolved = HolodeckUrlResolver.Resolve(fav.OriginalUrl);
+            if (resolved is not null)
+            {
+                resolved.Title = fav.Title;
+                _queue.Add(resolved);
+            }
+        }
+        SaveQueueToDb();
+        if (!hadCurrent && firstAdded < _queue.Count)
+            PlayQueueIndex(firstAdded);
+        else
+            RenderDrawer();
+        EmitSnapshot();
+    }
+
+    private void BtnQueueFilteredHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var items = GetFilteredHistory();
+        if (items.Count == 0) return;
+        bool hadCurrent = _currentItem is not null;
+        int firstAdded = _queue.Count;
+        foreach (var h in items)
+        {
+            var resolved = HolodeckUrlResolver.Resolve(h.OriginalUrl);
+            if (resolved is not null)
+            {
+                resolved.Title = h.Title;
+                _queue.Add(resolved);
+            }
+        }
+        SaveQueueToDb();
+        if (!hadCurrent && firstAdded < _queue.Count)
+            PlayQueueIndex(firstAdded);
+        else
+            RenderDrawer();
         EmitSnapshot();
     }
 
@@ -921,7 +1254,7 @@ public partial class HolodeckControl : UserControl, IDisposable
     {
         _history.Clear();
         SaveHistoryToDb();
-        RenderQueueAndFavorites();
+        RenderDrawer();
     }
 
     private void BtnOpenLocalMedia_Click(object sender, RoutedEventArgs e)
@@ -930,41 +1263,101 @@ public partial class HolodeckControl : UserControl, IDisposable
         {
             Title = "Open Video or Audio in Holodeck",
             Filter = "Media Files (*.mp4;*.webm;*.mkv;*.mov;*.mp3;*.wav;*.ogg;*.flac;*.m4a)|*.mp4;*.webm;*.mkv;*.mov;*.mp3;*.wav;*.ogg;*.flac;*.m4a|All Files|*.*",
+            Multiselect = true,
         };
-        if (dlg.ShowDialog() == true)
-            PlayUrlOrFile(dlg.FileName, enqueueOnly: false);
+        if (dlg.ShowDialog() == true && dlg.FileNames.Length > 0)
+        {
+            PlayUrlOrFile(dlg.FileNames[0], enqueueOnly: false);
+            for (int i = 1; i < dlg.FileNames.Length; i++)
+                PlayUrlOrFile(dlg.FileNames[i], enqueueOnly: true);
+        }
     }
 
     private void BtnLoop_Click(object sender, RoutedEventArgs e)
     {
-        _loopEnabled = !_loopEnabled;
+        _loopMode = _loopMode switch
+        {
+            HolodeckLoopMode.Off => HolodeckLoopMode.Track,
+            HolodeckLoopMode.Track => HolodeckLoopMode.Queue,
+            _ => HolodeckLoopMode.Off,
+        };
+        _db.SetSetting("holodeck_loop_mode", _loopMode.ToString());
         UpdateToggleVisuals();
-        SendCommand(new { action = "setLoop", loop = _loopEnabled });
+        SendCommand(new { action = "setLoop", loop = _loopMode == HolodeckLoopMode.Track });
+        EmitSnapshot();
     }
 
     private void BtnSpeed_Click(object sender, RoutedEventArgs e)
     {
         _speedIndex = (_speedIndex + 1) % SpeedSteps.Length;
         UpdateToggleVisuals();
-        PushVolumeAndSpeedToWeb();
+        PushSpeedToWeb();
     }
 
     private void BtnVolume_Click(object sender, RoutedEventArgs e)
     {
+        VolumePopup.IsOpen = !VolumePopup.IsOpen;
+    }
+
+    private void BtnVolume_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        ToggleMute();
+    }
+
+    private void BtnPopupMute_Click(object sender, RoutedEventArgs e) => ToggleMute();
+
+    private void ToggleMute()
+    {
         _muted = !_muted;
         UpdateToggleVisuals();
-        PushVolumeAndSpeedToWeb();
+        PushVolumeToWeb();
+    }
+
+    private void SliderHolodeckVolume_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_suppressVolumeSlider) return;
+        ApplyUserVolume((int)Math.Round(e.NewValue));
+    }
+
+    private void BtnVolPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string s } && int.TryParse(s, out var val))
+        {
+            _suppressVolumeSlider = true;
+            SliderHolodeckVolume.Value = val;
+            _suppressVolumeSlider = false;
+            ApplyUserVolume(val);
+        }
+    }
+
+    private void ChkLockVolume_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressVolumeSlider) return;
+        _lockVolume = ChkLockVolume.IsChecked == true;
+        _db.SetSetting("holodeck_lock_volume", _lockVolume ? "true" : "false");
+        UpdateToggleVisuals();
+        SendCommand(new { action = "setLockVolume", lockVolume = _lockVolume });
+    }
+
+    private void ApplyUserVolume(int vol)
+    {
+        _volume = Math.Clamp(vol, 0, 100);
+        if (_volume > 0 && _muted) _muted = false;
+        _db.SetSetting("holodeck_volume", _volume.ToString());
+        UpdateToggleVisuals();
+        PushVolumeToWeb();
     }
 
     private void BtnVolume_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         e.Handled = true;
         int step = e.Delta > 0 ? 5 : -5;
-        _volume = Math.Clamp(_volume + step, 0, 100);
-        if (_volume > 0 && _muted) _muted = false;
-        _db.SetSetting("holodeck_volume", _volume.ToString());
-        UpdateToggleVisuals();
-        PushVolumeAndSpeedToWeb();
+        int next = Math.Clamp(_volume + step, 0, 100);
+        _suppressVolumeSlider = true;
+        SliderHolodeckVolume.Value = next;
+        _suppressVolumeSlider = false;
+        ApplyUserVolume(next);
     }
 
     private void BtnCrt_Click(object sender, RoutedEventArgs e) => SetCrtEnabled(!_crtEnabled);

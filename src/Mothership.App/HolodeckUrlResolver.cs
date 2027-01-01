@@ -19,6 +19,13 @@ public enum HolodeckMediaKind
     WebPage,
 }
 
+public enum HolodeckLoopMode
+{
+    Off,
+    Track,
+    Queue,
+}
+
 public sealed class HolodeckMediaItem
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N")[..8];
@@ -31,6 +38,19 @@ public sealed class HolodeckMediaItem
     public string EmbedUrl { get; init; } = "";
     public string SourceLabel { get; init; } = "Web";
     public bool IsFavorite { get; set; }
+    public DateTime WatchedAtUtc { get; set; } = DateTime.UtcNow;
+
+    public string FormatWatchedAgo()
+    {
+        if (WatchedAtUtc == default) return "";
+        var span = DateTime.UtcNow - WatchedAtUtc;
+        if (span.TotalMinutes < 1) return "just now";
+        if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes}m ago";
+        if (span.TotalHours < 24) return $"{(int)span.TotalHours}h ago";
+        if (span.TotalDays < 2) return "yesterday";
+        if (span.TotalDays < 7) return $"{(int)span.TotalDays}d ago";
+        return WatchedAtUtc.ToLocalTime().ToString("MMM d");
+    }
 }
 
 public sealed record HolodeckPlaybackSnapshot(
