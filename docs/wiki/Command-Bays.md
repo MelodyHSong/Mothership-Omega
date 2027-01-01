@@ -62,11 +62,12 @@ Batch image and texture processor (also accessible via Explorer right-click **`�
 - **Conversion & Pixel Ops:** PNG, JPG (quality slider), BMP, TIFF, and **multi-size Windows `.ico`** (16–256px frames), plus EXIF stripping, grayscale, invert, horizontal flip, and 90°/180°/270° rotation.
 
 ### 🧰 Prism
-Independent 3-column transform pipeline with 47 chainable operations, Quick Presets, Auto-Bake, `⇄ Swap to Input`, and drag-and-drop file loading:
+Independent 3-column transform pipeline with 47 chainable operations, Quick Presets, Auto-Bake, `⇄ Swap to Input`, drag-and-drop file loading, plus a built-in **📱 QR & Barcodes Studio**:
 - **Crypto:** `AES-256-GCM` Encrypt/Decrypt (PBKDF2-SHA256), `HMAC-SHA256`, `SHA-256/512/1`, `MD5`, `XOR`, `ROT13`, `Caesar`, `Atbash`, Password generator, UUID v4 generator.
 - **Encoding & Compression:** `Base64`, `Base64URL`, `Hex`, `Binary`, `URL`, `HTML Entities`, `Unicode \uXXXX`, `JWT` decoder (header/payload/expiry), `GZip` compress/decompress.
 - **Code Tidy:** `JSON` (Prettify, Minify, Sort Keys), `XML / XAML` (Prettify, Minify), `HTML Tidy`, `CSS` (Tidy, Minify), `JS / C-Style Tidy`, `SQL Prettify`.
 - **Text & Regex:** Regex Extract, Regex Find & Replace, Sort, Deduplicate, Reverse, Trim/Normalize, and Byte/Word Telemetry.
+- **QR & Barcodes Studio:** Live scannable **QR Code**, **Code 128**, and **Code 39** generator with URL/Wi-Fi/Email/SKU templates, scale & contrast controls, terminal half-block preview, **Copy Image**, and **Save PNG**.
 
 ### ✦ Glyphs
 Native character map, kaomoji library, and special ASCII picker:

@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: modules/core-commands/core-commands.psm1
@@ -19,6 +19,18 @@ function Show-MshipHelp {
     $coreRows = @(
         @("mship status",                   "mship status",     "Show the cute Paper Saucer HUD"),
         @("mship hello",                    "mship hello",      "Play the animated Paper Saucer greeting"),
+        @("mship speedtest",                "mship speedtest",  "Orbital link speed test (Ping, Down/Up Mbps)"),
+        @("mship fetch",                    "mship fetch",      "Space system summary card (OS, CPU, GPU, RAM)"),
+        @("mship qr <text> [-Save png]",    "",                 "Show crisp QR image in terminal & save PNG"),
+        @("mship barcode <text>",           "",                 "Show Code 128/39 barcode in terminal & save PNG"),
+        @("mship img <file>",               "",                 "Preview any PNG/JPG/WebP/GIF right in terminal"),
+        @("mship ping <host>",              "mship ping",       "Live latency radar with Unicode sparkline"),
+        @("mship timer <5m|90s> [label]",   "",                 "Live in-place countdown timer with chime"),
+        @("mship weather [city]",           "mship weather",    "Current conditions & 3-day outlook card"),
+        @("mship watch [sec] <cmd>",        "",                 "Auto-rerun any command in place"),
+        @("mship hash <file> [expected]",   "",                 "SHA-256 & MD5 checksum + match verifier"),
+        @("mship uuid / mship pass [len]",  "mship uuid",       "Generate UUID v4 or strong password"),
+        @("mship cheat <topic>",            "",                 "Instant terminal dev cheatsheet"),
         @("mship modules",                  "mship modules",    "List discovered PowerShell & Python modules"),
         @("mship doctor",                   "mship doctor",     "Run environment & toolchain telemetry check"),
         @("mship reload",                   "mship reload",     "Hot-reload config, prompt, theme, and modules"),
@@ -514,6 +526,43 @@ function Invoke-MshipCli {
             $customMsg = if ($Rest -and $Rest.Count -gt 0) { ($Rest -join " ") } else { "Hello World!" }
             Show-MshipHelloAnimation -Message $customMsg
         }
+        "speedtest" { Invoke-MshipSpeedTest @Rest }
+        "fetch"     { Show-MshipFetch }
+        "ping"      { Invoke-MshipPing @Rest }
+        "timer"     { Start-MshipTimer @Rest }
+        "weather"   { Get-MshipWeather @Rest }
+        "watch"     { Start-MshipWatch @Rest }
+        "qr" {
+            $qrText = ""; $qrSave = ""; $qrNoSave = $false; $qrAscii = $false
+            for ($i = 0; $i -lt $Rest.Count; $i++) {
+                $tok = [string]$Rest[$i]
+                if ($tok -in @("-NoSave", "--no-save")) { $qrNoSave = $true }
+                elseif ($tok -in @("-Ascii", "--ascii")) { $qrAscii = $true }
+                elseif (($tok -in @("-Save", "-File", "--save", "--out")) -and ($i + 1) -lt $Rest.Count) { $i++; $qrSave = [string]$Rest[$i] }
+                elseif (-not $qrText) { $qrText = $tok }
+                elseif (-not $qrSave) { $qrSave = $tok }
+            }
+            New-MshipQr -Text $qrText -Save $qrSave -NoSave:$qrNoSave -Ascii:$qrAscii
+        }
+        "barcode" {
+            $bcText = ""; $bcFmt = "128"; $bcSave = ""; $bcNoSave = $false; $bcAscii = $false
+            for ($i = 0; $i -lt $Rest.Count; $i++) {
+                $tok = [string]$Rest[$i]
+                if ($tok -in @("-NoSave", "--no-save")) { $bcNoSave = $true }
+                elseif ($tok -in @("-Ascii", "--ascii")) { $bcAscii = $true }
+                elseif (($tok -in @("-Format", "--format")) -and ($i + 1) -lt $Rest.Count) { $i++; $bcFmt = [string]$Rest[$i] }
+                elseif (($tok -in @("-Save", "-File", "--save", "--out")) -and ($i + 1) -lt $Rest.Count) { $i++; $bcSave = [string]$Rest[$i] }
+                elseif (-not $bcText) { $bcText = $tok }
+                elseif ($tok -in @("128", "39")) { $bcFmt = $tok }
+                elseif (-not $bcSave) { $bcSave = $tok }
+            }
+            New-MshipBarcode -Text $bcText -Format $bcFmt -Save $bcSave -NoSave:$bcNoSave -Ascii:$bcAscii
+        }
+        "img"       { Show-MshipImage @Rest }
+        "hash"      { Get-MshipHash @Rest }
+        "uuid"      { New-MshipUuid @Rest }
+        "pass"      { New-MshipPassword @Rest }
+        "cheat"     { Get-MshipCheat @Rest }
         "reload"  { Reload-Mothership }
         "deck"      { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
         "gui"       { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }

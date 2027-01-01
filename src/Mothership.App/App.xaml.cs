@@ -1114,6 +1114,19 @@ public partial class App : Application
                                 gBlock.Count >= 100 &&
                                 gStyled != "Mothership";
                 lines.Add($"Glyphs: ok={glyphsOk} curated={GlyphCatalog.AllCurated.Count} kaomoji={GlyphCatalog.GetKaomoji().Count} ascii={GlyphCatalog.GetAscii().Count} blocks={GlyphCatalog.UnicodeBlocks.Count}");
+
+                // v2.0.1 Barcode & QR Engine probe (ISO QR + Code 128B + Code 39 + PNG writer)
+                var qrMat = BarcodeQrEngine.EncodeQr("https://papersaucer.com");
+                var qrPng = BarcodeQrEngine.EncodeQrPng(qrMat, modulePx: 8, quietModules: 4, darkOnLight: true);
+                var qrTerm = BarcodeQrEngine.RenderQrTerminalHalfBlocks(qrMat);
+                var b128 = BarcodeQrEngine.EncodeCode128B("MSHIP-2026");
+                var b39 = BarcodeQrEngine.EncodeCode39("MSHIP-2026");
+                var bPng = BarcodeQrEngine.EncodeBarcodePng(b128);
+                bool pngHeaderOk = qrPng.Length > 100 && qrPng[0] == 137 && qrPng[1] == 80 && qrPng[2] == 78 && qrPng[3] == 71 &&
+                                   bPng.Length > 100 && bPng[0] == 137 && bPng[1] == 80 && bPng[2] == 78 && bPng[3] == 71;
+                bool finderOk = qrMat[0, 0] && qrMat[0, 6] && qrMat[6, 0] && !qrMat[1, 1] && qrMat[3, 3];
+                bool qrOk = pngHeaderOk && finderOk && qrTerm.Contains('█') && b128.Length > 60 && b39.Length > 60;
+                lines.Add($"BarcodeQr: ok={qrOk} qr={qrMat.GetLength(0)}x{qrMat.GetLength(0)} qrPng={qrPng.Length}B c128={b128.Length}m c39={b39.Length}m");
             }
             finally
             {

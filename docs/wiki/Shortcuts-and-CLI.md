@@ -93,7 +93,17 @@ run.bat --smoke-test          :: Headless self-diagnostics
 run.bat <file-or-folder>      :: Open file in Forge or folder in Explorer
 ```
 
-### Interactive PowerShell Commands (`mship`)
-Inside any Møthership Ω PowerShell tab:
-- `mship hello` — plays the animated Paper Saucer `Hello World!` beam-down sequence (also accepts custom text: `mship hello "Welcome aboard!"`).
+### Interactive PowerShell Commands (`mship`) & True Autocomplete
+Inside any Møthership Ω PowerShell tab (press **`Tab`** / **`Ctrl+Space`** for context-aware menu completion with descriptions, or **`→`** to accept inline predictions):
+- `mship hello [msg]` — animated Paper Saucer `Hello World!` beam-down sequence.
+- `mship speedtest` — native Ping, Jitter, Download & Upload Mbps speed test with live bars.
+- `mship fetch` — compact Paper Saucer system summary card (OS, CPU, GPU, RAM, Disk, Uptime, Theme).
+- `mship ping [host] [-Count N]` — live latency radar with Unicode sparkline (`▁▂▃▄▅▆▇█`), jitter & loss %.
+- `mship timer <5m|90s> [label]` — in-place countdown bar with completion chime.
+- `mship weather [city]` — current conditions + 3-day atmospheric forecast.
+- `mship watch [sec] <cmd>` — auto-rerun any command in place (`Ctrl+C` stops).
+- `mship qr <text> [-Save file.png] [-NoSave]` — renders scannable half-block QR in terminal **and** saves a crisp PNG.
+- `mship barcode <text> [-Format 128|39] [-Save file.png]` — renders Code 128 / Code 39 barcode and saves PNG.
+- `mship hash <file> [expected]` / `mship uuid [count]` / `mship pass [len]` — checksum verification, UUID v4 & strong passwords (copied to clipboard).
+- `mship cheat <topic>` — quick terminal dev cheatsheet (`git`, `ffmpeg`, `tar`, etc.).
 - `mship help` / `mship status` / `mship modules` / `mship reload` / `mship theme` / `mship hud` / `mship doctor` / `mship version`.

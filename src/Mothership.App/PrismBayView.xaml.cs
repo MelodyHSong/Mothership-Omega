@@ -3,7 +3,9 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Win32;
+using Mothership.Core;
 
 namespace Mothership.App;
 
@@ -11,12 +13,19 @@ public partial class PrismBayView : UserControl
 {
     private readonly List<PrismRecipeStep> _recipe = [];
     private bool _suppressBake;
+    private bool _codeUiReady;
+    private string _codeFormat = "qr";
+    private byte[]? _lastCodePng;
+    private BitmapSource? _lastCodeBitmap;
+    private string _lastCodeTerminal = "";
 
     public PrismBayView()
     {
         InitializeComponent();
+        _codeUiReady = true;
         RenderOperationsPalette("");
         RenderRecipe();
+        RegenerateCodePreview();
     }
 
     private void RenderOperationsPalette(string query)
@@ -349,5 +358,184 @@ public partial class PrismBayView : UserControl
             catch { }
             e.Handled = true;
         }
+    }
+
+    // ------------------------------------------------------------------
+    // QR CODE & BARCODE STUDIO (ZERO-DEPENDENCY PNG + TERMINAL)
+    // ------------------------------------------------------------------
+    private void BtnModePipeline_Click(object sender, RoutedEventArgs e) => SetPrismMode(codesMode: false);
+    private void BtnModeCodes_Click(object sender, RoutedEventArgs e) => SetPrismMode(codesMode: true);
+
+    private void SetPrismMode(bool codesMode)
+    {
+        PipelineGrid.Visibility = codesMode ? Visibility.Collapsed : Visibility.Visible;
+        PipelineHeaderTools.Visibility = codesMode ? Visibility.Collapsed : Visibility.Visible;
+        CodesGrid.Visibility = codesMode ? Visibility.Visible : Visibility.Collapsed;
+        BtnModePipeline.Style = (Style)Resources[codesMode ? "PrBtn" : "PrAccentBtn"];
+        BtnModeCodes.Style = (Style)Resources[codesMode ? "PrAccentBtn" : "PrBtn"];
+        if (codesMode)
+            RegenerateCodePreview();
+    }
+
+    private void BtnCodeFormat_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string fmt })
+        {
+            _codeFormat = fmt;
+            BtnCodeQr.Style = (Style)Resources[fmt == "qr" ? "PrAccentBtn" : "PrBtn"];
+            BtnCode128.Style = (Style)Resources[fmt == "code128" ? "PrAccentBtn" : "PrBtn"];
+            BtnCode39.Style = (Style)Resources[fmt == "code39" ? "PrAccentBtn" : "PrBtn"];
+            RegenerateCodePreview();
+        }
+    }
+
+    private void BtnCodeTemplate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string sample })
+        {
+            TxtCodePayload.Text = sample;
+            RegenerateCodePreview();
+        }
+    }
+
+    private void CodeInput_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_codeUiReady) RegenerateCodePreview();
+    }
+
+    private void CodeOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_codeUiReady) RegenerateCodePreview();
+    }
+
+    private void SliderCodeScale_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_codeUiReady) return;
+        TxtCodeScaleLabel.Text = $"{(int)Math.Round(SliderCodeScale.Value)} px/mod";
+        RegenerateCodePreview();
+    }
+
+    private void RegenerateCodePreview()
+    {
+        if (!_codeUiReady) return;
+        var payload = TxtCodePayload.Text ?? "";
+        bool darkOnLight = ChkCodeLightBg.IsChecked != false;
+        int scale = (int)Math.Round(SliderCodeScale.Value);
+
+        TxtCodeError.Visibility = Visibility.Collapsed;
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            ImgCodePreview.Source = null;
+            _lastCodePng = null;
+            _lastCodeBitmap = null;
+            _lastCodeTerminal = "";
+            TxtCodeMeta.Text = "";
+            TxtCodeCaption.Text = "";
+            TxtCodeTerminalPreview.Text = "";
+            return;
+        }
+
+        try
+        {
+            byte[] png;
+            string meta;
+            string term;
+
+            if (_codeFormat == "qr")
+            {
+                var qr = BarcodeQrEngine.EncodeQr(payload);
+                int n = qr.GetLength(0);
+                int ver = (n - 17) / 4;
+                png = BarcodeQrEngine.EncodeQrPng(qr, modulePx: scale, quietModules: 4, darkOnLight: darkOnLight);
+                term = BarcodeQrEngine.RenderQrTerminalHalfBlocks(qr, quietZone: 2, invertForDarkTerminal: true);
+                meta = $"QR v{ver} ({n}×{n}) • {Encoding.UTF8.GetByteCount(payload)}B • PNG {png.Length:N0}B";
+                TxtCodeCaption.Text = "";
+            }
+            else if (_codeFormat == "code128")
+            {
+                var single = payload.Replace("\r", "").Replace("\n", " ").Trim();
+                var bars = BarcodeQrEngine.EncodeCode128B(single);
+                int barPx = Math.Clamp(scale / 3, 2, 6);
+                png = BarcodeQrEngine.EncodeBarcodePng(bars, modulePx: barPx, barHeightPx: 110, quietModules: 10, darkOnLight: darkOnLight);
+                term = BarcodeQrEngine.RenderBarcodeTerminal(bars, rows: 4, invertForDarkTerminal: true);
+                meta = $"Code 128B ({bars.Length} modules) • PNG {png.Length:N0}B";
+                TxtCodeCaption.Text = single;
+            }
+            else
+            {
+                var single = payload.Replace("\r", "").Replace("\n", " ").Trim().ToUpperInvariant();
+                var bars = BarcodeQrEngine.EncodeCode39(single);
+                int barPx = Math.Clamp(scale / 3, 2, 6);
+                png = BarcodeQrEngine.EncodeBarcodePng(bars, modulePx: barPx, barHeightPx: 110, quietModules: 10, darkOnLight: darkOnLight);
+                term = BarcodeQrEngine.RenderBarcodeTerminal(bars, rows: 4, invertForDarkTerminal: true);
+                meta = $"Code 39 ({bars.Length} modules) • PNG {png.Length:N0}B";
+                TxtCodeCaption.Text = $"*{single.Trim('*')}*";
+            }
+
+            var bmp = new BitmapImage();
+            using (var ms = new MemoryStream(png))
+            {
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.StreamSource = ms;
+                bmp.EndInit();
+                bmp.Freeze();
+            }
+
+            _lastCodePng = png;
+            _lastCodeBitmap = bmp;
+            _lastCodeTerminal = term;
+            ImgCodePreview.Source = bmp;
+            TxtCodeMeta.Text = meta;
+            TxtCodeTerminalPreview.Text = term;
+            TxtBakeStatus.Text = $"✓ Generated {meta}";
+        }
+        catch (Exception ex)
+        {
+            ImgCodePreview.Source = null;
+            _lastCodePng = null;
+            _lastCodeBitmap = null;
+            TxtCodeError.Text = ex.Message;
+            TxtCodeError.Visibility = Visibility.Visible;
+            TxtBakeStatus.Text = "⚠ Code generation error";
+        }
+    }
+
+    private void BtnCodeSavePng_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastCodePng is null) return;
+        var dlg = new SaveFileDialog
+        {
+            Title = "Save QR / Barcode PNG",
+            Filter = "PNG Image (*.png)|*.png",
+            FileName = $"{_codeFormat}_{DateTime.Now:yyyyMMdd_HHmmss}.png",
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            File.WriteAllBytes(dlg.FileName, _lastCodePng);
+            TxtBakeStatus.Text = $"💾 Saved PNG → {Path.GetFileName(dlg.FileName)}";
+        }
+    }
+
+    private void BtnCodeCopyImage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastCodeBitmap is null) return;
+        try
+        {
+            Clipboard.SetImage(_lastCodeBitmap);
+            TxtBakeStatus.Text = "📋 Copied crisp image to clipboard";
+        }
+        catch { }
+    }
+
+    private void BtnCodeCopyAscii_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_lastCodeTerminal)) return;
+        try
+        {
+            Clipboard.SetText(_lastCodeTerminal);
+            TxtBakeStatus.Text = "📋 Copied terminal block code to clipboard";
+        }
+        catch { }
     }
 }

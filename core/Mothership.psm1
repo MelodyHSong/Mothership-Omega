@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: core/Mothership.psm1
@@ -14,6 +14,7 @@ $script:MshipLoadedModules = @()
 . (Join-Path $PSScriptRoot "Prompt.ps1")
 . (Join-Path $PSScriptRoot "Menu.ps1")
 . (Join-Path $PSScriptRoot "Loader.ps1")
+. (Join-Path $PSScriptRoot "Completions.ps1")
 
 function Get-MshipRoot {
     return $script:MshipRoot
@@ -49,6 +50,7 @@ function Initialize-Mothership {
     Set-MshipPSReadLineTheme
     Register-MshipPrompt
     $null = Load-MshipModules -RootPath $script:MshipRoot
+    Register-MshipCompletions
 
     if (-not $Quiet) {
         Show-MshipGreeting
@@ -83,5 +85,6 @@ Export-ModuleMember -Function @(
     "Write-MshipLine",
     "Show-MshipHud",
     "Show-MshipGreeting",
-    "Show-MshipMenu"
+    "Show-MshipMenu",
+    "Register-MshipCompletions"
 )
