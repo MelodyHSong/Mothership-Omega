@@ -557,22 +557,24 @@ public static class BarcodeQrEngine
 
     private static void DrawFormatBits(bool[,] m, int mask, int size)
     {
-        // EC Level M = 0b00
+        // EC Level M = 0b00; BCH(15,5) + 0x5412 mask -> 15-bit format info (bit 14 = MSB, bit 0 = LSB)
         int data = (0b00 << 3) | mask;
         int rem = data;
         for (int i = 0; i < 10; i++)
             rem = (rem << 1) ^ ((rem >> 9) * 0x537);
         int bits = ((data << 10) | rem) ^ 0x5412;
 
-        for (int i = 0; i <= 5; i++) m[8, i] = ((bits >> i) & 1) != 0;
-        m[8, 7] = ((bits >> 6) & 1) != 0;
+        // First copy (top-left around finder, ISO/IEC 18004 Fig. 25): bit 14 at (8,0) .. bit 0 at (0,8)
+        for (int i = 0; i <= 5; i++) m[8, i] = ((bits >> (14 - i)) & 1) != 0;
+        m[8, 7] = ((bits >> 8) & 1) != 0;
         m[8, 8] = ((bits >> 7) & 1) != 0;
-        m[7, 8] = ((bits >> 8) & 1) != 0;
-        for (int i = 9; i < 15; i++) m[14 - i, 8] = ((bits >> i) & 1) != 0;
+        m[7, 8] = ((bits >> 6) & 1) != 0;
+        for (int i = 0; i <= 5; i++) m[5 - i, 8] = ((bits >> (5 - i)) & 1) != 0;
 
-        for (int i = 0; i < 8; i++) m[size - 1 - i, 8] = ((bits >> i) & 1) != 0;
-        for (int i = 8; i < 15; i++) m[8, size - 15 + i] = ((bits >> i) & 1) != 0;
-        m[size - 8, 8] = true;
+        // Second copy (bottom-left vertical bits 14..8 + top-right horizontal bits 7..0)
+        for (int i = 0; i < 7; i++) m[size - 1 - i, 8] = ((bits >> (14 - i)) & 1) != 0;
+        for (int i = 0; i < 8; i++) m[8, size - 8 + i] = ((bits >> (7 - i)) & 1) != 0;
+        m[size - 8, 8] = true; // Always-dark module
     }
 
     private static int ComputePenalty(bool[,] m, int size)
