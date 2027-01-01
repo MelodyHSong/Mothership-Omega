@@ -45,7 +45,7 @@ public partial class HolodeckControl : UserControl, IDisposable
     private int _volume = 85;
     private bool _muted;
     private bool _lockVolume;
-    private bool _suppressVolumeSlider;
+    private bool _suppressVolumeSlider = true;
     private int _speedIndex;
     private string _activeDrawerTab = "queue"; // queue | favs | history
     private string? _mappedLocalFolder;
@@ -1316,7 +1316,7 @@ public partial class HolodeckControl : UserControl, IDisposable
 
     private void SliderHolodeckVolume_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_suppressVolumeSlider) return;
+        if (_suppressVolumeSlider || !IsInitialized || _db is null) return;
         ApplyUserVolume((int)Math.Round(e.NewValue));
     }
 
@@ -1333,7 +1333,7 @@ public partial class HolodeckControl : UserControl, IDisposable
 
     private void ChkLockVolume_Changed(object sender, RoutedEventArgs e)
     {
-        if (_suppressVolumeSlider) return;
+        if (_suppressVolumeSlider || !IsInitialized || _db is null) return;
         _lockVolume = ChkLockVolume.IsChecked == true;
         _db.SetSetting("holodeck_lock_volume", _lockVolume ? "true" : "false");
         UpdateToggleVisuals();

@@ -554,7 +554,7 @@ public partial class App : Application
         _floatingStartPill?.Close();
         _startMenuWindow?.Close();
         _clipboardWindow?.Close();
-        _launcherWindow?.Close();
+        _launcherWindow?.ForceClose();
         _mainWindow?.ForceClose();
         _psRouter?.Dispose();
         _themes?.Dispose();
@@ -1001,6 +1001,10 @@ public partial class App : Application
                               twCh is { Kind: HolodeckMediaKind.Twitch, VideoId: "lofi" } &&
                               vimeo is { Kind: HolodeckMediaKind.Vimeo, VideoId: "76979871" } &&
                               directMp4 is { Kind: HolodeckMediaKind.DirectVideo };
+                using (var holoCtrl = new HolodeckControl(db, themes.ActiveTheme))
+                {
+                    holoOk = holoOk && holoCtrl.IsCrtEnabled;
+                }
                 lines.Add($"Holodeck: resolveOk={holoOk} ytStart={ytWatch?.StartSeconds}s twitch='{twCh?.Title}'");
 
                 // v1.6 Phase 1: Batch File Renamer (plan + safe two-pass apply) & SHA-256 / MD5 Checksum Verifier

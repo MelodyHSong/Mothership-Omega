@@ -10,11 +10,26 @@ public partial class LauncherWindow : Window
     private readonly LauncherCatalog _catalog;
     private CancellationTokenSource? _searchCts;
     private bool _suppressTextChanged;
+    private bool _allowClose;
 
     public LauncherWindow(LauncherCatalog catalog)
     {
         InitializeComponent();
         _catalog = catalog;
+        Closing += (_, e) =>
+        {
+            if (!_allowClose)
+            {
+                e.Cancel = true;
+                Hide();
+            }
+        };
+    }
+
+    public void ForceClose()
+    {
+        _allowClose = true;
+        Close();
     }
 
     public void Summon()
