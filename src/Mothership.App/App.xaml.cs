@@ -817,7 +817,9 @@ public partial class App : Application
                 bool renamedOk = File.Exists(Path.Combine(tmpTr, "Test.txt"));
                 var (restored, undoErrs) = UniTranslatorService.UndoBatch(batch.Applied);
                 bool undoneOk = File.Exists(origFile) && undoErrs == 0;
-                lines.Add($"UniTranslator: jaHint={jaHint} clean='{clean}' renamed={renamedOk} undone={undoneOk} restored={restored}");
+                var chunks = UniTranslatorService.SplitIntoParagraphChunks("Para one.\n\nPara two.", maxChars: 12);
+                var lexView = new UniTranslatorView();
+                lines.Add($"UniTranslator: jaHint={jaHint} clean='{clean}' renamed={renamedOk} undone={undoneOk} restored={restored} langs={UniTranslatorService.SupportedLanguages.Count} chunks={chunks.Count} uiOk={lexView is not null}");
             }
             finally
             {

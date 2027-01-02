@@ -60,12 +60,10 @@
     <Grid Margin="2">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Row 0: Header -->
+        <!-- Row 0: Shared Header & Mode Switcher -->
         <DockPanel Grid.Row="0" Margin="4,0,4,8">
             <Border x:Name="StatusPill"
                     DockPanel.Dock="Right"
@@ -76,270 +74,489 @@
                     Padding="10,3"
                     VerticalAlignment="Center">
                 <TextBlock x:Name="TxtStatusPill"
-                           Text="Dry-Run Safe Mode"
+                           Text="Ready"
                            FontFamily="{DynamicResource FontMono}"
                            FontSize="10"
                            Foreground="{DynamicResource BrushAccentPrimary}" />
             </Border>
 
-            <StackPanel>
-                <TextBlock Text="🌐 Lexicon — Bulk File &amp; Folder Name Translator"
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="🌐 Lexicon"
                            FontFamily="{DynamicResource FontUi}"
                            FontSize="15"
                            FontWeight="SemiBold"
-                           Foreground="{DynamicResource BrushAccentPrimary}" />
-                <TextBlock Text="Preview translations before renaming, edit any proposed name inline, and undo batches in one click"
-                           FontFamily="{DynamicResource FontUi}"
-                           FontSize="11"
-                           Foreground="{DynamicResource BrushTextMuted}"
-                           Margin="0,1,0,0" />
+                           Foreground="{DynamicResource BrushAccentPrimary}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,12,0" />
+                <Button x:Name="BtnModeText"
+                        Content="💬 Text Translator"
+                        Style="{StaticResource TrAccentBtn}"
+                        Padding="10,4"
+                        Margin="0,0,5,0"
+                        Click="BtnModeText_Click" />
+                <Button x:Name="BtnModeFiles"
+                        Content="📁 Bulk File &amp; Folder Names"
+                        Style="{StaticResource TrBtn}"
+                        Padding="10,4"
+                        Click="BtnModeFiles_Click" />
             </StackPanel>
         </DockPanel>
 
-        <!-- Row 1: Target Folder & Filter Bar -->
-        <Border Grid.Row="1" Style="{StaticResource TrCard}" Margin="0,0,0,8">
-            <StackPanel>
-                <DockPanel Margin="0,0,0,8">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
-                        <Button Content="📁 Browse..." Style="{StaticResource TrBtn}" Margin="0,0,5,0" Click="BtnBrowseFolder_Click" />
-                        <Button x:Name="BtnPreview" Content="🔍 Dry-Run Preview" Style="{StaticResource TrAccentBtn}" Margin="0,0,5,0" Click="BtnPreview_Click" />
-                        <Button x:Name="BtnCancel" Content="✕ Cancel" Style="{StaticResource TrBtn}" Visibility="Collapsed" Click="BtnCancel_Click" />
+        <!-- MODE 1: TEXT TRANSLATOR STUDIO -->
+        <Grid x:Name="TextModeGrid" Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Language Control Bar -->
+            <Border Grid.Row="0" Style="{StaticResource TrCard}" Padding="10,8" Margin="0,0,0,8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="ChkAutoTranslate"
+                                  Content="⚡ Auto-translate"
+                                  IsChecked="True"
+                                  Foreground="{DynamicResource BrushTextSecondary}"
+                                  FontSize="11"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,10,0"
+                                  ToolTip="Automatically translate 550ms after you stop typing" />
+                        <Button x:Name="BtnTranslateText"
+                                Content="🌐 Translate  (Ctrl+Enter)"
+                                Style="{StaticResource TrAccentBtn}"
+                                Padding="11,4"
+                                Click="BtnTranslateText_Click" />
                     </StackPanel>
-                    <TextBox x:Name="TxtFolderPath"
-                             Background="{DynamicResource BrushCanvas}"
-                             Foreground="{DynamicResource BrushTextPrimary}"
-                             CaretBrush="{DynamicResource BrushAccentPrimary}"
-                             BorderBrush="{DynamicResource BrushBorderSubtle}"
-                             BorderThickness="1"
-                             Padding="9,6"
-                             FontFamily="{DynamicResource FontMono}"
-                             FontSize="11.5"
-                             VerticalContentAlignment="Center"
-                             ToolTip="Target folder path (drag and drop any folder here)" />
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ComboBox x:Name="ComboTextSource"
+                                  Width="168"
+                                  SelectionChanged="TextLang_SelectionChanged" />
+                        <Button Content="⇄"
+                                Style="{StaticResource TrBtn}"
+                                Padding="9,4"
+                                Margin="6,0"
+                                Click="BtnSwapLanguages_Click"
+                                ToolTip="Swap source and target languages (and texts)" />
+                        <ComboBox x:Name="ComboTextTarget"
+                                  Width="168"
+                                  SelectionChanged="TextLang_SelectionChanged" />
+                        <TextBlock x:Name="TxtDetectedBadge"
+                                   Text=""
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource BrushWarmAlert}"
+                                   VerticalAlignment="Center"
+                                   Margin="10,0,0,0" />
+                    </StackPanel>
                 </DockPanel>
+            </Border>
 
-                <WrapPanel VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,14,4" VerticalAlignment="Center">
-                        <TextBlock Text="Scope:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox x:Name="ComboScope" Width="125" SelectedIndex="0" SelectionChanged="ComboScope_SelectionChanged">
-                            <ComboBoxItem Content="Folders" />
-                            <ComboBoxItem Content="All Files" />
-                            <ComboBoxItem Content="All Items" />
-                            <ComboBoxItem Content="Custom Ext" />
-                        </ComboBox>
-                    </StackPanel>
+            <!-- Split Dual Panes: Source Input | Translated Output -->
+            <Grid Grid.Row="1" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="220" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" MinWidth="220" />
+                </Grid.ColumnDefinitions>
 
-                    <StackPanel x:Name="ExtInputPanel" Orientation="Horizontal" Margin="0,0,14,4" VerticalAlignment="Center" Visibility="Collapsed">
-                        <TextBlock Text="Ext:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <TextBox x:Name="TxtExtensions"
-                                 Text="zip"
-                                 Width="95"
-                                 Padding="6,3"
+                <!-- Source Text Pane -->
+                <Border Grid.Column="0" Style="{StaticResource TrCard}" Padding="10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="📂 Load File" Style="{StaticResource TrBtn}" Padding="7,2" FontSize="10" Margin="0,0,4,0" Click="BtnLoadTextFile_Click" ToolTip="Load a .txt, .md, or subtitle file to translate" />
+                                <Button Content="📋 Paste" Style="{StaticResource TrBtn}" Padding="7,2" FontSize="10" Margin="0,0,4,0" Click="BtnPasteText_Click" />
+                                <Button Content="✕" Style="{StaticResource TrBtn}" Padding="6,2" FontSize="10" Click="BtnClearText_Click" ToolTip="Clear text" />
+                            </StackPanel>
+                            <TextBlock Text="SOURCE TEXT  (drop .txt / .md here)"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="9.5"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushAccentSecondary}"
+                                       VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <TextBox x:Name="TxtSourceText"
+                                 Grid.Row="1"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Background="{DynamicResource BrushCanvas}"
+                                 Foreground="{DynamicResource BrushTextPrimary}"
+                                 CaretBrush="{DynamicResource BrushAccentPrimary}"
+                                 BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                 BorderThickness="1"
+                                 FontFamily="{DynamicResource FontUi}"
+                                 FontSize="13"
+                                 Padding="10"
+                                 TextChanged="TxtSourceText_TextChanged"
+                                 KeyDown="TxtSourceText_KeyDown" />
+
+                        <TextBlock x:Name="TxtSourceCounts"
+                                   Grid.Row="2"
+                                   Text="0 chars • 0 words"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="9.5"
+                                   Foreground="{DynamicResource BrushTextMuted}"
+                                   Margin="2,5,0,0" />
+                    </Grid>
+                </Border>
+
+                <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" />
+
+                <!-- Translated Output Pane -->
+                <Border Grid.Column="2" Style="{StaticResource TrCard}" Padding="10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="📋 Copy" Style="{StaticResource TrAccentBtn}" Padding="8,2" FontSize="10" Margin="0,0,4,0" Click="BtnCopyTranslation_Click" />
+                                <Button Content="💾 Save..." Style="{StaticResource TrBtn}" Padding="7,2" FontSize="10" Click="BtnSaveTranslation_Click" />
+                            </StackPanel>
+                            <TextBlock Text="TRANSLATION"
+                                       FontFamily="{DynamicResource FontMono}"
+                                       FontSize="9.5"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource BrushAccentPrimary}"
+                                       VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <TextBox x:Name="TxtTargetText"
+                                 Grid.Row="1"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
                                  Background="{DynamicResource BrushCanvas}"
                                  Foreground="{DynamicResource BrushTextPrimary}"
                                  BorderBrush="{DynamicResource BrushBorderSubtle}"
-                                 FontFamily="{DynamicResource FontMono}"
-                                 FontSize="11"
-                                 ToolTip="Comma-separated extensions, e.g. zip, rar, png" />
-                    </StackPanel>
+                                 BorderThickness="1"
+                                 FontFamily="{DynamicResource FontUi}"
+                                 FontSize="13"
+                                 Padding="10" />
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,14,4" VerticalAlignment="Center">
-                        <TextBlock Text="Source Filter:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox x:Name="ComboSourceLang" Width="132" SelectedIndex="0" SelectionChanged="ComboSourceLang_SelectionChanged">
-                            <ComboBoxItem Content="All Languages" Tag="all" />
-                            <ComboBoxItem Content="Japanese" Tag="japanese" />
-                            <ComboBoxItem Content="Chinese" Tag="chinese" />
-                            <ComboBoxItem Content="Korean" Tag="korean" />
-                            <ComboBoxItem Content="Spanish" Tag="spanish" />
-                            <ComboBoxItem Content="German" Tag="german" />
-                            <ComboBoxItem Content="French" Tag="french" />
-                            <ComboBoxItem Content="Russian" Tag="russian" />
-                            <ComboBoxItem Content="Italian" Tag="italian" />
-                            <ComboBoxItem Content="Portuguese" Tag="portuguese" />
-                        </ComboBox>
-                    </StackPanel>
+                        <!-- Optional Romanization / Pronunciation Strip (Romaji / Pinyin / etc.) -->
+                        <Border x:Name="RomanizationBar"
+                                Grid.Row="2"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource BrushPanelElevated}"
+                                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="8,5"
+                                Margin="0,6,0,0">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="📋" Style="{StaticResource TrBtn}" Padding="5,1" FontSize="9.5" Margin="6,0,0,0" Click="BtnCopyRomanization_Click" ToolTip="Copy romanization / pronunciation" />
+                                <TextBlock x:Name="TxtRomanization"
+                                           Text=""
+                                           FontFamily="{DynamicResource FontMono}"
+                                           FontSize="10.5"
+                                           Foreground="{DynamicResource BrushWarmAlert}"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,14,4" VerticalAlignment="Center">
-                        <TextBlock Text="Target:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox x:Name="ComboTargetLang" Width="132" SelectedIndex="0">
-                            <ComboBoxItem Content="English (en)" Tag="en" />
-                            <ComboBoxItem Content="Spanish (es)" Tag="es" />
-                            <ComboBoxItem Content="Japanese (ja)" Tag="ja" />
-                            <ComboBoxItem Content="French (fr)" Tag="fr" />
-                            <ComboBoxItem Content="German (de)" Tag="de" />
-                            <ComboBoxItem Content="Korean (ko)" Tag="ko" />
-                            <ComboBoxItem Content="Chinese (zh-CN)" Tag="zh-CN" />
-                            <ComboBoxItem Content="Portuguese (pt)" Tag="pt" />
-                            <ComboBoxItem Content="Italian (it)" Tag="it" />
-                        </ComboBox>
-                    </StackPanel>
+                        <TextBlock x:Name="TxtTargetMeta"
+                                   Grid.Row="3"
+                                   Text="Type or paste text on the left to translate"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="9.5"
+                                   Foreground="{DynamicResource BrushTextMuted}"
+                                   Margin="2,5,0,0" />
+                    </Grid>
+                </Border>
+            </Grid>
 
-                    <CheckBox x:Name="ChkSkipAscii"
-                              IsChecked="True"
-                              Content="Skip pure-ASCII names"
-                              Foreground="{DynamicResource BrushTextSecondary}"
-                              FontSize="11"
-                              VerticalAlignment="Center"
-                              Margin="0,0,0,4"
-                              ToolTip="Skips already-English ASCII names like MusicPlayer.zip so only foreign/CJK names are translated (faster &amp; avoids rate limits)" />
-                </WrapPanel>
-            </StackPanel>
-        </Border>
-
-        <!-- Row 2: Interactive Preview Table -->
-        <Border Grid.Row="2" Style="{StaticResource TrCard}" Margin="0,0,0,8">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button Content="Select All" Style="{StaticResource TrBtn}" Padding="8,2" FontSize="10" Margin="0,0,5,0" Click="BtnSelectAll_Click" />
-                        <Button Content="None" Style="{StaticResource TrBtn}" Padding="8,2" FontSize="10" Click="BtnSelectNone_Click" />
-                    </StackPanel>
-                    <TextBlock Text="✦ DRY-RUN RENAME PREVIEW (CHECK ITEMS &amp; EDIT ANY PROPOSED NAME)"
+            <!-- Recent Text Translations Strip -->
+            <Border x:Name="RecentTextBar"
+                    Grid.Row="2"
+                    Visibility="Collapsed"
+                    Style="{StaticResource TrCard}"
+                    Padding="8,5">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left"
+                               Text="🕒 RECENT:"
                                FontFamily="{DynamicResource FontMono}"
                                FontSize="9.5"
                                FontWeight="Bold"
-                               Foreground="{DynamicResource BrushAccentSecondary}"
-                               VerticalAlignment="Center" />
+                               Foreground="{DynamicResource BrushTextMuted}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="RecentTextChips" Orientation="Horizontal" />
+                    </ScrollViewer>
                 </DockPanel>
+            </Border>
+        </Grid>
 
-                <Border Grid.Row="1"
-                        Background="{DynamicResource BrushCanvas}"
-                        BorderBrush="{DynamicResource BrushBorderSubtle}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="4">
-                    <ListBox x:Name="PreviewList"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             HorizontalContentAlignment="Stretch"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             VirtualizingPanel.IsVirtualizing="True"
-                             VirtualizingPanel.ScrollUnit="Pixel">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="Padding" Value="6,4" />
-                                <Setter Property="Margin" Value="0,1" />
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter />
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushPanelElevated}" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="26" />
-                                        <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="52" />
-                                        <ColumnDefinition Width="1*" />
-                                        <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="1.15*" />
-                                        <ColumnDefinition Width="96" />
-                                    </Grid.ColumnDefinitions>
+        <!-- MODE 2: BULK FILE & FOLDER NAME TRANSLATOR -->
+        <Grid x:Name="FilesModeGrid" Grid.Row="1" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{Binding TypeGlyph}" FontSize="12" VerticalAlignment="Center" />
-                                    <Border Grid.Column="2"
-                                            Background="{DynamicResource BrushPanelElevated}"
-                                            BorderBrush="{DynamicResource BrushBorderSubtle}"
-                                            BorderThickness="1"
-                                            CornerRadius="5"
-                                            Padding="4,1"
-                                            Margin="0,0,6,0"
-                                            VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding DetectedCode}"
+            <!-- Target Folder & Filter Bar -->
+            <Border Grid.Row="0" Style="{StaticResource TrCard}" Margin="0,0,0,8">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                            <Button Content="📁 Browse..." Style="{StaticResource TrBtn}" Margin="0,0,5,0" Click="BtnBrowseFolder_Click" />
+                            <Button x:Name="BtnPreview" Content="🔍 Dry-Run Preview" Style="{StaticResource TrAccentBtn}" Margin="0,0,5,0" Click="BtnPreview_Click" />
+                            <Button x:Name="BtnCancel" Content="✕ Cancel" Style="{StaticResource TrBtn}" Visibility="Collapsed" Click="BtnCancel_Click" />
+                        </StackPanel>
+                        <TextBox x:Name="TxtFolderPath"
+                                 Background="{DynamicResource BrushCanvas}"
+                                 Foreground="{DynamicResource BrushTextPrimary}"
+                                 CaretBrush="{DynamicResource BrushAccentPrimary}"
+                                 BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                 BorderThickness="1"
+                                 Padding="9,6"
+                                 FontFamily="{DynamicResource FontMono}"
+                                 FontSize="11.5"
+                                 VerticalContentAlignment="Center"
+                                 ToolTip="Target folder path (drag and drop any folder here)" />
+                    </DockPanel>
+
+                    <WrapPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,4" VerticalAlignment="Center">
+                            <TextBlock Text="Scope:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox x:Name="ComboScope" Width="125" SelectedIndex="0" SelectionChanged="ComboScope_SelectionChanged">
+                                <ComboBoxItem Content="Folders" />
+                                <ComboBoxItem Content="All Files" />
+                                <ComboBoxItem Content="All Items" />
+                                <ComboBoxItem Content="Custom Ext" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel x:Name="ExtInputPanel" Orientation="Horizontal" Margin="0,0,14,4" VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock Text="Ext:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="TxtExtensions"
+                                     Text="zip"
+                                     Width="95"
+                                     Padding="6,3"
+                                     Background="{DynamicResource BrushCanvas}"
+                                     Foreground="{DynamicResource BrushTextPrimary}"
+                                     BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                     FontFamily="{DynamicResource FontMono}"
+                                     FontSize="11"
+                                     ToolTip="Comma-separated extensions, e.g. zip, rar, png" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,4" VerticalAlignment="Center">
+                            <TextBlock Text="Source Filter:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox x:Name="ComboSourceLang" Width="132" SelectedIndex="0" SelectionChanged="ComboSourceLang_SelectionChanged">
+                                <ComboBoxItem Content="All Languages" Tag="all" />
+                                <ComboBoxItem Content="Japanese" Tag="japanese" />
+                                <ComboBoxItem Content="Chinese" Tag="chinese" />
+                                <ComboBoxItem Content="Korean" Tag="korean" />
+                                <ComboBoxItem Content="Spanish" Tag="spanish" />
+                                <ComboBoxItem Content="German" Tag="german" />
+                                <ComboBoxItem Content="French" Tag="french" />
+                                <ComboBoxItem Content="Russian" Tag="russian" />
+                                <ComboBoxItem Content="Italian" Tag="italian" />
+                                <ComboBoxItem Content="Portuguese" Tag="portuguese" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,4" VerticalAlignment="Center">
+                            <TextBlock Text="Target:" Foreground="{DynamicResource BrushTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox x:Name="ComboTargetLang" Width="132" SelectedIndex="0">
+                                <ComboBoxItem Content="English (en)" Tag="en" />
+                                <ComboBoxItem Content="Spanish (es)" Tag="es" />
+                                <ComboBoxItem Content="Japanese (ja)" Tag="ja" />
+                                <ComboBoxItem Content="French (fr)" Tag="fr" />
+                                <ComboBoxItem Content="German (de)" Tag="de" />
+                                <ComboBoxItem Content="Korean (ko)" Tag="ko" />
+                                <ComboBoxItem Content="Chinese (zh-CN)" Tag="zh-CN" />
+                                <ComboBoxItem Content="Portuguese (pt)" Tag="pt" />
+                                <ComboBoxItem Content="Italian (it)" Tag="it" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <CheckBox x:Name="ChkSkipAscii"
+                                  IsChecked="True"
+                                  Content="Skip pure-ASCII names"
+                                  Foreground="{DynamicResource BrushTextSecondary}"
+                                  FontSize="11"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,0,4"
+                                  ToolTip="Skips already-English ASCII names so only foreign/CJK names are translated" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Interactive Preview Table -->
+            <Border Grid.Row="1" Style="{StaticResource TrCard}" Margin="0,0,0,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Select All" Style="{StaticResource TrBtn}" Padding="8,2" FontSize="10" Margin="0,0,5,0" Click="BtnSelectAll_Click" />
+                            <Button Content="None" Style="{StaticResource TrBtn}" Padding="8,2" FontSize="10" Click="BtnSelectNone_Click" />
+                        </StackPanel>
+                        <TextBlock Text="✦ DRY-RUN RENAME PREVIEW (CHECK ITEMS &amp; EDIT ANY PROPOSED NAME)"
+                                   FontFamily="{DynamicResource FontMono}"
+                                   FontSize="9.5"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource BrushAccentSecondary}"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource BrushCanvas}"
+                            BorderBrush="{DynamicResource BrushBorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="4">
+                        <ListBox x:Name="PreviewList"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 HorizontalContentAlignment="Stretch"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.ScrollUnit="Pixel">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="6,4" />
+                                    <Setter Property="Margin" Value="0,1" />
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrushPanelElevated}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="26" />
+                                            <ColumnDefinition Width="24" />
+                                            <ColumnDefinition Width="52" />
+                                            <ColumnDefinition Width="1*" />
+                                            <ColumnDefinition Width="24" />
+                                            <ColumnDefinition Width="1.15*" />
+                                            <ColumnDefinition Width="96" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding TypeGlyph}" FontSize="12" VerticalAlignment="Center" />
+                                        <Border Grid.Column="2"
+                                                Background="{DynamicResource BrushPanelElevated}"
+                                                BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                                BorderThickness="1"
+                                                CornerRadius="5"
+                                                Padding="4,1"
+                                                Margin="0,0,6,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding DetectedCode}"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="9.5"
+                                                       Foreground="{DynamicResource BrushWarmAlert}"
+                                                       HorizontalAlignment="Center" />
+                                        </Border>
+
+                                        <TextBlock Grid.Column="3"
+                                                   Text="{Binding OriginalName}"
                                                    FontFamily="{DynamicResource FontMono}"
-                                                   FontSize="9.5"
-                                                   Foreground="{DynamicResource BrushWarmAlert}"
-                                                   HorizontalAlignment="Center" />
-                                    </Border>
-
-                                    <TextBlock Grid.Column="3"
-                                               Text="{Binding OriginalName}"
-                                               FontFamily="{DynamicResource FontMono}"
-                                               FontSize="11"
-                                               Foreground="{DynamicResource BrushTextSecondary}"
-                                               TextTrimming="CharacterEllipsis"
-                                               VerticalAlignment="Center"
-                                               ToolTip="{Binding OriginalName}" />
-
-                                    <TextBlock Grid.Column="4"
-                                               Text="→"
-                                               FontFamily="{DynamicResource FontMono}"
-                                               FontSize="11"
-                                               Foreground="{DynamicResource BrushAccentPrimary}"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center" />
-
-                                    <DockPanel Grid.Column="5" Margin="0,0,8,0">
-                                        <TextBlock DockPanel.Dock="Right"
-                                                   Text="{Binding Extension}"
-                                                   FontFamily="{DynamicResource FontMono}"
-                                                   FontSize="10.5"
-                                                   Foreground="{DynamicResource BrushTextMuted}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource BrushTextSecondary}"
+                                                   TextTrimming="CharacterEllipsis"
                                                    VerticalAlignment="Center"
-                                                   Margin="3,0,0,0" />
-                                        <TextBox Text="{Binding ProposedBaseName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                 Background="{DynamicResource BrushPanelElevated}"
-                                                 Foreground="{DynamicResource BrushTextPrimary}"
-                                                 BorderBrush="{DynamicResource BrushBorderSubtle}"
-                                                 BorderThickness="1"
-                                                 Padding="6,2"
-                                                 FontFamily="{DynamicResource FontMono}"
-                                                 FontSize="11"
-                                                 VerticalContentAlignment="Center" />
-                                    </DockPanel>
+                                                   ToolTip="{Binding OriginalName}" />
 
-                                    <TextBlock Grid.Column="6"
-                                               Text="{Binding Status}"
-                                               ToolTip="{Binding Status}"
-                                               FontFamily="{DynamicResource FontMono}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource BrushSuccess}"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis" />
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Border>
-            </Grid>
-        </Border>
+                                        <TextBlock Grid.Column="4"
+                                                   Text="→"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource BrushAccentPrimary}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
 
-        <!-- Row 3: Action Footer -->
-        <DockPanel Grid.Row="3" Margin="2,0">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Content="📁 Open in Explorer" Style="{StaticResource TrBtn}" Margin="0,0,6,0" Click="BtnOpenExplorer_Click" />
-                <Button x:Name="BtnUndo" Content="↩ Undo Last Batch" Style="{StaticResource TrBtn}" IsEnabled="False" Margin="0,0,6,0" Click="BtnUndo_Click" />
-                <Button x:Name="BtnApply" Content="✓ Apply Selected Renames" Style="{StaticResource TrAccentBtn}" IsEnabled="False" Click="BtnApply_Click" />
-            </StackPanel>
+                                        <DockPanel Grid.Column="5" Margin="0,0,8,0">
+                                            <TextBlock DockPanel.Dock="Right"
+                                                       Text="{Binding Extension}"
+                                                       FontFamily="{DynamicResource FontMono}"
+                                                       FontSize="10.5"
+                                                       Foreground="{DynamicResource BrushTextMuted}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="3,0,0,0" />
+                                            <TextBox Text="{Binding ProposedBaseName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                     Background="{DynamicResource BrushPanelElevated}"
+                                                     Foreground="{DynamicResource BrushTextPrimary}"
+                                                     BorderBrush="{DynamicResource BrushBorderSubtle}"
+                                                     BorderThickness="1"
+                                                     Padding="6,2"
+                                                     FontFamily="{DynamicResource FontMono}"
+                                                     FontSize="11"
+                                                     VerticalContentAlignment="Center" />
+                                        </DockPanel>
 
-            <TextBlock x:Name="TxtFooterSummary"
-                       Text="Choose a folder and click Dry-Run Preview — no files are renamed until you click Apply."
-                       FontFamily="{DynamicResource FontMono}"
-                       FontSize="10.5"
-                       Foreground="{DynamicResource BrushTextMuted}"
-                       VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" />
-        </DockPanel>
+                                        <TextBlock Grid.Column="6"
+                                                   Text="{Binding Status}"
+                                                   ToolTip="{Binding Status}"
+                                                   FontFamily="{DynamicResource FontMono}"
+                                                   FontSize="10"
+                                                   Foreground="{DynamicResource BrushSuccess}"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Action Footer -->
+            <DockPanel Grid.Row="2" Margin="2,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="📁 Open in Explorer" Style="{StaticResource TrBtn}" Margin="0,0,6,0" Click="BtnOpenExplorer_Click" />
+                    <Button x:Name="BtnUndo" Content="↩ Undo Last Batch" Style="{StaticResource TrBtn}" IsEnabled="False" Margin="0,0,6,0" Click="BtnUndo_Click" />
+                    <Button x:Name="BtnApply" Content="✓ Apply Selected Renames" Style="{StaticResource TrAccentBtn}" IsEnabled="False" Click="BtnApply_Click" />
+                </StackPanel>
+
+                <TextBlock x:Name="TxtFooterSummary"
+                           Text="Choose a folder and click Dry-Run Preview — no files are renamed until you click Apply."
+                           FontFamily="{DynamicResource FontMono}"
+                           FontSize="10.5"
+                           Foreground="{DynamicResource BrushTextMuted}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Grid>
     </Grid>
 </UserControl>

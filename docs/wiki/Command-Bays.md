@@ -42,7 +42,9 @@ Keep-awake utility using native `SetThreadExecutionState` wake-lock plus 4 mouse
 Locked-file removal bay: scans active file handles via Windows Restart Manager (`rstrtmgr.dll`), protects OS and drive roots, strips read-only attributes, offers Robocopy mirror wipe, and schedules delete-on-reboot when needed.
 
 ### 🌐 Lexicon
-Bulk file and folder name translator: detects non-ASCII scripts automatically, skips pure-ASCII names, previews every proposed rename with inline editing, and provides 1-click batch Undo.
+Dual-mode translator bay:
+- **💬 Text Translator:** Live auto-translate across 21 languages with Auto-Detect, 1-click language swap, Romanization/pronunciation display (Romaji/Pinyin), `.txt`/`.md`/`.srt` drag-and-drop, recent history chips, copy, and save.
+- **📁 Bulk File & Folder Names:** Detects non-ASCII scripts, skips pure-ASCII names, previews every proposed rename with inline editing, and provides 1-click batch Undo.
 
 ### 🧊 Inspector
 Universal local file and asset workstation:
