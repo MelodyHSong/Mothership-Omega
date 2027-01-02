@@ -40,7 +40,7 @@ function Format-MshipBar {
     $empty  = [Math]::Max(0, $Width - $filled)
     $fullCh = [string][char]0x2588
     $emptCh = [string][char]0x2591
-    return (Format-MshipText ($fullCh * $filled) $FillColor) + (Format-MshipText ($emptCh * $empty) "Dim")
+    return (Format-MshipText ($fullCh * $filled) $FillColor) + (Format-MshipText ($emptCh * $empty) "Muted")
 }
 
 # ------------------------------------------------------------------------------
@@ -184,16 +184,17 @@ function Show-MshipFetch {
     $shellVer = "pwsh $($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)"
 
     $sw2 = ([string][char]0x2588) * 2
-    $swatches = "   " + (Format-MshipText $sw2 "Gold") + " " + (Format-MshipText $sw2 "Peach") + " " + (Format-MshipText $sw2 "Mint") + " " + (Format-MshipText $sw2 "Sky") + " " + (Format-MshipText $sw2 "Lavender") + " " + (Format-MshipText $sw2 "Coral")
+    $swatches = "  " + (Format-MshipText $sw2 "Gold") + " " + (Format-MshipText $sw2 "Peach") + " " + (Format-MshipText $sw2 "Mint") + " " + (Format-MshipText $sw2 "Sky") + " " + (Format-MshipText $sw2 "Lavender") + " " + (Format-MshipText $sw2 "Coral") + "  "
 
+    # Every row is strictly 21 visual columns wide, centered on col 10
     $art = @(
-        (Format-MshipText "        .---.        " "Gold" -Bold),
-        (Format-MshipText "      _/     \_      " "Peach"),
-        (Format-MshipText "    _/$($g.Sparkle)  $($g.Star)  $($g.Sparkle)\_    " "Gold" -Bold),
-        (Format-MshipText "   '-(-------)-'     " "Lavender" -Bold),
-        (Format-MshipText "       /   \         " "Mint"),
-        (Format-MshipText "      /     \        " "Sky"),
-        (Format-MshipText "     $($g.Sparkle)  $($g.Omega) >_  $($g.Sparkle)      " "Gold" -Bold),
+        (Format-MshipText "       .-----.       " "Gold" -Bold),
+        (Format-MshipText "     _/       \_     " "Peach"),
+        (Format-MshipText "   _/ $($g.Sparkle)   $($g.Star)   $($g.Sparkle) \_   " "Gold" -Bold),
+        (Format-MshipText "   '-(---------)-'   " "Lavender" -Bold),
+        (Format-MshipText "       /     \       " "Mint"),
+        (Format-MshipText "      /       \      " "Sky"),
+        (Format-MshipText "    $($g.Sparkle)   $($g.Omega) >_   $($g.Sparkle)     " "Gold" -Bold),
         "                     ",
         $swatches
     )
