@@ -179,7 +179,8 @@ function Show-MshipFetch {
             $lbl    = ("Disk $letter").PadRight(8)
             $volTag = if ($drv.VolumeLabel) { "  " + (Format-MshipText "[$($drv.VolumeLabel)]" "Dim") } else { "" }
             $sizeStr = if ($totD -ge 1024) {
-                "{0:0.0} GB free / {1:0.2} TB ({2:0}%)" -f $freeD, ($totD / 1024.0), $dPct
+                $freeStr = if ($freeD -ge 1024) { "{0:0.00} TB" -f ($freeD / 1024.0) } else { "{0:0.0} GB" -f $freeD }
+                "{0} free / {1:0.00} TB ({2:0}%)" -f $freeStr, ($totD / 1024.0), $dPct
             } else {
                 "{0:0.0} GB free / {1:0.0} GB ({2:0}%)" -f $freeD, $totD, $dPct
             }
