@@ -166,17 +166,30 @@ function Show-MshipFetch {
         $ramStr = (Format-MshipBar -Percent $ramPct -Width 12 -FillColor "Sky") + " " + ("{0:0.0}/{1:0.0} GB ({2:0}%)" -f $usedGb, $totGb, $ramPct)
     }
 
-    $diskStr = "N/A"
+    $diskRows = @()
     try {
-        $drv = [System.IO.DriveInfo]::new("C:")
-        if ($drv.IsReady) {
-            $totD = $drv.TotalSize / 1GB
-            $freeD = $drv.AvailableFreeSpace / 1GB
-            $usedD = $totD - $freeD
-            $dPct = ($usedD / $totD) * 100.0
-            $diskStr = (Format-MshipBar -Percent $dPct -Width 12 -FillColor "Mint") + " " + ("{0:0.0} GB free / {1:0.0} GB" -f $freeD, $totD)
+        $readyDrives = @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.TotalSize -gt 0 })
+        foreach ($drv in $readyDrives) {
+            $letter = $drv.Name.TrimEnd('\')
+            $totD   = $drv.TotalSize / 1GB
+            $freeD  = $drv.AvailableFreeSpace / 1GB
+            $usedD  = $totD - $freeD
+            $dPct   = ($usedD / $totD) * 100.0
+            $barCol = if ($dPct -ge 90) { "Coral" } elseif ($dPct -ge 78) { "Gold" } else { "Mint" }
+            $lbl    = ("Disk $letter").PadRight(8)
+            $volTag = if ($drv.VolumeLabel) { "  " + (Format-MshipText "[$($drv.VolumeLabel)]" "Dim") } else { "" }
+            $sizeStr = if ($totD -ge 1024) {
+                "{0:0.0} GB free / {1:0.2} TB ({2:0}%)" -f $freeD, ($totD / 1024.0), $dPct
+            } else {
+                "{0:0.0} GB free / {1:0.0} GB ({2:0}%)" -f $freeD, $totD, $dPct
+            }
+            $barStr = (Format-MshipBar -Percent $dPct -Width 12 -FillColor $barCol) + " " + $sizeStr + $volTag
+            $diskRows += ((Format-MshipText $lbl "Muted") + $barStr)
         }
     } catch {}
+    if ($diskRows.Count -eq 0) {
+        $diskRows += ((Format-MshipText "Disk    " "Muted") + "N/A")
+    }
 
     $cfg = Get-MshipActiveConfig
     $themeName = if ($cfg -and $cfg.theme -and $cfg.theme.preset) { [string]$cfg.theme.preset } else { "warm-cosmic" }
@@ -203,7 +216,6 @@ function Show-MshipFetch {
     $rowCpu    = (Format-MshipText "CPU     " "Muted") + (Format-MshipText $cpuName "Fg")
     $rowGpu    = (Format-MshipText "GPU     " "Muted") + (Format-MshipText $gpuName "Fg")
     $rowRam    = (Format-MshipText "RAM     " "Muted") + $ramStr
-    $rowDisk   = (Format-MshipText "Disk C: " "Muted") + $diskStr
     $rowUptime = (Format-MshipText "Uptime  " "Muted") + (Format-MshipText $uptimeStr "Mint") + (Format-MshipText "  $($g.Dot)  " "Dim") + (Format-MshipText $shellVer "Sky")
     $rowTheme  = (Format-MshipText "Theme   " "Muted") + (Format-MshipText $themeName "Lavender")
 
@@ -213,8 +225,8 @@ function Show-MshipFetch {
         $rowOs,
         $rowCpu,
         $rowGpu,
-        $rowRam,
-        $rowDisk,
+        $rowRam
+    ) + $diskRows + @(
         $rowUptime,
         $rowTheme
     )
