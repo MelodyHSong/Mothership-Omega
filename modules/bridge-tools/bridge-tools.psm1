@@ -743,6 +743,409 @@ function Get-MshipCheat {
     }
 }
 
+# ------------------------------------------------------------------------------
+# 10. mship serve [port] [dir] — Instant Local HTTP Static Dev Server
+# ------------------------------------------------------------------------------
+function Start-MshipServe {
+    param(
+        [Parameter(Position = 0)][int]$Port = 8080,
+        [Parameter(Position = 1)][string]$Directory = "."
+    )
+
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
+        Write-MshipLine "Directory not found: $Directory" -Level Error
+        return
+    }
+
+    $rootDir = (Resolve-Path -LiteralPath $Directory).ProviderPath
+    $url = "http://localhost:$Port/"
+    $listener = New-Object System.Net.HttpListener
+    $listener.Prefixes.Add($url)
+
+    $mimeMap = @{
+        ".html" = "text/html; charset=utf-8"; ".htm" = "text/html; charset=utf-8"
+        ".css"  = "text/css; charset=utf-8";  ".js"  = "application/javascript; charset=utf-8"
+        ".mjs"  = "application/javascript; charset=utf-8"; ".json" = "application/json; charset=utf-8"
+        ".svg"  = "image/svg+xml"; ".png" = "image/png"; ".jpg" = "image/jpeg"; ".jpeg" = "image/jpeg"
+        ".gif"  = "image/gif"; ".webp" = "image/webp"; ".ico" = "image/x-icon"
+        ".woff" = "font/woff"; ".woff2" = "font/woff2"; ".ttf" = "font/ttf"
+        ".mp4"  = "video/mp4"; ".webm" = "video/webm"; ".mp3" = "audio/mpeg"; ".wav" = "audio/wav"
+        ".txt"  = "text/plain; charset=utf-8"; ".md" = "text/markdown; charset=utf-8"; ".xml" = "application/xml"
+        ".wasm" = "application/wasm"; ".pdf" = "application/pdf"
+    }
+
+    $g = Get-MshipGlyphs
+    try {
+        $listener.Start()
+    } catch {
+        Write-MshipLine "Could not bind $url ($($_.Exception.Message)). Try another port." -Level Error
+        return
+    }
+
+    Write-Host ""
+    Write-Host ("  " + (Format-MshipText "$($g.Sparkle) LOCAL DEV SERVER" "Gold" -Bold) + "  " + (Format-MshipLink -Text $url -Url $url -Color "Mint" -Bold))
+    Write-Host ("  " + (Format-MshipText "Serving  " "Muted") + (Format-MshipText $rootDir "Sky") + "  " + (Format-MshipText "(Ctrl+C to stop)" "Dim"))
+    Write-Host ""
+
+    try {
+        while ($listener.IsListening) {
+            $ctxTask = $listener.GetContextAsync()
+            while (-not $ctxTask.AsyncWaitHandle.WaitOne(200)) { }
+            $ctx = $ctxTask.GetAwaiter().GetResult()
+            $req = $ctx.Request
+            $res = $ctx.Response
+
+            $relPath = [Uri]::UnescapeDataString($req.Url.AbsolutePath.TrimStart('/')) -replace '/', '\'
+            $fullPath = [System.IO.Path]::GetFullPath((Join-Path $rootDir $relPath))
+            $status = 200
+
+            try {
+                if (-not $fullPath.StartsWith($rootDir, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $status = 403
+                    $res.StatusCode = 403
+                } elseif (Test-Path -LiteralPath $fullPath -PathType Container) {
+                    $idx = Join-Path $fullPath "index.html"
+                    if (Test-Path -LiteralPath $idx -PathType Leaf) {
+                        $fullPath = $idx
+                        $bytes = [System.IO.File]::ReadAllBytes($fullPath)
+                        $res.ContentType = "text/html; charset=utf-8"
+                        $res.ContentLength64 = $bytes.Length
+                        $res.OutputStream.Write($bytes, 0, $bytes.Length)
+                    } else {
+                        $entries = Get-ChildItem -LiteralPath $fullPath | Sort-Object @{E={$_.PSIsContainer};Descending=$true}, Name
+                        $sb = New-Object System.Text.StringBuilder
+                        [void]$sb.Append("<!doctype html><html><head><meta charset='utf-8'><title>Index of /$($req.Url.AbsolutePath.TrimStart('/'))</title><style>body{background:#0b1017;color:#e6eef5;font-family:Consolas,monospace;padding:20px}a{color:#5ed6c6;text-decoration:none}a:hover{text-decoration:underline}li{margin:4px 0}</style></head><body><h3>Index of $($req.Url.AbsolutePath)</h3><ul>")
+                        foreach ($en in $entries) {
+                            $href = ($req.Url.AbsolutePath.TrimEnd('/') + "/" + [Uri]::EscapeDataString($en.Name))
+                            $label = if ($en.PSIsContainer) { "$($en.Name)/" } else { $en.Name }
+                            [void]$sb.Append("<li><a href='$href'>$label</a></li>")
+                        }
+                        [void]$sb.Append("</ul></body></html>")
+                        $bytes = [System.Text.Encoding]::UTF8.GetBytes($sb.ToString())
+                        $res.ContentType = "text/html; charset=utf-8"
+                        $res.ContentLength64 = $bytes.Length
+                        $res.OutputStream.Write($bytes, 0, $bytes.Length)
+                    }
+                } elseif (Test-Path -LiteralPath $fullPath -PathType Leaf) {
+                    $ext = [System.IO.Path]::GetExtension($fullPath).ToLowerInvariant()
+                    $res.ContentType = if ($mimeMap.ContainsKey($ext)) { $mimeMap[$ext] } else { "application/octet-stream" }
+                    $bytes = [System.IO.File]::ReadAllBytes($fullPath)
+                    $res.ContentLength64 = $bytes.Length
+                    $res.OutputStream.Write($bytes, 0, $bytes.Length)
+                } else {
+                    $status = 404
+                    $res.StatusCode = 404
+                    $bytes = [System.Text.Encoding]::UTF8.GetBytes("404 Not Found")
+                    $res.OutputStream.Write($bytes, 0, $bytes.Length)
+                }
+            } catch {
+                $status = 500
+                try { $res.StatusCode = 500 } catch {}
+            } finally {
+                try { $res.OutputStream.Close() } catch {}
+            }
+
+            $sCol = if ($status -lt 300) { "Mint" } elseif ($status -lt 400) { "Sky" } elseif ($status -lt 500) { "Gold" } else { "Coral" }
+            $ts = (Get-Date).ToString("HH:mm:ss")
+            Write-Host ("  " + (Format-MshipText $ts "Dim") + "  " + (Format-MshipText "$status" $sCol -Bold) + "  " + (Format-MshipText $req.HttpMethod "Lavender") + "  " + (Format-MshipText $req.Url.AbsolutePath "Fg"))
+        }
+    } finally {
+        try { $listener.Stop(); $listener.Close() } catch {}
+        Write-MshipLine "Stopped local server on port $Port." -Level Muted
+    }
+}
+
+# ------------------------------------------------------------------------------
+# 11. mship killport <port> — Terminate Process Holding a TCP Port
+# ------------------------------------------------------------------------------
+function Stop-MshipPort {
+    param(
+        [Parameter(Position = 0)][int]$Port
+    )
+
+    if ($Port -le 0 -or $Port -gt 65535) {
+        Write-MshipLine "Usage: mship killport <port>   (example: mship killport 3000)" -Level Warn
+        return
+    }
+
+    $conns = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+    if ($conns.Count -eq 0) {
+        Write-MshipLine "No process is currently listening on TCP port $Port." -Level Info
+        return
+    }
+
+    $pids = @($conns | Select-Object -ExpandProperty OwningProcess -Unique | Where-Object { $_ -gt 4 })
+    foreach ($procId in $pids) {
+        $p = Get-Process -Id $procId -ErrorAction SilentlyContinue
+        $pName = if ($p) { $p.ProcessName } else { "PID $procId" }
+        try {
+            Stop-Process -Id $procId -Force -ErrorAction Stop
+            Write-MshipLine "Terminated '$pName' (PID $procId) on TCP port $Port." -Level Ok
+        } catch {
+            Write-MshipLine "Could not stop '$pName' (PID $procId): $($_.Exception.Message)" -Level Error
+        }
+    }
+}
+
+# ------------------------------------------------------------------------------
+# 12. mship json <file-or-string> — Color-Highlighted JSON Pretty-Printer
+# ------------------------------------------------------------------------------
+function Format-MshipJson {
+    param(
+        [Parameter(Position = 0, ValueFromPipeline = $true)][string]$InputText
+    )
+
+    begin { $buf = New-Object System.Text.StringBuilder }
+    process {
+        if ($null -ne $InputText) {
+            if ($buf.Length -gt 0) { [void]$buf.AppendLine() }
+            [void]$buf.Append($InputText)
+        }
+    }
+    end {
+        $raw = $buf.ToString().Trim()
+        if (-not $raw) {
+            Write-MshipLine "Usage: mship json <file.json | json-string>  (or pipe into mship json)" -Level Warn
+            return
+        }
+        if ((Test-Path -LiteralPath $raw -PathType Leaf)) {
+            $raw = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $raw).ProviderPath, [System.Text.Encoding]::UTF8)
+        }
+        try {
+            $doc = [System.Text.Json.JsonDocument]::Parse($raw)
+            $opts = New-Object System.Text.Json.JsonSerializerOptions
+            $opts.WriteIndented = $true
+            $pretty = [System.Text.Json.JsonSerializer]::Serialize($doc.RootElement, $opts)
+            $doc.Dispose()
+
+            Write-Host ""
+            foreach ($line in ($pretty -split "`r?`n")) {
+                $colored = [regex]::Replace($line, '("([^"\\]|\\.)*")(\s*:)|("([^"\\]|\\.)*")|\b(true|false|null)\b|(-?\d+(\.\d+)?)', {
+                    param($m)
+                    if ($m.Groups[1].Success) {
+                        return (Format-MshipText $m.Groups[1].Value "Sky") + (Format-MshipText $m.Groups[3].Value "Dim")
+                    } elseif ($m.Groups[4].Success) {
+                        return Format-MshipText $m.Groups[4].Value "Mint"
+                    } elseif ($m.Groups[6].Success) {
+                        return Format-MshipText $m.Groups[6].Value "Lavender" -Bold
+                    } else {
+                        return Format-MshipText $m.Groups[7].Value "Gold"
+                    }
+                })
+                Write-Host "  $colored"
+            }
+            Write-Host ""
+        } catch {
+            Write-MshipLine "Invalid JSON: $($_.Exception.Message)" -Level Error
+        }
+    }
+}
+
+# ------------------------------------------------------------------------------
+# 13. mship clip [save [path]] — Clipboard Inspector & Screenshot PNG Saver
+# ------------------------------------------------------------------------------
+function Invoke-MshipClip {
+    param(
+        [Parameter(Position = 0)][string]$Action = "",
+        [Parameter(Position = 1)][string]$SavePath = ""
+    )
+
+    $act = if ($Action) { $Action.Trim().ToLowerInvariant() } else { "show" }
+    $g = Get-MshipGlyphs
+
+    if ($act -eq "clear") {
+        try { Set-Clipboard -Value $null } catch {}
+        Write-MshipLine "Clipboard cleared." -Level Ok
+        return
+    }
+
+    if ($act -eq "save") {
+        try {
+            Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+            Add-Type -AssemblyName System.Drawing -ErrorAction SilentlyContinue
+            if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
+                $img = [System.Windows.Forms.Clipboard]::GetImage()
+                if (-not $SavePath) {
+                    $desktop = [Environment]::GetFolderPath("Desktop")
+                    $SavePath = Join-Path $desktop ("clip_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".png")
+                }
+                $parent = Split-Path -Path $SavePath -Parent
+                if ($parent) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+                $img.Save($SavePath, [System.Drawing.Imaging.ImageFormat]::Png)
+                $w = $img.Width; $h = $img.Height
+                $img.Dispose()
+                $full = (Resolve-Path -LiteralPath $SavePath).ProviderPath
+                Emit-MshipTerminalImage -FilePath $full
+                $prevLink = Format-MshipLink -Text "[Preview]" -Url ("mship://showimg/" + [System.Uri]::EscapeDataString($full)) -Color "Sky"
+                $fileLink = Format-MshipPathLink -Text $full -Path $full -Color "Peach"
+                Write-Host ""
+                Write-Host ("  " + (Format-MshipText "$($g.Check) Saved clipboard image (${w}x${h})  " "Mint" -Bold) + "$prevLink  $fileLink")
+                Write-Host ""
+            } elseif ([System.Windows.Forms.Clipboard]::ContainsText()) {
+                $txt = [System.Windows.Forms.Clipboard]::GetText()
+                if (-not $SavePath) {
+                    $desktop = [Environment]::GetFolderPath("Desktop")
+                    $SavePath = Join-Path $desktop ("clip_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".txt")
+                }
+                [System.IO.File]::WriteAllText($SavePath, $txt, (New-Object System.Text.UTF8Encoding($false)))
+                $full = (Resolve-Path -LiteralPath $SavePath).ProviderPath
+                Write-MshipLine "Saved clipboard text ($($txt.Length) chars) -> $full" -Level Ok
+            } else {
+                Write-MshipLine "Clipboard has no image or text to save." -Level Warn
+            }
+        } catch {
+            Write-MshipLine "Clipboard save error: $($_.Exception.Message)" -Level Error
+        }
+        return
+    }
+
+    # Show current clipboard summary
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+        if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
+            $img = [System.Windows.Forms.Clipboard]::GetImage()
+            $w = $img.Width; $h = $img.Height
+            $img.Dispose()
+            Write-MshipLine "Clipboard holds an Image (${w}x${h}). Run 'mship clip save' to export as PNG." -Level Info
+        } elseif ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) {
+            $files = @([System.Windows.Forms.Clipboard]::GetFileDropList())
+            Write-MshipLine "Clipboard holds $($files.Count) file(s):" -Level Info
+            foreach ($f in ($files | Select-Object -First 8)) { Write-Host ("    " + (Format-MshipText $f "Sky")) }
+        } else {
+            $txt = Get-Clipboard -Raw -ErrorAction SilentlyContinue
+            if ($txt) {
+                $lines = ($txt -split "`r?`n")
+                Write-Host ""
+                Write-Host ("  " + (Format-MshipText "$($g.Sparkle) CLIPBOARD ($($txt.Length) chars, $($lines.Count) lines)" "Gold" -Bold))
+                foreach ($ln in ($lines | Select-Object -First 12)) {
+                    Write-Host ("  " + (Format-MshipText $ln "Fg"))
+                }
+                if ($lines.Count -gt 12) { Write-Host ("  " + (Format-MshipText "... ($($lines.Count - 12) more lines)" "Dim")) }
+                Write-Host ""
+            } else {
+                Write-MshipLine "Clipboard is empty." -Level Muted
+            }
+        }
+    } catch {
+        Write-MshipLine "Clipboard error: $($_.Exception.Message)" -Level Error
+    }
+}
+
+# ------------------------------------------------------------------------------
+# 14. mship calc <expr> — Fast Terminal Math & Base Converter
+# ------------------------------------------------------------------------------
+function Invoke-MshipCalc {
+    param(
+        [Parameter(Position = 0, ValueFromRemainingArguments = $true)][string[]]$ExprParts
+    )
+
+    if (-not $ExprParts -or $ExprParts.Count -eq 0) {
+        Write-MshipLine "Usage: mship calc <expression>   (examples: mship calc '1920*1080/16', mship calc '0xFF + 1', mship calc 'sqrt(144)')" -Level Warn
+        return
+    }
+
+    $expr = ($ExprParts -join " ").Trim()
+    # Convert 0xHEX and 0bBIN literals + friendly math functions
+    $eval = [regex]::Replace($expr, '0x([0-9a-fA-F]+)', { param($m) [Convert]::ToInt64($m.Groups[1].Value, 16).ToString() })
+    $eval = [regex]::Replace($eval, '0b([01]+)', { param($m) [Convert]::ToInt64($m.Groups[1].Value, 2).ToString() })
+    $eval = $eval -replace '\bpi\b', '[Math]::PI'
+    $eval = $eval -replace '\bsqrt\(', '[Math]::Sqrt('
+    $eval = $eval -replace '\babs\(', '[Math]::Abs('
+    $eval = $eval -replace '\bsin\(', '[Math]::Sin('
+    $eval = $eval -replace '\bcos\(', '[Math]::Cos('
+    $eval = $eval -replace '\bpow\(', '[Math]::Pow('
+    $eval = [regex]::Replace($eval, '(\d+(?:\.\d+)?)\s*\^\s*(\d+(?:\.\d+)?)', '[Math]::Pow($1,$2)')
+
+    # Safety allowlist check before evaluation
+    $sanitized = $eval -replace '\[Math\]::(PI|Sqrt|Abs|Sin|Cos|Pow)', ''
+    if ($sanitized -match '[^0-9\+\-\*/%\(\)\.,\s]') {
+        Write-MshipLine "Unsupported tokens in expression: $expr" -Level Error
+        return
+    }
+
+    try {
+        $val = Invoke-Expression $eval
+        $g = Get-MshipGlyphs
+        Write-Host ""
+        Write-Host ("  " + (Format-MshipText "$expr =" "Muted") + "  " + (Format-MshipText "$val" "Mint" -Bold))
+        if ($val -is [int] -or $val -is [long] -or ($val -is [double] -and [Math]::Floor($val) -eq $val -and [Math]::Abs($val) -lt 9007199254740991)) {
+            $intVal = [long]$val
+            $hex = "0x" + $intVal.ToString("X")
+            $bin = "0b" + [Convert]::ToString($intVal, 2)
+            Write-Host ("  " + (Format-MshipText "Hex " "Dim") + (Format-MshipText $hex "Gold") + "   " + (Format-MshipText "Bin " "Dim") + (Format-MshipText $bin "Sky"))
+        }
+        try { Set-Clipboard -Value "$val" } catch {}
+        Write-Host ""
+    } catch {
+        Write-MshipLine "Calc error: $($_.Exception.Message)" -Level Error
+    }
+}
+
+# ------------------------------------------------------------------------------
+# 15. mship diff <fileA> <fileB> — Color-Coded Terminal File Diff
+# ------------------------------------------------------------------------------
+function Show-MshipDiff {
+    param(
+        [Parameter(Position = 0)][string]$FileA,
+        [Parameter(Position = 1)][string]$FileB
+    )
+
+    if (-not $FileA -or -not $FileB -or -not (Test-Path -LiteralPath $FileA -PathType Leaf) -or -not (Test-Path -LiteralPath $FileB -PathType Leaf)) {
+        Write-MshipLine "Usage: mship diff <fileA> <fileB>" -Level Warn
+        return
+    }
+
+    $aPath = (Resolve-Path -LiteralPath $FileA).ProviderPath
+    $bPath = (Resolve-Path -LiteralPath $FileB).ProviderPath
+    $g = Get-MshipGlyphs
+
+    Write-Host ""
+    Write-Host ("  " + (Format-MshipText "$($g.Sparkle) DIFF" "Gold" -Bold) + "  " + (Format-MshipText (Split-Path -Leaf $aPath) "Coral") + "  ->  " + (Format-MshipText (Split-Path -Leaf $bPath) "Mint"))
+    Write-Host ""
+
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($git) {
+        $lines = & $git.Source diff --no-index --no-color -- $aPath $bPath 2>$null
+        if (-not $lines -or $lines.Count -eq 0) {
+            Write-MshipLine "Files are identical." -Level Ok
+            Write-Host ""
+            return
+        }
+        foreach ($ln in $lines) {
+            if ($ln.StartsWith("+++") -or $ln.StartsWith("---")) {
+                Write-Host ("  " + (Format-MshipText $ln "Muted"))
+            } elseif ($ln.StartsWith("@@")) {
+                Write-Host ("  " + (Format-MshipText $ln "Sky" -Bold))
+            } elseif ($ln.StartsWith("+")) {
+                Write-Host ("  " + (Format-MshipText $ln "Mint"))
+            } elseif ($ln.StartsWith("-")) {
+                Write-Host ("  " + (Format-MshipText $ln "Coral"))
+            } else {
+                Write-Host ("  " + (Format-MshipText $ln "Dim"))
+            }
+        }
+        Write-Host ""
+        return
+    }
+
+    # Pure PowerShell fallback if git is absent
+    $aLines = @(Get-Content -LiteralPath $aPath)
+    $bLines = @(Get-Content -LiteralPath $bPath)
+    $diffs = @(Compare-Object -ReferenceObject $aLines -DifferenceObject $bLines)
+    if ($diffs.Count -eq 0) {
+        Write-MshipLine "Files are identical." -Level Ok
+    } else {
+        foreach ($d in $diffs) {
+            if ($d.SideIndicator -eq "<=") {
+                Write-Host ("  " + (Format-MshipText ("- " + $d.InputObject) "Coral"))
+            } else {
+                Write-Host ("  " + (Format-MshipText ("+ " + $d.InputObject) "Mint"))
+            }
+        }
+    }
+    Write-Host ""
+}
+
 Set-Alias -Name "speedtest" -Value "Invoke-MshipSpeedTest" -Scope Global -Force
 Set-Alias -Name "fetch"     -Value "Show-MshipFetch"       -Scope Global -Force
 Set-Alias -Name "mping"     -Value "Invoke-MshipPing"      -Scope Global -Force
@@ -756,6 +1159,12 @@ Set-Alias -Name "mhash"     -Value "Get-MshipHash"         -Scope Global -Force
 Set-Alias -Name "uuid"      -Value "New-MshipUuid"         -Scope Global -Force
 Set-Alias -Name "genpass"   -Value "New-MshipPassword"     -Scope Global -Force
 Set-Alias -Name "cheat"     -Value "Get-MshipCheat"        -Scope Global -Force
+Set-Alias -Name "serve"     -Value "Start-MshipServe"      -Scope Global -Force
+Set-Alias -Name "killport"  -Value "Stop-MshipPort"        -Scope Global -Force
+Set-Alias -Name "mjson"     -Value "Format-MshipJson"      -Scope Global -Force
+Set-Alias -Name "mclip"     -Value "Invoke-MshipClip"      -Scope Global -Force
+Set-Alias -Name "calc"      -Value "Invoke-MshipCalc"      -Scope Global -Force
+Set-Alias -Name "mdiff"     -Value "Show-MshipDiff"        -Scope Global -Force
 
 Export-ModuleMember -Function @(
     "Invoke-MshipSpeedTest",
@@ -770,8 +1179,15 @@ Export-ModuleMember -Function @(
     "Get-MshipHash",
     "New-MshipUuid",
     "New-MshipPassword",
-    "Get-MshipCheat"
+    "Get-MshipCheat",
+    "Start-MshipServe",
+    "Stop-MshipPort",
+    "Format-MshipJson",
+    "Invoke-MshipClip",
+    "Invoke-MshipCalc",
+    "Show-MshipDiff"
 ) -Alias @(
     "speedtest", "fetch", "mping", "timer", "weather", "watch",
-    "qr", "barcode", "mimg", "mhash", "uuid", "genpass", "cheat"
+    "qr", "barcode", "mimg", "mhash", "uuid", "genpass", "cheat",
+    "serve", "killport", "mjson", "mclip", "calc", "mdiff"
 )

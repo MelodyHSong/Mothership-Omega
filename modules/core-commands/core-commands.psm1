@@ -18,19 +18,16 @@ function Show-MshipHelp {
 
     $coreRows = @(
         @("mship status",                   "mship status",     "Show the cute Paper Saucer HUD"),
-        @("mship hello",                    "mship hello",      "Play the animated Paper Saucer greeting"),
-        @("mship speedtest",                "mship speedtest",  "Orbital link speed test (Ping, Down/Up Mbps)"),
-        @("mship fetch",                    "mship fetch",      "Space system summary card (OS, CPU, GPU, RAM)"),
-        @("mship qr <text> [-Save png]",    "",                 "Show crisp QR image in terminal & save PNG"),
-        @("mship barcode <text>",           "",                 "Show Code 128/39 barcode in terminal & save PNG"),
-        @("mship img <file>",               "",                 "Preview any PNG/JPG/WebP/GIF right in terminal"),
-        @("mship ping <host>",              "mship ping",       "Live latency radar with Unicode sparkline"),
-        @("mship timer <5m|90s> [label]",   "",                 "Live in-place countdown timer with chime"),
-        @("mship weather [city]",           "mship weather",    "Current conditions & 3-day outlook card"),
-        @("mship watch [sec] <cmd>",        "",                 "Auto-rerun any command in place"),
-        @("mship hash <file> [expected]",   "",                 "SHA-256 & MD5 checksum + match verifier"),
-        @("mship uuid / mship pass [len]",  "mship uuid",       "Generate UUID v4 or strong password"),
-        @("mship cheat <topic>",            "",                 "Instant terminal dev cheatsheet"),
+        @("mship hello / mship bye",        "mship hello",      "Animated saucer Hello World! or Goodbye + full shutdown"),
+        @("mship warp / rain / pet / signal","mship warp",      "Hyperspace jump, starfall rain, saucer pet & signal"),
+        @("mship banner / roll / flip",     "mship roll 1d20",  "ASCII block banner, dice roller (2d20) & coin flip"),
+        @("mship speedtest / mship fetch",  "mship fetch",      "Orbital link speed test & space system summary card"),
+        @("mship qr / barcode / img",       "",                 "Show crisp QR/Barcode/Image in terminal & save PNG"),
+        @("mship serve / killport",         "",                 "Instant local HTTP dev server & kill port holder"),
+        @("mship json / diff / calc / clip","",                 "Pretty JSON, file diff, calculator & clipboard save"),
+        @("mship ping / timer / weather",   "mship weather",    "Sparkline ping radar, countdown timer & forecast"),
+        @("mship watch / hash / uuid / pass","",                "Auto-rerun watch, SHA-256/MD5 check, UUID & password"),
+        @("mship cheat <topic>",            "",                 "Instant terminal dev cheatsheet (git, ffmpeg, tar...)"),
         @("mship modules",                  "mship modules",    "List discovered PowerShell & Python modules"),
         @("mship doctor",                   "mship doctor",     "Run environment & toolchain telemetry check"),
         @("mship reload",                   "mship reload",     "Hot-reload config, prompt, theme, and modules"),
@@ -563,6 +560,30 @@ function Invoke-MshipCli {
         "uuid"      { New-MshipUuid @Rest }
         "pass"      { New-MshipPassword @Rest }
         "cheat"     { Get-MshipCheat @Rest }
+        "serve"     { Start-MshipServe @Rest }
+        "killport"  { Stop-MshipPort @Rest }
+        "json"      { Format-MshipJson @Rest }
+        "clip"      { Invoke-MshipClip @Rest }
+        "calc"      { Invoke-MshipCalc @Rest }
+        "diff"      { Show-MshipDiff @Rest }
+        "warp"      { Invoke-MshipWarp @Rest }
+        "rain"      { Start-MshipStarfall @Rest }
+        "starfall"  { Start-MshipStarfall @Rest }
+        "banner"    {
+            $copyFlag = $false
+            $parts = @()
+            foreach ($tok in $Rest) {
+                if ([string]$tok -in @("-Copy", "--copy")) { $copyFlag = $true }
+                else { $parts += [string]$tok }
+            }
+            Show-MshipBanner -TextParts $parts -Copy:$copyFlag
+        }
+        "roll"      { Invoke-MshipRoll @Rest }
+        "flip"      { Invoke-MshipFlip }
+        "pet"       { Invoke-MshipPet @Rest }
+        "signal"    { Show-MshipSignal }
+        "bye"       { Invoke-MshipBye @Rest }
+        "goodbye"   { Invoke-MshipBye @Rest }
         "reload"  { Reload-Mothership }
         "deck"      { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
         "gui"       { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
@@ -612,7 +633,6 @@ function Invoke-MshipCli {
         }
         "settings"  { Start-MshipDeckGui -DeckArgs @("--settings") }
         "forge"     { Start-MshipDeckGui -DeckArgs @("--forge") }
-        "clip"      { Start-MshipDeckGui -DeckArgs @("--clipboard") }
         "clipboard" { Start-MshipDeckGui -DeckArgs @("--clipboard") }
         "overlay"   { Start-MshipDeckGui }
         "startup" {

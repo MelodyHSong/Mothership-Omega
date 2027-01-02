@@ -95,15 +95,21 @@ run.bat <file-or-folder>      :: Open file in Forge or folder in Explorer
 
 ### Interactive PowerShell Commands (`mship`) & True Autocomplete
 Inside any Møthership Ω PowerShell tab (press **`Tab`** / **`Ctrl+Space`** for context-aware menu completion with descriptions, or **`→`** to accept inline predictions):
+
+**Space-Bridge & Fun**
 - `mship hello [msg]` — animated Paper Saucer `Hello World!` beam-down sequence.
-- `mship speedtest` — native Ping, Jitter, Download & Upload Mbps speed test with live bars.
-- `mship fetch` — compact Paper Saucer system summary card (OS, CPU, GPU, RAM, Disk, Uptime, Theme).
-- `mship ping [host] [-Count N]` — live latency radar with Unicode sparkline (`▁▂▃▄▅▆▇█`), jitter & loss %.
-- `mship timer <5m|90s> [label]` — in-place countdown bar with completion chime.
-- `mship weather [city]` — current conditions + 3-day atmospheric forecast.
-- `mship watch [sec] <cmd>` — auto-rerun any command in place (`Ctrl+C` stops).
-- `mship qr <text> [-Save file.png] [-NoSave]` — renders scannable half-block QR in terminal **and** saves a crisp PNG.
-- `mship barcode <text> [-Format 128|39] [-Save file.png]` — renders Code 128 / Code 39 barcode and saves PNG.
-- `mship hash <file> [expected]` / `mship uuid [count]` / `mship pass [len]` — checksum verification, UUID v4 & strong passwords (copied to clipboard).
-- `mship cheat <topic>` — quick terminal dev cheatsheet (`git`, `ffmpeg`, `tar`, etc.).
+- `mship bye` *(or `mship goodbye`)* — animated saucer departure that gracefully closes Møthership Ω and its processes.
+- `mship warp [sector]` — animated hyperspace star-streak jump + cosmic sector arrival.
+- `mship rain` *(or `mship starfall`)* — bioluminescent cosmic starfall screensaver (press any key to return).
+- `mship banner <text> [-Copy]` — 5-row block-letter ASCII banner in theme gradient.
+- `mship roll [2d20]` / `mship flip` — tabletop dice roller (with nat-20/nat-1 callouts) & animated coin flip.
+- `mship pet [boop|feed|dance|sleep]` / `mship signal` — animated Paper Saucer companion & cozy cosmic transmission card.
+
+**Dev & System Utilities**
+- `mship speedtest` / `mship fetch` — native Ping/Jitter/Down/Up speed test & Paper Saucer system summary card.
+- `mship qr <text> [-Save file.png]` / `mship barcode <text> [128|39]` / `mship img <file>` — displays crisp PNG image cards right inside the terminal (and saves QR/barcodes to PNG).
+- `mship serve [port] [dir]` / `mship killport <port>` — instant local HTTP static server & 1-command port killer.
+- `mship json <file>` / `mship diff <fileA> <fileB>` / `mship calc <expr>` / `mship clip [save]` — pretty-colored JSON, file diff, math/hex/bin calculator & clipboard image exporter.
+- `mship ping [host]` / `mship timer <5m|90s> [label]` / `mship weather [city]` / `mship watch [sec] <cmd>` — sparkline latency radar, countdown bar, forecast & live watch.
+- `mship hash <file> [expected]` / `mship uuid [count]` / `mship pass [len]` / `mship cheat <topic>` — checksum verify, UUID v4, strong passwords & dev cheatsheets.
 - `mship help` / `mship status` / `mship modules` / `mship reload` / `mship theme` / `mship hud` / `mship doctor` / `mship version`.

@@ -121,6 +121,8 @@ public partial class App : Application
                 cmd = "clipboard";
             else if (e.Args.Any(a => a.Equals("--start", StringComparison.OrdinalIgnoreCase)))
                 cmd = "start";
+            else if (e.Args.Any(a => a.Equals("--exit", StringComparison.OrdinalIgnoreCase) || a.Equals("--quit", StringComparison.OrdinalIgnoreCase)))
+                cmd = "exit";
             else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } argPath)
             {
                 if (File.Exists(argPath))
@@ -330,6 +332,8 @@ public partial class App : Application
                     _mainWindow.OpenStellarVisor(openPortRadar: true);
                 else if (cmd.Equals("onboarding", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.ShowOnboardingWizard();
+                else if (cmd.Equals("exit", StringComparison.OrdinalIgnoreCase))
+                    ExitApplication();
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -410,6 +414,8 @@ public partial class App : Application
             _startMenuWindow.Summon();
         else if (e.Args.Any(a => a.Equals("--settings", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenSettingsStudio();
+        else if (e.Args.Any(a => a.Equals("--exit", StringComparison.OrdinalIgnoreCase) || a.Equals("--quit", StringComparison.OrdinalIgnoreCase)))
+            ExitApplication();
         else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialPath)
         {
             if (File.Exists(initialPath))

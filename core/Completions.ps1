@@ -40,8 +40,24 @@ function Register-MshipCompletions {
 
         $subcommands = @(
             @("hello",      "Animated Paper Saucer Hello World! greeting"),
+            @("bye",        "Animated saucer departure & close Møthership Ω completely"),
+            @("goodbye",    "Alias for bye — departure animation & full shutdown"),
+            @("warp",       "Animated hyperspace jump to a cosmic sector"),
+            @("rain",       "Bioluminescent cosmic starfall terminal screensaver"),
+            @("starfall",   "Alias for rain — cosmic starfall screensaver"),
+            @("banner",     "Render big 5-row ASCII block-letter banner (-Copy)"),
+            @("roll",       "Roll tabletop dice (e.g. d20, 2d6+3, 4d8)"),
+            @("flip",       "Animated coin flip (Heads / Tails)"),
+            @("pet",        "Interact with animated Paper Saucer companion (boop|feed|dance|sleep)"),
+            @("signal",     "Receive a cozy cosmic transmission card"),
             @("speedtest",  "Orbital link speed test (Ping, Jitter, Down/Up Mbps)"),
             @("fetch",      "Space system summary card (OS, CPU, GPU, RAM, Disk)"),
+            @("serve",      "Start instant local HTTP static server (default port 8080)"),
+            @("killport",   "Terminate the process listening on a TCP port"),
+            @("json",       "Color-highlighted JSON prettifier & validator"),
+            @("clip",       "Inspect clipboard or save clipboard screenshot as PNG (clip save)"),
+            @("calc",       "Fast terminal calculator + Hex/Binary readout"),
+            @("diff",       "Color-coded terminal diff between any two files"),
             @("ping",       "Live latency radar with Unicode sparkline"),
             @("timer",      "In-place countdown timer with chime (e.g. 5m, 90s)"),
             @("weather",    "Atmospheric forecast card (optional city name)"),
@@ -160,6 +176,41 @@ function Register-MshipCompletions {
                 foreach ($o in @("-Save", "-NoSave", "-Ascii")) {
                     if ($o -like "$wordToComplete*") {
                         [System.Management.Automation.CompletionResult]::new($o, $o, "ParameterValue", "QR option: $o")
+                    }
+                }
+            }
+            "pet" {
+                foreach ($o in @("boop", "feed", "dance", "sleep")) {
+                    if ($o -like "$wordToComplete*") {
+                        [System.Management.Automation.CompletionResult]::new($o, $o, "ParameterValue", "Saucer pet action: $o")
+                    }
+                }
+            }
+            "roll" {
+                foreach ($o in @("1d20", "2d20", "1d6", "2d6", "4d6", "1d100")) {
+                    if ($o -like "$wordToComplete*") {
+                        [System.Management.Automation.CompletionResult]::new($o, $o, "ParameterValue", "Dice roll: $o")
+                    }
+                }
+            }
+            "clip" {
+                foreach ($o in @("show", "save", "clear")) {
+                    if ($o -like "$wordToComplete*") {
+                        [System.Management.Automation.CompletionResult]::new($o, $o, "ParameterValue", "Clipboard action: $o")
+                    }
+                }
+            }
+            "serve" {
+                foreach ($o in @("8080", "3000", "5173", "8000")) {
+                    if ($o -like "$wordToComplete*") {
+                        [System.Management.Automation.CompletionResult]::new($o, $o, "ParameterValue", "Port: $o")
+                    }
+                }
+            }
+            "killport" {
+                foreach ($o in @("3000", "5173", "8080", "8000", "5000")) {
+                    if ($o -like "$wordToComplete*") {
+                        [System.Management.Automation.CompletionResult]::new($o, $o, "ParameterValue", "TCP port: $o")
                     }
                 }
             }

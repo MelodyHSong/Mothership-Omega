@@ -14,9 +14,16 @@
     "watch",
     "qr",
     "barcode",
+    "mimg",
     "mhash",
     "uuid",
     "genpass",
-    "cheat"
+    "cheat",
+    "serve",
+    "killport",
+    "mjson",
+    "mclip",
+    "calc",
+    "mdiff"
   ]
 }
