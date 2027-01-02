@@ -18,7 +18,7 @@ function Show-MshipHelp {
 
     $coreRows = @(
         @("mship status",                   "mship status",     "Show the cute Paper Saucer HUD"),
-        @("mship hello / mship bye",        "mship hello",      "Animated saucer Hello World! or Goodbye + full shutdown"),
+        @("mship bye  (or goodbye)",        "",                 "Animated saucer farewell & shut down M$(([char]0x00F8))thership completely"),
         @("mship warp / rain / pet / signal","mship warp",      "Hyperspace jump, starfall rain, saucer pet & signal"),
         @("mship banner / roll / flip",     "mship roll 1d20",  "ASCII block banner, dice roller (2d20) & coin flip"),
         @("mship speedtest / mship fetch",  "mship fetch",      "Orbital link speed test & space system summary card"),
@@ -42,7 +42,7 @@ function Show-MshipHelp {
     )
 
     if (-not $inDeck) {
-        $coreRows = @(,@("mship deck  (or gui)", "mship deck", "Open the Møthership Ω ClearGlass Command Deck")) + $coreRows
+        $coreRows = @(,@("mship deck  (or gui)", "mship deck", "Open the $($g.BrandTitle) Command Deck")) + $coreRows
     }
 
     foreach ($row in $coreRows) {

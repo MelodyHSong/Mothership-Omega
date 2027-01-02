@@ -39,12 +39,11 @@ function Register-MshipCompletions {
         if ($wordToComplete) { $argIndex = $elements.Count - 1 }
 
         $subcommands = @(
-            @("hello",      "Animated Paper Saucer Hello World! greeting"),
             @("bye",        "Animated saucer departure & close Møthership Ω completely"),
-            @("goodbye",    "Alias for bye — departure animation & full shutdown"),
+            @("goodbye",    "Alias for bye - departure animation & full shutdown"),
             @("warp",       "Animated hyperspace jump to a cosmic sector"),
             @("rain",       "Bioluminescent cosmic starfall terminal screensaver"),
-            @("starfall",   "Alias for rain — cosmic starfall screensaver"),
+            @("starfall",   "Alias for rain - cosmic starfall screensaver"),
             @("banner",     "Render big 5-row ASCII block-letter banner (-Copy)"),
             @("roll",       "Roll tabletop dice (e.g. d20, 2d6+3, 4d8)"),
             @("flip",       "Animated coin flip (Heads / Tails)"),
