@@ -197,18 +197,22 @@ function Show-MshipFetch {
     $pilot = "$($env:USERNAME)@$($env:COMPUTERNAME)"
     $shellVer = "pwsh $($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)"
 
+    $star4  = [string][char]0x2726
+    $star4o = [string][char]0x2727
+    $dotMid = [string][char]0x00B7
+    $shade1 = [string][char]0x2591
     $sw2 = ([string][char]0x2588) * 2
     $swatches = "  " + (Format-MshipText $sw2 "Gold") + " " + (Format-MshipText $sw2 "Peach") + " " + (Format-MshipText $sw2 "Mint") + " " + (Format-MshipText $sw2 "Sky") + " " + (Format-MshipText $sw2 "Lavender") + " " + (Format-MshipText $sw2 "Coral") + "  "
 
     # Every row is strictly 21 visual columns wide, centered on col 10
     $art = @(
-        (Format-MshipText "       .-----.       " "Gold" -Bold),
-        (Format-MshipText "     _/       \_     " "Peach"),
-        (Format-MshipText "   _/ $($g.Sparkle)   $($g.Star)   $($g.Sparkle) \_   " "Gold" -Bold),
-        (Format-MshipText "   '-(---------)-'   " "Lavender" -Bold),
-        (Format-MshipText "       /     \       " "Mint"),
-        (Format-MshipText "      /       \      " "Sky"),
-        (Format-MshipText "    $($g.Sparkle)   $($g.Omega) >_   $($g.Sparkle)     " "Gold" -Bold),
+        (Format-MshipText "        .---.        " "Sky"),
+        (Format-MshipText "      _/$star4 $star4o $dotMid\_      " "Gold" -Bold),
+        (Format-MshipText "      '-(---)-'      " "Lavender" -Bold),
+        (Format-MshipText "        /$($shade1 * 3)\        " "Mint"),
+        (Format-MshipText "       /$($shade1)$star4$($shade1)$star4o$($shade1)\       " "Sky"),
+        (Format-MshipText "      /$($shade1 * 7)\      " "Mint"),
+        (Format-MshipText "     $star4  $($g.Omega) >_  $star4      " "Gold" -Bold),
         "                     ",
         $swatches
     )
@@ -323,8 +327,8 @@ function Start-MshipTimer {
     if ($Duration -match '^\d+$') {
         $totalSec = [int]$Duration * 60
     } else {
-        $matches = [regex]::Matches($Duration.ToLowerInvariant(), '(\d+)\s*([hms])')
-        foreach ($m in $matches) {
+        $durMatches = [regex]::Matches($Duration.ToLowerInvariant(), '(\d+)\s*([hms])')
+        foreach ($m in $durMatches) {
             $v = [int]$m.Groups[1].Value
             switch ($m.Groups[2].Value) {
                 "h" { $totalSec += $v * 3600 }
@@ -463,7 +467,7 @@ function Start-MshipWatch {
 # ------------------------------------------------------------------------------
 # 7. mship qr <text> [-Out path.png] [-NoSave] & mship barcode <text>
 # ------------------------------------------------------------------------------
-function Emit-MshipTerminalImage {
+function Send-MshipTerminalImage {
     param(
         [Parameter(Mandatory)][string]$FilePath
     )
@@ -488,7 +492,7 @@ function Show-MshipImage {
 
     $full = (Resolve-Path -LiteralPath $Path).ProviderPath
     $g = Get-MshipGlyphs
-    Emit-MshipTerminalImage -FilePath $full
+    Send-MshipTerminalImage -FilePath $full
     $prevLink = Format-MshipLink -Text "[Preview]" -Url ("mship://showimg/" + [System.Uri]::EscapeDataString($full)) -Color "Sky"
     $openLink = Format-MshipPathLink -Text (Split-Path -Leaf $full) -Path $full -Color "Peach"
     Write-Host ""
@@ -547,7 +551,7 @@ function New-MshipQr {
 
         if ($inDeck -and $fullOut -and (-not $Ascii)) {
             # Show the crisp, scannable PNG directly inside the CozyGlass terminal card!
-            Emit-MshipTerminalImage -FilePath $fullOut
+            Send-MshipTerminalImage -FilePath $fullOut
             $prevLink = Format-MshipLink -Text "[Preview Image]" -Url ("mship://showimg/" + [System.Uri]::EscapeDataString($fullOut)) -Color "Sky"
             if (-not $isTemp) {
                 $fileLink = Format-MshipPathLink -Text $fullOut -Path $fullOut -Color "Peach"
@@ -628,7 +632,7 @@ function New-MshipBarcode {
 
         if ($inDeck -and $fullOut -and (-not $Ascii)) {
             # Show the crisp, zero-wrap, scannable PNG directly inside the CozyGlass terminal!
-            Emit-MshipTerminalImage -FilePath $fullOut
+            Send-MshipTerminalImage -FilePath $fullOut
             $prevLink = Format-MshipLink -Text "[Preview Image]" -Url ("mship://showimg/" + [System.Uri]::EscapeDataString($fullOut)) -Color "Sky"
             if (-not $isTemp) {
                 $fileLink = Format-MshipPathLink -Text $fullOut -Path $fullOut -Color "Peach"
@@ -989,7 +993,7 @@ function Invoke-MshipClip {
                 $w = $img.Width; $h = $img.Height
                 $img.Dispose()
                 $full = (Resolve-Path -LiteralPath $SavePath).ProviderPath
-                Emit-MshipTerminalImage -FilePath $full
+                Send-MshipTerminalImage -FilePath $full
                 $prevLink = Format-MshipLink -Text "[Preview]" -Url ("mship://showimg/" + [System.Uri]::EscapeDataString($full)) -Color "Sky"
                 $fileLink = Format-MshipPathLink -Text $full -Path $full -Color "Peach"
                 Write-Host ""
