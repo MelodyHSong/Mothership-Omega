@@ -1179,9 +1179,9 @@ function Invoke-MshipPowerAction {
     if ($cleanArg -in @("cancel", "abort", "-a", "/a")) {
         $null = & shutdown.exe /a 2>&1
         if ($LASTEXITCODE -eq 0) {
-            Write-MshipLine "Pending system shutdown/restart aborted." -Level Ok
+            Write-MshipLine "Reactor sequence aborted - engines back online, staying in orbit!" -Level Ok
         } else {
-            Write-MshipLine "No scheduled shutdown/restart is currently active." -Level Info
+            Write-MshipLine "All reactors nominal - no shutdown or restart sequence is currently active." -Level Info
         }
         return
     }
@@ -1196,34 +1196,57 @@ function Invoke-MshipPowerAction {
     }
 
     $isShutdown = ($Mode -eq "Shutdown")
-    $title = if ($isShutdown) { "SYSTEM POWER DOWN" } else { "SYSTEM RESTART" }
-    $accent = if ($isShutdown) { "Coral" } else { "Gold" }
-    $verb = if ($isShutdown) { "shut down" } else { "restart" }
-    $cmdHint = if ($isShutdown) { "mship shutdown cancel" } else { "mship restart cancel" }
+    $title      = if ($isShutdown) { "REACTOR POWER-DOWN SEQUENCE" } else { "REACTOR RE-IGNITION SEQUENCE" }
+    $accent     = if ($isShutdown) { "Coral" } else { "Gold" }
+    $brief      = if ($isShutdown) {
+        "Preparing to power down the hull (shut down $machine) in ${delay}s. Secure any unsaved logs!"
+    } else {
+        "Preparing to cycle the core (restart $machine) in ${delay}s. Secure any unsaved logs!"
+    }
+    $promptMsg  = if ($isShutdown) {
+        "  Confirm full reactor power-down (shut down $machine)? [y/N]"
+    } else {
+        "  Confirm reactor cycle (restart $machine)? [y/N]"
+    }
+    $cancelMsg  = if ($isShutdown) {
+        "Power-down aborted - reactors humming, keeping $machine in orbit."
+    } else {
+        "Re-ignition aborted - keeping $machine steady in orbit."
+    }
+    $cmdHint    = if ($isShutdown) { "mship shutdown cancel" } else { "mship restart cancel" }
 
     Write-Host ""
     Write-Host ("  " + (Format-MshipText "$($g.Sparkle) $title" $accent -Bold) + "  " + (Format-MshipText $machine "Peach"))
-    Write-Host ("  " + (Format-MshipText "This will $verb $machine in ${delay}s. Save your open work first!" "Fg"))
+    Write-Host ("  " + (Format-MshipText $brief "Fg"))
     Write-Host ""
 
     $reply = $null
     try {
-        $reply = Read-Host "  Proceed to $verb $machine? [y/N]"
+        $reply = Read-Host $promptMsg
     } catch {
-        Write-MshipLine "$Mode cancelled." -Level Muted
+        Write-MshipLine $cancelMsg -Level Muted
         Write-Host ""
         return
     }
 
     if ($null -eq $reply -or ($reply.Trim().ToLowerInvariant() -notin @("y", "yes"))) {
-        Write-MshipLine "$Mode cancelled. Keeping $machine in orbit." -Level Info
+        Write-MshipLine $cancelMsg -Level Info
         Write-Host ""
         return
     }
 
     $flag = if ($isShutdown) { "/s" } else { "/r" }
-    $note = if ($isShutdown) { "Mothership Omega: system shutdown requested." } else { "Mothership Omega: system restart requested." }
-    Write-MshipLine ("{0} {1} in {2}s... (run '{3}' to abort)" -f ($(if ($isShutdown) { "Powering down" } else { "Restarting" }), $machine, $delay, $cmdHint)) -Level Warn
+    $goMsg = if ($isShutdown) {
+        "Spinning down reactors on $machine in ${delay}s... Safe dreams, pilot! (run '$cmdHint' to abort)"
+    } else {
+        "Cycling core on $machine in ${delay}s... See you back on the bridge! (run '$cmdHint' to abort)"
+    }
+    $note = if ($isShutdown) {
+        "Mothership Omega: reactor power-down sequence initiated. Safe dreams, pilot!"
+    } else {
+        "Mothership Omega: reactor re-ignition sequence initiated. See you back on the bridge!"
+    }
+    Write-MshipLine $goMsg -Level Warn
     Write-Host ""
     & shutdown.exe $flag /t $delay /c $note
 }
