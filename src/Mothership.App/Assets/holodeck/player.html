@@ -20,7 +20,6 @@
     font-family: "Segoe UI", system-ui, sans-serif;
     user-select: none;
   }
-  /* Outer bezel housing: transparent outside its antialiased rounded corners so WebView2 never pokes square corners over WPF! */
   #stage {
     position: relative;
     width: 100%; height: 100%;
@@ -38,7 +37,6 @@
     background: radial-gradient(circle at 50% 50%, #0E1520 0%, #04070B 100%);
   }
 
-  /* Inner glass CRT tube */
   #tube {
     position: relative;
     width: 100%; height: 100%;
@@ -54,7 +52,6 @@
       0 0 14px color-mix(in srgb, var(--accent) 18%, transparent);
   }
 
-  /* Video/player layer: gentle SVG barrel-distortion warp in CRT mode without clipping controls */
   #contentLayer {
     position: absolute; inset: 0;
     width: 100%; height: 100%;
@@ -129,7 +126,6 @@
   }
   #fallbackBtn:hover { opacity: 0.9; }
 
-  /* Integrated Cozy CRT Glass Overlay (pointer-events: none so controls stay 100% clickable!) */
   #crtGlass {
     position: absolute; inset: 0;
     pointer-events: none;
@@ -174,7 +170,6 @@
 </style>
 </head>
 <body class="crt-on">
-<!-- Hidden SVG barrel-distortion filter baked smoothly via canvas on load -->
 <svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;" aria-hidden="true">
   <defs>
     <filter id="crtWarp" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
@@ -217,7 +212,6 @@
 </div>
 
 <script>
-  // Bake a smooth quadratic CRT barrel-distortion displacement map once (0% runtime CPU!)
   (function bakeCrtWarpMap() {
     try {
       const size = 128;
@@ -231,7 +225,6 @@
         for (let x = 0; x < size; x++) {
           const nx = (x / (size - 1)) * 2 - 1;
           const r2 = nx * nx + ny * ny;
-          // Gentle radial bulge outward (convex glass screen look)
           const dx = -nx * r2 * 0.48;
           const dy = -ny * r2 * 0.48;
           const idx = (y * size + x) * 4;
@@ -259,7 +252,13 @@
   let currentTitle = "";
   let currentVolume = 85;
   let currentMuted = false;
+  let lockVolume = false;
   let currentRate = 1.0;
+
+  // Volume stability guards: prevents YouTube/HTML5 volume tug-of-war on seek, pause/resume, or speed changes
+  let hostSetVolumeUntil = 0;
+  let applyVolumeOnNextPlay = false;
+  let ytVolTimer = null;
 
   function post(obj) {
     try {
@@ -279,13 +278,13 @@
     });
   }
 
-  function applyAudioAndSpeed() {
+  function applyVolumeFromHost() {
+    hostSetVolumeUntil = Date.now() + 750;
     if (currentMode === "yt" && ytPlayer) {
       try {
         if (ytPlayer.setVolume) ytPlayer.setVolume(currentVolume);
         if (currentMuted && ytPlayer.mute) ytPlayer.mute();
         else if (!currentMuted && ytPlayer.unMute) ytPlayer.unMute();
-        if (ytPlayer.setPlaybackRate) ytPlayer.setPlaybackRate(currentRate);
       } catch {}
     }
     for (const id of ["videoEl", "audioEl"]) {
@@ -293,7 +292,50 @@
       if (!el) continue;
       el.volume = Math.max(0, Math.min(1, currentVolume / 100));
       el.muted = currentMuted;
+    }
+  }
+
+  function applyRateFromHost() {
+    if (currentMode === "yt" && ytPlayer) {
+      try {
+        if (ytPlayer.setPlaybackRate) ytPlayer.setPlaybackRate(currentRate);
+      } catch {}
+    }
+    for (const id of ["videoEl", "audioEl"]) {
+      const el = document.getElementById(id);
+      if (!el) continue;
       el.playbackRate = currentRate;
+    }
+  }
+
+  function startYtVolumeWatch() {
+    if (ytVolTimer) return;
+    ytVolTimer = setInterval(() => {
+      if (currentMode !== "yt" || !ytPlayer || !isPlaying) return;
+      if (Date.now() < hostSetVolumeUntil) return;
+      try {
+        if (typeof ytPlayer.getVolume !== "function" || typeof ytPlayer.isMuted !== "function") return;
+        const pVol = Math.round(ytPlayer.getVolume());
+        const pMuted = !!ytPlayer.isMuted();
+        if (pVol !== currentVolume || pMuted !== currentMuted) {
+          if (lockVolume) {
+            // User locked Holodeck volume: keep player strictly aligned to Holodeck
+            applyVolumeFromHost();
+          } else {
+            // User adjusted YouTube's own volume slider: adopt it cleanly so we never snap back!
+            currentVolume = Math.max(0, Math.min(100, pVol));
+            currentMuted = pMuted;
+            post({ type: "volumeChanged", volume: currentVolume, muted: currentMuted });
+          }
+        }
+      } catch {}
+    }, 650);
+  }
+
+  function stopYtVolumeWatch() {
+    if (ytVolTimer) {
+      clearInterval(ytVolTimer);
+      ytVolTimer = null;
     }
   }
 
@@ -308,6 +350,7 @@
   }
 
   function stopEverything(showIdle) {
+    stopYtVolumeWatch();
     try { if (ytPlayer && ytPlayer.stopVideo) ytPlayer.stopVideo(); } catch {}
     const fr = document.getElementById("frameEl");
     fr.src = "about:blank";
@@ -347,6 +390,7 @@
     hideAll();
     currentMode = "yt";
     currentTitle = payload.title || "YouTube";
+    applyVolumeOnNextPlay = true;
     document.getElementById("ytHost").style.display = "block";
 
     if (!ytApiReady) {
@@ -368,7 +412,8 @@
         } else if (payload.playlistId) {
           ytPlayer.loadPlaylist({ list: payload.playlistId, listType: "playlist" });
         }
-        applyAudioAndSpeed();
+        applyVolumeFromHost();
+        applyRateFromHost();
         return;
       } catch {}
     }
@@ -382,7 +427,8 @@
       events: {
         onReady: (ev) => {
           try {
-            applyAudioAndSpeed();
+            applyVolumeFromHost();
+            applyRateFromHost();
             if (payload.startSeconds > 0 && payload.videoId) ev.target.seekTo(payload.startSeconds, true);
             ev.target.playVideo();
           } catch {}
@@ -394,12 +440,21 @@
           } catch {}
           if (ev.data === YT.PlayerState.PLAYING) {
             isPlaying = true;
-            applyAudioAndSpeed();
+            // Apply saved Holodeck volume once when a new track starts (or when Lock Volume is enabled),
+            // never clobbering the user's manual YouTube slider tweaks on resume/seek/buffer!
+            if (applyVolumeOnNextPlay || lockVolume) {
+              applyVolumeOnNextPlay = false;
+              applyVolumeFromHost();
+            }
+            applyRateFromHost();
+            startYtVolumeWatch();
             emitState(false);
           } else if (ev.data === YT.PlayerState.PAUSED) {
             isPlaying = false;
+            stopYtVolumeWatch();
             emitState(false);
           } else if (ev.data === YT.PlayerState.ENDED) {
+            stopYtVolumeWatch();
             if (isLooping) {
               try { ev.target.seekTo(0, true); ev.target.playVideo(); } catch {}
             } else {
@@ -446,7 +501,8 @@
     }
     el.loop = isLooping;
     el.src = payload.mediaUrl;
-    applyAudioAndSpeed();
+    applyVolumeFromHost();
+    applyRateFromHost();
     el.play().catch(() => {});
     emitState(false);
   }
@@ -457,6 +513,20 @@
     el.addEventListener("pause", () => { isPlaying = false; emitState(false); });
     el.addEventListener("ended", () => {
       if (!isLooping) { isPlaying = false; emitState(true); }
+    });
+    el.addEventListener("volumechange", () => {
+      if (Date.now() < hostSetVolumeUntil) return;
+      const pVol = Math.round(el.volume * 100);
+      const pMuted = !!el.muted;
+      if (lockVolume) {
+        applyVolumeFromHost();
+        return;
+      }
+      if (pVol !== currentVolume || pMuted !== currentMuted) {
+        currentVolume = Math.max(0, Math.min(100, pVol));
+        currentMuted = pMuted;
+        post({ type: "volumeChanged", volume: currentVolume, muted: currentMuted });
+      }
     });
   }
 
@@ -483,11 +553,16 @@
       case "setVolume":
         if (typeof cmd.volume === "number") currentVolume = Math.max(0, Math.min(100, cmd.volume));
         if (typeof cmd.muted === "boolean") currentMuted = cmd.muted;
-        applyAudioAndSpeed();
+        if (typeof cmd.lockVolume === "boolean") lockVolume = cmd.lockVolume;
+        applyVolumeFromHost();
+        break;
+      case "setLockVolume":
+        lockVolume = !!cmd.lockVolume;
+        if (lockVolume) applyVolumeFromHost();
         break;
       case "setRate":
         if (typeof cmd.rate === "number") currentRate = cmd.rate;
-        applyAudioAndSpeed();
+        applyRateFromHost();
         break;
       case "togglePlayPause":
         if (currentMode === "yt" && ytPlayer) {

@@ -121,6 +121,8 @@ public partial class App : Application
                 cmd = "clipboard";
             else if (e.Args.Any(a => a.Equals("--start", StringComparison.OrdinalIgnoreCase)))
                 cmd = "start";
+            else if (e.Args.Any(a => a.Equals("--exit", StringComparison.OrdinalIgnoreCase) || a.Equals("--quit", StringComparison.OrdinalIgnoreCase)))
+                cmd = "exit";
             else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } argPath)
             {
                 if (File.Exists(argPath))
@@ -330,6 +332,8 @@ public partial class App : Application
                     _mainWindow.OpenStellarVisor(openPortRadar: true);
                 else if (cmd.Equals("onboarding", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.ShowOnboardingWizard();
+                else if (cmd.Equals("exit", StringComparison.OrdinalIgnoreCase))
+                    ExitApplication();
                 else if (cmd.Equals("forge", StringComparison.OrdinalIgnoreCase))
                     _mainWindow.OpenFolderInForge(MothershipPaths.Root);
                 else if (cmd.StartsWith("open-file:", StringComparison.OrdinalIgnoreCase))
@@ -410,6 +414,8 @@ public partial class App : Application
             _startMenuWindow.Summon();
         else if (e.Args.Any(a => a.Equals("--settings", StringComparison.OrdinalIgnoreCase)))
             _mainWindow.OpenSettingsStudio();
+        else if (e.Args.Any(a => a.Equals("--exit", StringComparison.OrdinalIgnoreCase) || a.Equals("--quit", StringComparison.OrdinalIgnoreCase)))
+            ExitApplication();
         else if (e.Args.FirstOrDefault(a => !a.StartsWith('-')) is { Length: > 0 } initialPath)
         {
             if (File.Exists(initialPath))
@@ -554,7 +560,7 @@ public partial class App : Application
         _floatingStartPill?.Close();
         _startMenuWindow?.Close();
         _clipboardWindow?.Close();
-        _launcherWindow?.Close();
+        _launcherWindow?.ForceClose();
         _mainWindow?.ForceClose();
         _psRouter?.Dispose();
         _themes?.Dispose();
@@ -817,7 +823,9 @@ public partial class App : Application
                 bool renamedOk = File.Exists(Path.Combine(tmpTr, "Test.txt"));
                 var (restored, undoErrs) = UniTranslatorService.UndoBatch(batch.Applied);
                 bool undoneOk = File.Exists(origFile) && undoErrs == 0;
-                lines.Add($"UniTranslator: jaHint={jaHint} clean='{clean}' renamed={renamedOk} undone={undoneOk} restored={restored}");
+                var chunks = UniTranslatorService.SplitIntoParagraphChunks("Para one.\n\nPara two.", maxChars: 12);
+                var lexView = new UniTranslatorView();
+                lines.Add($"UniTranslator: jaHint={jaHint} clean='{clean}' renamed={renamedOk} undone={undoneOk} restored={restored} langs={UniTranslatorService.SupportedLanguages.Count} chunks={chunks.Count} uiOk={lexView is not null}");
             }
             finally
             {
@@ -1001,6 +1009,10 @@ public partial class App : Application
                               twCh is { Kind: HolodeckMediaKind.Twitch, VideoId: "lofi" } &&
                               vimeo is { Kind: HolodeckMediaKind.Vimeo, VideoId: "76979871" } &&
                               directMp4 is { Kind: HolodeckMediaKind.DirectVideo };
+                using (var holoCtrl = new HolodeckControl(db, themes.ActiveTheme))
+                {
+                    holoOk = holoOk && holoCtrl.IsCrtEnabled;
+                }
                 lines.Add($"Holodeck: resolveOk={holoOk} ytStart={ytWatch?.StartSeconds}s twitch='{twCh?.Title}'");
 
                 // v1.6 Phase 1: Batch File Renamer (plan + safe two-pass apply) & SHA-256 / MD5 Checksum Verifier
@@ -1110,6 +1122,19 @@ public partial class App : Application
                                 gBlock.Count >= 100 &&
                                 gStyled != "Mothership";
                 lines.Add($"Glyphs: ok={glyphsOk} curated={GlyphCatalog.AllCurated.Count} kaomoji={GlyphCatalog.GetKaomoji().Count} ascii={GlyphCatalog.GetAscii().Count} blocks={GlyphCatalog.UnicodeBlocks.Count}");
+
+                // v2.0.1 Barcode & QR Engine probe (ISO QR + Code 128B + Code 39 + PNG writer)
+                var qrMat = BarcodeQrEngine.EncodeQr("https://papersaucer.com");
+                var qrPng = BarcodeQrEngine.EncodeQrPng(qrMat, modulePx: 8, quietModules: 4, darkOnLight: true);
+                var qrTerm = BarcodeQrEngine.RenderQrTerminalHalfBlocks(qrMat);
+                var b128 = BarcodeQrEngine.EncodeCode128B("MSHIP-2026");
+                var b39 = BarcodeQrEngine.EncodeCode39("MSHIP-2026");
+                var bPng = BarcodeQrEngine.EncodeBarcodePng(b128);
+                bool pngHeaderOk = qrPng.Length > 100 && qrPng[0] == 137 && qrPng[1] == 80 && qrPng[2] == 78 && qrPng[3] == 71 &&
+                                   bPng.Length > 100 && bPng[0] == 137 && bPng[1] == 80 && bPng[2] == 78 && bPng[3] == 71;
+                bool finderOk = qrMat[0, 0] && qrMat[0, 6] && qrMat[6, 0] && !qrMat[1, 1] && qrMat[3, 3];
+                bool qrOk = pngHeaderOk && finderOk && qrTerm.Contains('█') && b128.Length > 60 && b39.Length > 60;
+                lines.Add($"BarcodeQr: ok={qrOk} qr={qrMat.GetLength(0)}x{qrMat.GetLength(0)} qrPng={qrPng.Length}B c128={b128.Length}m c39={b39.Length}m");
             }
             finally
             {

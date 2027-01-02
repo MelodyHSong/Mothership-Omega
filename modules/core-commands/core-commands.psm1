@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: modules/core-commands/core-commands.psm1
@@ -18,7 +18,17 @@ function Show-MshipHelp {
 
     $coreRows = @(
         @("mship status",                   "mship status",     "Show the cute Paper Saucer HUD"),
-        @("mship hello",                    "mship hello",      "Play the animated Paper Saucer greeting"),
+        @("mship bye  (or goodbye)",        "",                 "Animated saucer farewell & shut down M$(([char]0x00F8))thership completely"),
+        @("mship shutdown / mship restart", "",                 "Shut down or restart PC (requires y/N; supports cancel)"),
+        @("mship warp / rain / pet / signal","mship warp",      "Hyperspace jump, starfall rain, saucer pet & signal"),
+        @("mship banner / roll / flip",     "mship roll 1d20",  "ASCII block banner, dice roller (2d20) & coin flip"),
+        @("mship speedtest / mship fetch",  "mship fetch",      "Orbital link speed test & space system summary card"),
+        @("mship qr / barcode / img",       "",                 "Show crisp QR/Barcode/Image in terminal & save PNG"),
+        @("mship serve / killport",         "",                 "Instant local HTTP dev server & kill port holder"),
+        @("mship json / diff / calc / clip","",                 "Pretty JSON, file diff, calculator & clipboard save"),
+        @("mship ping / timer / weather",   "mship weather",    "Sparkline ping radar, countdown timer & forecast"),
+        @("mship watch / hash / uuid / pass","",                "Auto-rerun watch, SHA-256/MD5 check, UUID & password"),
+        @("mship cheat <topic>",            "",                 "Instant terminal dev cheatsheet (git, ffmpeg, tar...)"),
         @("mship modules",                  "mship modules",    "List discovered PowerShell & Python modules"),
         @("mship doctor",                   "mship doctor",     "Run environment & toolchain telemetry check"),
         @("mship reload",                   "mship reload",     "Hot-reload config, prompt, theme, and modules"),
@@ -33,7 +43,7 @@ function Show-MshipHelp {
     )
 
     if (-not $inDeck) {
-        $coreRows = @(,@("mship deck  (or gui)", "mship deck", "Open the Møthership Ω ClearGlass Command Deck")) + $coreRows
+        $coreRows = @(,@("mship deck  (or gui)", "mship deck", "Open the $($g.BrandTitle) Command Deck")) + $coreRows
     }
 
     foreach ($row in $coreRows) {
@@ -346,7 +356,6 @@ function Show-MshipHelloAnimation {
         $body = "_/$l1 $l2 $l3\_"
         $rim  = "'-(---)-'"
 
-        $pad = if ($Col -gt 0) { " " * $Col } else { "" }
         $trail = ""
         if ($WithTrail -and $Col -ge 5) {
             $tPad = " " * ($Col - 4)
@@ -514,6 +523,71 @@ function Invoke-MshipCli {
             $customMsg = if ($Rest -and $Rest.Count -gt 0) { ($Rest -join " ") } else { "Hello World!" }
             Show-MshipHelloAnimation -Message $customMsg
         }
+        "speedtest" { Invoke-MshipSpeedTest @Rest }
+        "fetch"     { Show-MshipFetch }
+        "ping"      { Invoke-MshipPing @Rest }
+        "timer"     { Start-MshipTimer @Rest }
+        "weather"   { Get-MshipWeather @Rest }
+        "watch"     { Start-MshipWatch @Rest }
+        "qr" {
+            $qrText = ""; $qrSave = ""; $qrNoSave = $false; $qrAscii = $false
+            for ($i = 0; $i -lt $Rest.Count; $i++) {
+                $tok = [string]$Rest[$i]
+                if ($tok -in @("-NoSave", "--no-save")) { $qrNoSave = $true }
+                elseif ($tok -in @("-Ascii", "--ascii")) { $qrAscii = $true }
+                elseif (($tok -in @("-Save", "-File", "--save", "--out")) -and ($i + 1) -lt $Rest.Count) { $i++; $qrSave = [string]$Rest[$i] }
+                elseif (-not $qrText) { $qrText = $tok }
+                elseif (-not $qrSave) { $qrSave = $tok }
+            }
+            New-MshipQr -Text $qrText -Save $qrSave -NoSave:$qrNoSave -Ascii:$qrAscii
+        }
+        "barcode" {
+            $bcText = ""; $bcFmt = "128"; $bcSave = ""; $bcNoSave = $false; $bcAscii = $false
+            for ($i = 0; $i -lt $Rest.Count; $i++) {
+                $tok = [string]$Rest[$i]
+                if ($tok -in @("-NoSave", "--no-save")) { $bcNoSave = $true }
+                elseif ($tok -in @("-Ascii", "--ascii")) { $bcAscii = $true }
+                elseif (($tok -in @("-Format", "--format")) -and ($i + 1) -lt $Rest.Count) { $i++; $bcFmt = [string]$Rest[$i] }
+                elseif (($tok -in @("-Save", "-File", "--save", "--out")) -and ($i + 1) -lt $Rest.Count) { $i++; $bcSave = [string]$Rest[$i] }
+                elseif (-not $bcText) { $bcText = $tok }
+                elseif ($tok -in @("128", "39")) { $bcFmt = $tok }
+                elseif (-not $bcSave) { $bcSave = $tok }
+            }
+            New-MshipBarcode -Text $bcText -Format $bcFmt -Save $bcSave -NoSave:$bcNoSave -Ascii:$bcAscii
+        }
+        "img"       { Show-MshipImage @Rest }
+        "hash"      { Get-MshipHash @Rest }
+        "uuid"      { New-MshipUuid @Rest }
+        "pass"      { New-MshipPassword @Rest }
+        "cheat"     { Get-MshipCheat @Rest }
+        "serve"     { Start-MshipServe @Rest }
+        "killport"  { Stop-MshipPort @Rest }
+        "json"      { Format-MshipJson @Rest }
+        "clip"      { Invoke-MshipClip @Rest }
+        "calc"      { Invoke-MshipCalc @Rest }
+        "diff"      { Show-MshipDiff @Rest }
+        "warp"      { Invoke-MshipWarp @Rest }
+        "rain"      { Start-MshipStarfall @Rest }
+        "starfall"  { Start-MshipStarfall @Rest }
+        "banner"    {
+            $copyFlag = $false
+            $parts = @()
+            foreach ($tok in $Rest) {
+                if ([string]$tok -in @("-Copy", "--copy")) { $copyFlag = $true }
+                else { $parts += [string]$tok }
+            }
+            Show-MshipBanner -TextParts $parts -Copy:$copyFlag
+        }
+        "roll"      { Invoke-MshipRoll @Rest }
+        "flip"      { Invoke-MshipFlip }
+        "pet"       { Invoke-MshipPet @Rest }
+        "signal"    { Show-MshipSignal }
+        "bye"       { Invoke-MshipBye @Rest }
+        "goodbye"   { Invoke-MshipBye @Rest }
+        "shutdown"  { Stop-MshipComputer @Rest }
+        "poweroff"  { Stop-MshipComputer @Rest }
+        "restart"   { Restart-MshipComputer @Rest }
+        "reboot"    { Restart-MshipComputer @Rest }
         "reload"  { Reload-Mothership }
         "deck"      { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
         "gui"       { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
@@ -563,7 +637,6 @@ function Invoke-MshipCli {
         }
         "settings"  { Start-MshipDeckGui -DeckArgs @("--settings") }
         "forge"     { Start-MshipDeckGui -DeckArgs @("--forge") }
-        "clip"      { Start-MshipDeckGui -DeckArgs @("--clipboard") }
         "clipboard" { Start-MshipDeckGui -DeckArgs @("--clipboard") }
         "overlay"   { Start-MshipDeckGui }
         "startup" {

@@ -1,7 +1,7 @@
 {
   "app_name": "M\u00F8thership \u03A9",
   "slug": "mothership",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "shell": {
     "preferred": "auto",
     "set_tab_title": true,

@@ -1,0 +1,29 @@
+{
+  "name": "Bridge Tools",
+  "version": "1.0.0",
+  "runtime": "powershell",
+  "entry": "bridge-tools.psm1",
+  "enabled": true,
+  "description": "Terminal speed test, system fetch, sparkline ping, timer, weather, watch, QR/barcode PNG generator, checksum, UUID, password & cheatsheets.",
+  "commands": [
+    "speedtest",
+    "fetch",
+    "mping",
+    "timer",
+    "weather",
+    "watch",
+    "qr",
+    "barcode",
+    "mimg",
+    "mhash",
+    "uuid",
+    "genpass",
+    "cheat",
+    "serve",
+    "killport",
+    "mjson",
+    "mclip",
+    "calc",
+    "mdiff"
+  ]
+}

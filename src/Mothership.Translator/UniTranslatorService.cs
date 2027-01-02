@@ -63,6 +63,19 @@ public sealed record RenameRecord(string OldFullPath, string NewFullPath, bool I
 
 public sealed record TranslationBatchResult(int Renamed, int Skipped, int Conflicts, int Errors, List<RenameRecord> Applied);
 
+public sealed record LanguageOption(string Code, string Name)
+{
+    public override string ToString() => Code == "auto" ? Name : $"{Name} ({Code})";
+}
+
+public sealed record TextTranslationResult(
+    string TranslatedText,
+    string DetectedCode,
+    string DetectedLabel,
+    string Romanization,
+    string ProviderUsed,
+    double ElapsedMs);
+
 /// <summary>
 /// Native .NET 10 port of Melody's UniTranslator with Unicode script heuristics,
 /// batched Google Translate with automatic HTTP 429 circuit-breaker, automatic MyMemory API fallback,
@@ -80,11 +93,37 @@ public static class UniTranslatorService
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 
+    public static readonly IReadOnlyList<LanguageOption> SupportedLanguages =
+    [
+        new("auto", "Auto-Detect"),
+        new("en", "English"),
+        new("ja", "Japanese"),
+        new("es", "Spanish"),
+        new("zh-CN", "Chinese (Simplified)"),
+        new("zh-TW", "Chinese (Traditional)"),
+        new("ko", "Korean"),
+        new("fr", "French"),
+        new("de", "German"),
+        new("pt", "Portuguese"),
+        new("it", "Italian"),
+        new("ru", "Russian"),
+        new("ar", "Arabic"),
+        new("hi", "Hindi"),
+        new("th", "Thai"),
+        new("vi", "Vietnamese"),
+        new("nl", "Dutch"),
+        new("pl", "Polish"),
+        new("tr", "Turkish"),
+        new("sv", "Swedish"),
+        new("uk", "Ukrainian"),
+        new("el", "Greek"),
+    ];
+
     private static readonly Dictionary<string, string> LangLabels = new(StringComparer.OrdinalIgnoreCase)
     {
         ["ja"] = "Japanese",
-        ["zh-cn"] = "Chinese",
-        ["zh-tw"] = "Chinese",
+        ["zh-cn"] = "Chinese (Simplified)",
+        ["zh-tw"] = "Chinese (Traditional)",
         ["zh"] = "Chinese",
         ["ko"] = "Korean",
         ["es"] = "Spanish",
@@ -98,6 +137,11 @@ public static class UniTranslatorService
         ["ar"] = "Arabic",
         ["th"] = "Thai",
         ["hi"] = "Hindi",
+        ["vi"] = "Vietnamese",
+        ["tr"] = "Turkish",
+        ["sv"] = "Swedish",
+        ["uk"] = "Ukrainian",
+        ["el"] = "Greek",
         ["en"] = "English",
         ["auto"] = "Auto",
     };
@@ -275,6 +319,193 @@ public static class UniTranslatorService
         }
 
         return (WebUtility.HtmlDecode(sb.ToString()).Trim(), detected);
+    }
+
+    /// <summary>
+    /// Full multi-paragraph text translation with paragraph-preserving chunking, optional Romanization/Pronunciation
+    /// (Romaji / Pinyin / Hangul romanization via dt=rm), and automatic Google -> MyMemory failover.
+    /// </summary>
+    public static async Task<TextTranslationResult> TranslateDocumentTextAsync(
+        string text,
+        string sourceLangCode,
+        string targetLangCode,
+        CancellationToken ct = default)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        if (string.IsNullOrWhiteSpace(text))
+            return new TextTranslationResult("", "auto", "Auto", "", "None", 0);
+
+        string srcIso = string.IsNullOrWhiteSpace(sourceLangCode) ? "auto" : sourceLangCode.Trim();
+        string tgtIso = string.IsNullOrWhiteSpace(targetLangCode) ? "en" : targetLangCode.Trim();
+
+        if (!srcIso.Equals("auto", StringComparison.OrdinalIgnoreCase) &&
+            srcIso.Equals(tgtIso, StringComparison.OrdinalIgnoreCase))
+        {
+            return new TextTranslationResult(text, srcIso, GetLanguageLabel(srcIso), "", "Direct", sw.Elapsed.TotalMilliseconds);
+        }
+
+        // Preserve paragraph structure while staying well inside API chunk limits
+        var chunks = SplitIntoParagraphChunks(text, maxChars: 1300);
+        var outParts = new List<string>(chunks.Count);
+        var romParts = new List<string>();
+        string detected = srcIso.Equals("auto", StringComparison.OrdinalIgnoreCase) ? (DetectScriptHint(text) ?? "auto") : srcIso;
+        string provider = "Google";
+
+        foreach (var chunk in chunks)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(chunk))
+            {
+                outParts.Add(chunk);
+                continue;
+            }
+
+            var (tr, det, rom, prov) = await TranslateChunkRichAsync(chunk, srcIso, tgtIso, ct);
+            outParts.Add(tr);
+            if (!string.IsNullOrWhiteSpace(rom)) romParts.Add(rom);
+            if (!string.IsNullOrWhiteSpace(det) && !det.Equals("unknown", StringComparison.OrdinalIgnoreCase))
+                detected = det;
+            provider = prov;
+        }
+
+        sw.Stop();
+        var combined = string.Join("\n\n", outParts);
+        var romCombined = string.Join("  ", romParts.Where(r => !string.IsNullOrWhiteSpace(r)));
+        return new TextTranslationResult(
+            TranslatedText: combined,
+            DetectedCode: detected,
+            DetectedLabel: GetLanguageLabel(detected),
+            Romanization: romCombined,
+            ProviderUsed: provider,
+            ElapsedMs: sw.Elapsed.TotalMilliseconds);
+    }
+
+    public static List<string> SplitIntoParagraphChunks(string text, int maxChars = 1300)
+    {
+        var normalized = text.Replace("\r\n", "\n").Replace("\r", "\n");
+        var paragraphs = normalized.Split(["\n\n"], StringSplitOptions.None);
+        var chunks = new List<string>();
+        var current = new StringBuilder();
+
+        foreach (var para in paragraphs)
+        {
+            if (para.Length > maxChars)
+            {
+                if (current.Length > 0)
+                {
+                    chunks.Add(current.ToString());
+                    current.Clear();
+                }
+                // Split oversized paragraph on line/sentence boundaries
+                int pos = 0;
+                while (pos < para.Length)
+                {
+                    int take = Math.Min(maxChars, para.Length - pos);
+                    if (pos + take < para.Length)
+                    {
+                        int splitAt = para.LastIndexOfAny(['\n', '.', '。', '!', '?', ' '], pos + take - 1, Math.Min(take, 260));
+                        if (splitAt > pos) take = splitAt - pos + 1;
+                    }
+                    chunks.Add(para.Substring(pos, take));
+                    pos += take;
+                }
+                continue;
+            }
+
+            if (current.Length > 0 && current.Length + 2 + para.Length > maxChars)
+            {
+                chunks.Add(current.ToString());
+                current.Clear();
+            }
+
+            if (current.Length > 0) current.Append("\n\n");
+            current.Append(para);
+        }
+
+        if (current.Length > 0)
+            chunks.Add(current.ToString());
+
+        return chunks;
+    }
+
+    private static async Task<(string Translated, string Detected, string Romanization, string Provider)> TranslateChunkRichAsync(
+        string chunk,
+        string srcIso,
+        string tgtIso,
+        CancellationToken ct)
+    {
+        var scriptHint = DetectScriptHint(chunk);
+        string effectiveSrc = srcIso.Equals("auto", StringComparison.OrdinalIgnoreCase) ? (scriptHint ?? "auto") : srcIso;
+
+        if (DateTime.UtcNow >= _googleCooldownUntilUtc)
+        {
+            try
+            {
+                var gUrl = $"https://translate.googleapis.com/translate_a/single?client=gtx&sl={Uri.EscapeDataString(effectiveSrc)}&tl={Uri.EscapeDataString(tgtIso)}&dt=t&dt=rm";
+                using var body = new FormUrlEncodedContent([new KeyValuePair<string, string>("q", chunk)]);
+                using var resp = await Http.PostAsync(gUrl, body, ct);
+                if (resp.StatusCode == HttpStatusCode.TooManyRequests || resp.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    _googleCooldownUntilUtc = DateTime.UtcNow.AddMinutes(10);
+                }
+                else if (resp.IsSuccessStatusCode)
+                {
+                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    var (tr, det, rom) = ParseGoogleRichJson(json, scriptHint);
+                    if (!string.IsNullOrWhiteSpace(tr))
+                        return (tr, det, rom, "Google");
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+        }
+
+        // Fallback: MyMemory (<= 450 chars per request)
+        var subParts = chunk.Length <= 450 ? [chunk] : SplitIntoParagraphChunks(chunk, maxChars: 420);
+        var sb = new StringBuilder();
+        string mmDet = effectiveSrc;
+        foreach (var part in subParts)
+        {
+            var (t, d) = await TranslateTextAsync(part, tgtIso, effectiveSrc, ct);
+            if (sb.Length > 0) sb.Append('\n');
+            sb.Append(t);
+            if (!string.IsNullOrWhiteSpace(d)) mmDet = d;
+        }
+        return (sb.ToString(), mmDet, "", "MyMemory");
+    }
+
+    private static (string Translated, string Detected, string Romanization) ParseGoogleRichJson(string json, string? scriptHint)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var sb = new StringBuilder();
+        var rom = new StringBuilder();
+
+        if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0 && root[0].ValueKind == JsonValueKind.Array)
+        {
+            foreach (var seg in root[0].EnumerateArray())
+            {
+                if (seg.ValueKind != JsonValueKind.Array) continue;
+                int len = seg.GetArrayLength();
+                if (len > 0 && seg[0].ValueKind == JsonValueKind.String)
+                    sb.Append(seg[0].GetString());
+                // Google dt=rm returns transliteration in index 2 (target romaji) or index 3 (source romaji)
+                if (len > 2 && seg[2].ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(seg[2].GetString()))
+                    rom.Append(seg[2].GetString());
+                else if (len > 3 && seg[3].ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(seg[3].GetString()))
+                    rom.Append(seg[3].GetString());
+            }
+        }
+
+        string detected = scriptHint ?? "unknown";
+        if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 2 && root[2].ValueKind == JsonValueKind.String)
+        {
+            var gDet = root[2].GetString();
+            if (!string.IsNullOrWhiteSpace(gDet))
+                detected = gDet;
+        }
+
+        return (WebUtility.HtmlDecode(sb.ToString()).Trim(), detected, WebUtility.HtmlDecode(rom.ToString()).Trim());
     }
 
     public static List<(string FullPath, bool IsDirectory)> DiscoverTargets(

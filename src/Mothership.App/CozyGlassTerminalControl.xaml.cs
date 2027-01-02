@@ -146,11 +146,93 @@ public partial class CozyGlassTerminalControl : UserControl, IDisposable
                 {
                     if (root.TryGetProperty("uri", out var uriProp) && uriProp.GetString() is { Length: > 0 } uri)
                     {
-                        LinkActivated?.Invoke(this, uri);
+                        if (uri.StartsWith("mship://showimg/", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var imgPath = Uri.UnescapeDataString(uri[16..]);
+                            RenderInlineImage(imgPath);
+                        }
+                        else
+                        {
+                            LinkActivated?.Invoke(this, uri);
+                        }
+                    }
+                    break;
+                }
+                case "showimg":
+                {
+                    if (root.TryGetProperty("path", out var pathProp) && pathProp.GetString() is { Length: > 0 } imgPath)
+                        RenderInlineImage(imgPath);
+                    break;
+                }
+                case "copyimg":
+                {
+                    if (root.TryGetProperty("path", out var pathProp) && pathProp.GetString() is { Length: > 0 } imgPath && File.Exists(imgPath))
+                    {
+                        try
+                        {
+                            var bmp = new BitmapImage();
+                            bmp.BeginInit();
+                            bmp.CacheOption = BitmapCacheOption.OnLoad;
+                            bmp.UriSource = new Uri(imgPath, UriKind.Absolute);
+                            bmp.EndInit();
+                            bmp.Freeze();
+                            Clipboard.SetImage(bmp);
+                        }
+                        catch { }
+                    }
+                    break;
+                }
+                case "openimg":
+                {
+                    if (root.TryGetProperty("path", out var pathProp) && pathProp.GetString() is { Length: > 0 } imgPath && File.Exists(imgPath))
+                    {
+                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(imgPath) { UseShellExecute = true }); } catch { }
                     }
                     break;
                 }
             }
+        }
+        catch { }
+    }
+
+    private void RenderInlineImage(string rawPath)
+    {
+        if (_disposed || WebTerm.CoreWebView2 is null || string.IsNullOrWhiteSpace(rawPath)) return;
+        try
+        {
+            var full = Path.GetFullPath(rawPath.Trim().Trim('"'));
+            if (!File.Exists(full)) return;
+
+            var fi = new FileInfo(full);
+            if (fi.Length == 0 || fi.Length > 10 * 1024 * 1024) return;
+
+            var ext = fi.Extension.ToLowerInvariant();
+            string? mime = ext switch
+            {
+                ".png" => "image/png",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".gif" => "image/gif",
+                ".webp" => "image/webp",
+                ".bmp" => "image/bmp",
+                ".ico" => "image/x-icon",
+                _ => null,
+            };
+            if (mime is null) return;
+
+            var b64 = Convert.ToBase64String(File.ReadAllBytes(full));
+            var name = fi.Name;
+            bool pixelated = name.StartsWith("qr_", StringComparison.OrdinalIgnoreCase) ||
+                             name.StartsWith("barcode", StringComparison.OrdinalIgnoreCase);
+
+            var payload = JsonSerializer.Serialize(new
+            {
+                type = "renderImage",
+                dataUrl = $"data:{mime};base64,{b64}",
+                title = name,
+                path = full,
+                pixelated,
+            });
+            WebTerm.CoreWebView2.PostWebMessageAsJson(payload);
         }
         catch { }
     }

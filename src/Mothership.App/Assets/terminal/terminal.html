@@ -115,6 +115,87 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
+  /* Inline Terminal Image Card (sits above scanlines so QR & Barcodes stay 100% phone-scannable!) */
+  #img-card {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    z-index: 35;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    max-width: min(360px, 68%);
+    max-height: calc(100% - 22px);
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(12, 18, 26, 0.94);
+    border: 1px solid rgba(94, 214, 198, 0.55);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
+    font-family: 'Segoe UI', sans-serif;
+    color: #EEF7F5;
+  }
+  #img-card-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #5ED6C6;
+  }
+  #img-card-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #img-card-btns {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .img-btn {
+    background: rgba(30, 44, 58, 0.9);
+    color: #E8F2F5;
+    border: 1px solid rgba(143, 163, 184, 0.35);
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-size: 10px;
+    cursor: pointer;
+  }
+  .img-btn:hover {
+    background: rgba(94, 214, 198, 0.25);
+    border-color: #5ED6C6;
+  }
+  #img-frame {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    border-radius: 7px;
+    background: #FFFFFF;
+    overflow: hidden;
+  }
+  #img-frame.dark-bg {
+    background: #0B1017;
+  }
+  #img-preview {
+    display: block;
+    max-width: 100%;
+    max-height: 210px;
+    object-fit: contain;
+  }
+  #img-preview.pixelated {
+    image-rendering: pixelated;
+  }
+  #img-card-sub {
+    font-family: 'Cascadia Mono', Consolas, monospace;
+    font-size: 9.5px;
+    color: #8FA3B8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 </style>
 </head>
 <body class="crt-on">
@@ -143,6 +224,18 @@
     <div id="terminal"></div>
     <div id="vignette"></div>
     <div id="scanlines"></div>
+    <div id="img-card">
+      <div id="img-card-hdr">
+        <span id="img-card-title">Preview</span>
+        <div id="img-card-btns">
+          <button class="img-btn" id="img-copy-btn" title="Copy image to clipboard">📋 Copy</button>
+          <button class="img-btn" id="img-open-btn" title="Open image file">↗ Open</button>
+          <button class="img-btn" id="img-close-btn" title="Close preview">✕</button>
+        </div>
+      </div>
+      <div id="img-frame"><img id="img-preview" alt="Terminal image preview" /></div>
+      <div id="img-card-sub"></div>
+    </div>
     <div id="link-tip"></div>
   </div>
 
@@ -156,10 +249,37 @@
       const bloomA2 = document.getElementById('bloomA2');
       const linkTipEl = document.getElementById('link-tip');
       const hostEl = document.getElementById('host');
+      const imgCardEl = document.getElementById('img-card');
+      const imgTitleEl = document.getElementById('img-card-title');
+      const imgFrameEl = document.getElementById('img-frame');
+      const imgPreviewEl = document.getElementById('img-preview');
+      const imgSubEl = document.getElementById('img-card-sub');
+      const imgCopyBtn = document.getElementById('img-copy-btn');
+      const imgOpenBtn = document.getElementById('img-open-btn');
+      const imgCloseBtn = document.getElementById('img-close-btn');
+      let currentImgPath = '';
+
+      imgCloseBtn.addEventListener('click', () => {
+        imgCardEl.style.display = 'none';
+        term.focus();
+      });
+      imgCopyBtn.addEventListener('click', () => {
+        if (!currentImgPath) return;
+        post({ type: 'copyimg', path: currentImgPath });
+        imgCopyBtn.textContent = '✓ Copied';
+        setTimeout(() => { imgCopyBtn.textContent = '📋 Copy'; }, 1200);
+      });
+      imgOpenBtn.addEventListener('click', () => {
+        if (!currentImgPath) return;
+        post({ type: 'openimg', path: currentImgPath });
+      });
 
       function formatLinkTip(uri) {
         if (!uri) return '';
         try {
+          if (uri.startsWith('mship://showimg/')) {
+            return '🖼 Click to preview image in terminal: ' + decodeURIComponent(uri.slice(16));
+          }
           if (uri.startsWith('mship://run/')) {
             return '⚡ Click to run: ' + decodeURIComponent(uri.slice(12));
           }
@@ -239,6 +359,20 @@
       const fitAddon = new window.FitAddon.FitAddon();
       term.loadAddon(fitAddon);
       term.open(document.getElementById('terminal'));
+
+      // Auto-trigger crisp inline image card when PowerShell emits OSC 8 mship://autoimg/<path>
+      term.parser.registerOscHandler(8, data => {
+        try {
+          if (data && data.indexOf(';mship://autoimg/') !== -1) {
+            const idx = data.indexOf(';mship://autoimg/');
+            const encoded = data.slice(idx + 17);
+            if (encoded) {
+              post({ type: 'showimg', path: decodeURIComponent(encoded) });
+            }
+          }
+        } catch (e) {}
+        return false; // let xterm's built-in OSC 8 handler run normally
+      });
 
       // Also detect plain https:// and http:// URLs printed by any CLI tool
       const plainUrlRegex = /https?:\/\/[^\s"'<>)\]]+/g;
@@ -384,6 +518,14 @@
             bloomA2.setAttribute('slope', a2);
 
             scheduleFit();
+          } else if (msg.type === 'renderImage' && msg.dataUrl) {
+            currentImgPath = msg.path || '';
+            imgTitleEl.textContent = msg.title || 'Image Preview';
+            imgSubEl.textContent = currentImgPath;
+            imgPreviewEl.src = msg.dataUrl;
+            imgPreviewEl.classList.toggle('pixelated', !!msg.pixelated);
+            imgFrameEl.classList.toggle('dark-bg', !msg.pixelated);
+            imgCardEl.style.display = 'flex';
           } else if (msg.type === 'focus') {
             term.focus();
           } else if (msg.type === 'clear') {

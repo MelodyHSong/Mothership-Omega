@@ -252,7 +252,7 @@
                                                 Click="BtnBayTranslator_Click">
                                             <StackPanel>
                                                 <TextBlock Text="🌐  Lexicon" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource BrushAccentSecondary}" />
-                                                <TextBlock Text="Bulk translate file &amp; folder names with preview &amp; undo" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
+                                                <TextBlock Text="Text translator (21 languages) &amp; bulk file renamer" FontSize="10" Foreground="{DynamicResource BrushTextMuted}" />
                                             </StackPanel>
                                         </Button>
 

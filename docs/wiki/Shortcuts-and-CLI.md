@@ -93,7 +93,23 @@ run.bat --smoke-test          :: Headless self-diagnostics
 run.bat <file-or-folder>      :: Open file in Forge or folder in Explorer
 ```
 
-### Interactive PowerShell Commands (`mship`)
-Inside any Møthership Ω PowerShell tab:
-- `mship hello` — plays the animated Paper Saucer `Hello World!` beam-down sequence (also accepts custom text: `mship hello "Welcome aboard!"`).
+### Interactive PowerShell Commands (`mship`) & True Autocomplete
+Inside any Møthership Ω PowerShell tab (press **`Tab`** / **`Ctrl+Space`** for context-aware menu completion with descriptions, or **`→`** to accept inline predictions):
+
+**Space-Bridge & Fun**
+- `mship bye` *(or `mship goodbye`)* — animated saucer departure that gracefully closes Møthership Ω and its processes.
+- `mship shutdown [sec|cancel]` / `mship restart [sec|cancel]` *(aliases: `poweroff`, `reboot`)* — space-themed PC power-down or restart with mandatory `[y/N]` confirmation and `cancel` abort.
+- `mship warp [sector]` — animated hyperspace star-streak jump + cosmic sector arrival.
+- `mship rain` *(or `mship starfall`)* — bioluminescent cosmic starfall screensaver (press any key to return).
+- `mship banner <text> [-Copy]` — 5-row block-letter ASCII banner in theme gradient.
+- `mship roll [2d20]` / `mship flip` — tabletop dice roller (with nat-20/nat-1 callouts) & animated coin flip.
+- `mship pet [boop|feed|dance|sleep]` / `mship signal` — animated Paper Saucer companion & cozy cosmic transmission card.
+
+**Dev & System Utilities**
+- `mship speedtest` / `mship fetch` — native Ping/Jitter/Down/Up speed test & Paper Saucer system summary card.
+- `mship qr <text> [-Save file.png]` / `mship barcode <text> [128|39]` / `mship img <file>` — displays crisp PNG image cards right inside the terminal (and saves QR/barcodes to PNG).
+- `mship serve [port] [dir]` / `mship killport <port>` — instant local HTTP static server & 1-command port killer.
+- `mship json <file>` / `mship diff <fileA> <fileB>` / `mship calc <expr>` / `mship clip [save]` — pretty-colored JSON, file diff, math/hex/bin calculator & clipboard image exporter.
+- `mship ping [host]` / `mship timer <5m|90s> [label]` / `mship weather [city]` / `mship watch [sec] <cmd>` — sparkline latency radar, countdown bar, forecast & live watch.
+- `mship hash <file> [expected]` / `mship uuid [count]` / `mship pass [len]` / `mship cheat <topic>` — checksum verify, UUID v4, strong passwords & dev cheatsheets.
 - `mship help` / `mship status` / `mship modules` / `mship reload` / `mship theme` / `mship hud` / `mship doctor` / `mship version`.

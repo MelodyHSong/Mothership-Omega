@@ -360,7 +360,7 @@ public sealed class LauncherCatalog
 
         if (_openUniTranslator is not null)
         {
-            entries.Add(new("bay:uni-translator", "Bay", "🌐 Lexicon", "Bulk translate file & folder names with dry-run preview, inline edit & undo",
+            entries.Add(new("bay:uni-translator", "Bay", "🌐 Lexicon", "Text translator (21 languages + romanization) & bulk file/folder name translator with undo",
                 () => _openUniTranslator()));
         }
 

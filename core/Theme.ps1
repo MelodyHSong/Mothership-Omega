@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Author: MelodyHSong
 # Language: PowerShell (5.1 & 7+ compatible)
 # File Name: core/Theme.ps1
@@ -289,16 +289,17 @@ function Set-MshipPSReadLineTheme {
 
     try {
         $colors = @{
-            Command   = Get-MshipAnsi "Peach"
-            Parameter = Get-MshipAnsi "Lavender"
-            String    = Get-MshipAnsi "Mint"
-            Number    = Get-MshipAnsi "Gold"
-            Variable  = Get-MshipAnsi "Sky"
-            Operator  = Get-MshipAnsi "Muted"
-            Comment   = Get-MshipAnsi "Dim"
-            Keyword   = Get-MshipAnsi "Gold"
-            Error     = Get-MshipAnsi "Coral"
-            Default   = Get-MshipAnsi "Fg"
+            Command          = Get-MshipAnsi "Peach"
+            Parameter        = Get-MshipAnsi "Lavender"
+            String           = Get-MshipAnsi "Mint"
+            Number           = Get-MshipAnsi "Gold"
+            Variable         = Get-MshipAnsi "Sky"
+            Operator         = Get-MshipAnsi "Muted"
+            Comment          = Get-MshipAnsi "Dim"
+            Keyword          = Get-MshipAnsi "Gold"
+            Error            = Get-MshipAnsi "Coral"
+            Default          = Get-MshipAnsi "Fg"
+            InlinePrediction = Get-MshipAnsi "Dim"
         }
         Set-PSReadLineOption -Colors $colors -ErrorAction SilentlyContinue
     } catch {

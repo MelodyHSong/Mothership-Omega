@@ -1,0 +1,19 @@
+{
+  "name": "Bridge Fun",
+  "version": "1.0.0",
+  "runtime": "powershell",
+  "entry": "bridge-fun.psm1",
+  "enabled": true,
+  "description": "Animated space-bridge toys & flourishes: warp, rain/starfall, banner, roll, flip, pet, signal & bye.",
+  "commands": [
+    "warp",
+    "rain",
+    "starfall",
+    "banner",
+    "roll",
+    "flip",
+    "pet",
+    "signal",
+    "bye"
+  ]
+}
