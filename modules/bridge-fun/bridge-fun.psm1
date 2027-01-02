@@ -7,7 +7,7 @@
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# 1. mship warp [sector] — Hyperspace Star-Streak Jump Animation
+# 1. mship warp [sector] - Hyperspace Star-Streak Jump Animation
 # ------------------------------------------------------------------------------
 function Invoke-MshipWarp {
     param(
@@ -18,10 +18,10 @@ function Invoke-MshipWarp {
         "Cassiopeia-7 (Bioluminescent Nebula)",
         "Vela Nursery (Starlight Drift)",
         "Paper Saucer Waystation Omega",
-        "Sakura Ring — Outer Orbit",
-        "Lyra Relay — Quiet Channel",
+        "Sakura Ring - Outer Orbit",
+        "Lyra Relay - Quiet Channel",
         "Kepler-442b Observation Deck",
-        "Andromeda Edge — Deep Tea Break"
+        "Andromeda Edge - Deep Tea Break"
     )
     $dest = if ($SectorParts -and $SectorParts.Count -gt 0) { ($SectorParts -join " ").Trim() } else { $sectors[(Get-Random -Minimum 0 -Maximum $sectors.Count)] }
 
@@ -59,9 +59,6 @@ function Invoke-MshipWarp {
             $streak = if ($step -lt 4) { 1 } elseif ($step -lt 8) { 3 } elseif ($step -lt 14) { 7 } else { 2 }
             $speed  = if ($step -lt 4) { 1 } elseif ($step -lt 13) { 4 } else { 2 }
             $glyph  = if ($step -lt 4) { $dot } elseif ($step -lt 8) { $dash } elseif ($step -lt 14) { $heavy } else { $sp4o }
-
-            $grid = @()
-            for ($r = 0; $r -lt $rows; $r++) { $grid += (" " * $cols) }
 
             foreach ($st in $stars) {
                 $st.C = ($st.C - $speed)
@@ -122,7 +119,7 @@ function Invoke-MshipWarp {
 }
 
 # ------------------------------------------------------------------------------
-# 2. mship rain / mship starfall — Bioluminescent Cosmic Rain Screensaver
+# 2. mship rain / mship starfall - Bioluminescent Cosmic Rain Screensaver
 # ------------------------------------------------------------------------------
 function Start-MshipStarfall {
     param(
@@ -214,7 +211,7 @@ function Start-MshipStarfall {
 }
 
 # ------------------------------------------------------------------------------
-# 3. mship banner <text> [-Copy] — Crisp 5-Row Block-Letter ASCII Banner
+# 3. mship banner <text> [-Copy] - Crisp 5-Row Block-Letter ASCII Banner
 # ------------------------------------------------------------------------------
 function Show-MshipBanner {
     param(
@@ -269,10 +266,6 @@ function Show-MshipBanner {
         ' ' = @('   ','   ','   ','   ','   ')
     }
 
-    # Build with runtime block glyph to stay pure-ASCII safe on PS 5.1
-    $blk = [string][char]0x2588
-    $top = [string][char]0x2580
-    $bot = [string][char]0x2584
     $lines = @("", "", "", "", "")
     foreach ($ch in $upper.ToCharArray()) {
         $key = [string]$ch
@@ -297,7 +290,7 @@ function Show-MshipBanner {
 }
 
 # ------------------------------------------------------------------------------
-# 4. mship roll [2d20] & mship flip — Dice Roller & Animated Coin Flip
+# 4. mship roll [2d20] & mship flip - Dice Roller & Animated Coin Flip
 # ------------------------------------------------------------------------------
 function Invoke-MshipRoll {
     param(
@@ -372,7 +365,7 @@ function Invoke-MshipFlip {
 }
 
 # ------------------------------------------------------------------------------
-# 5. mship pet [boop|feed|dance|sleep] — Animated Paper Saucer Desk Companion
+# 5. mship pet [boop|feed|dance|sleep] - Animated Paper Saucer Desk Companion
 # ------------------------------------------------------------------------------
 function Invoke-MshipPet {
     param(
@@ -431,7 +424,7 @@ function Invoke-MshipPet {
 }
 
 # ------------------------------------------------------------------------------
-# 6. mship signal — Cozy Cosmic Transmission / Fortune Card
+# 6. mship signal - Cozy Cosmic Transmission / Fortune Card
 # ------------------------------------------------------------------------------
 function Show-MshipSignal {
     $g = Get-MshipGlyphs
@@ -457,7 +450,7 @@ function Show-MshipSignal {
 }
 
 # ------------------------------------------------------------------------------
-# 7. mship bye / mship goodbye — Animated Saucer Departure & Full Shutdown
+# 7. mship bye / mship goodbye - Animated Saucer Departure & Full Shutdown
 # ------------------------------------------------------------------------------
 function Invoke-MshipBye {
     param(

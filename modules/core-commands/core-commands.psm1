@@ -355,7 +355,6 @@ function Show-MshipHelloAnimation {
         $body = "_/$l1 $l2 $l3\_"
         $rim  = "'-(---)-'"
 
-        $pad = if ($Col -gt 0) { " " * $Col } else { "" }
         $trail = ""
         if ($WithTrail -and $Col -ge 5) {
             $tPad = " " * ($Col - 4)

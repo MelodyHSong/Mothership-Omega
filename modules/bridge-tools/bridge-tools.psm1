@@ -44,7 +44,7 @@ function Format-MshipBar {
 }
 
 # ------------------------------------------------------------------------------
-# 1. mship speedtest — Native Orbital Link Speed Test (Cloudflare endpoints)
+# 1. mship speedtest - Native Orbital Link Speed Test (Cloudflare endpoints)
 # ------------------------------------------------------------------------------
 function Invoke-MshipSpeedTest {
     param(
@@ -138,11 +138,11 @@ function Invoke-MshipSpeedTest {
 }
 
 # ------------------------------------------------------------------------------
-# 2. mship fetch — Space System Card (neofetch-style Møthership edition)
+# 2. mship fetch - Space System Card (neofetch-style Møthership edition)
 # ------------------------------------------------------------------------------
 function Show-MshipFetch {
     $g = Get-MshipGlyphs
-    $os = $null; $cpu = $null; $gpu = $null; $cs = $null
+    $os = $null; $cpu = $null; $gpu = $null
     try { $os  = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue } catch {}
     try { $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1 } catch {}
     try { $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'Basic Display' } | Select-Object -First 1 } catch {}
@@ -229,7 +229,7 @@ function Show-MshipFetch {
 }
 
 # ------------------------------------------------------------------------------
-# 3. mship ping <host> [-Count N] — Live Sparkline Latency Radar
+# 3. mship ping <host> [-Count N] - Live Sparkline Latency Radar
 # ------------------------------------------------------------------------------
 function Invoke-MshipPing {
     param(
@@ -297,7 +297,7 @@ function Invoke-MshipPing {
 }
 
 # ------------------------------------------------------------------------------
-# 4. mship timer <duration> [label] — Live In-Place Orbital Countdown
+# 4. mship timer <duration> [label] - Live In-Place Orbital Countdown
 # ------------------------------------------------------------------------------
 function Start-MshipTimer {
     param(
@@ -359,7 +359,7 @@ function Start-MshipTimer {
 }
 
 # ------------------------------------------------------------------------------
-# 5. mship weather [city] — Compact Atmospheric Forecast Card
+# 5. mship weather [city] - Compact Atmospheric Forecast Card
 # ------------------------------------------------------------------------------
 function Get-MshipWeather {
     param(
@@ -401,7 +401,7 @@ function Get-MshipWeather {
 }
 
 # ------------------------------------------------------------------------------
-# 6. mship watch [sec] <command> — Auto-Rerun Monitor
+# 6. mship watch [sec] <command> - Auto-Rerun Monitor
 # ------------------------------------------------------------------------------
 function Start-MshipWatch {
     param(
@@ -720,7 +720,7 @@ function New-MshipPassword {
 }
 
 # ------------------------------------------------------------------------------
-# 9. mship cheat <topic> — Instant Terminal Dev Cheatsheet
+# 9. mship cheat <topic> - Instant Terminal Dev Cheatsheet
 # ------------------------------------------------------------------------------
 function Get-MshipCheat {
     param(
@@ -744,7 +744,7 @@ function Get-MshipCheat {
 }
 
 # ------------------------------------------------------------------------------
-# 10. mship serve [port] [dir] — Instant Local HTTP Static Dev Server
+# 10. mship serve [port] [dir] - Instant Local HTTP Static Dev Server
 # ------------------------------------------------------------------------------
 function Start-MshipServe {
     param(
@@ -856,7 +856,7 @@ function Start-MshipServe {
 }
 
 # ------------------------------------------------------------------------------
-# 11. mship killport <port> — Terminate Process Holding a TCP Port
+# 11. mship killport <port> - Terminate Process Holding a TCP Port
 # ------------------------------------------------------------------------------
 function Stop-MshipPort {
     param(
@@ -888,7 +888,7 @@ function Stop-MshipPort {
 }
 
 # ------------------------------------------------------------------------------
-# 12. mship json <file-or-string> — Color-Highlighted JSON Pretty-Printer
+# 12. mship json <file-or-string> - Color-Highlighted JSON Pretty-Printer
 # ------------------------------------------------------------------------------
 function Format-MshipJson {
     param(
@@ -942,7 +942,7 @@ function Format-MshipJson {
 }
 
 # ------------------------------------------------------------------------------
-# 13. mship clip [save [path]] — Clipboard Inspector & Screenshot PNG Saver
+# 13. mship clip [save [path]] - Clipboard Inspector & Screenshot PNG Saver
 # ------------------------------------------------------------------------------
 function Invoke-MshipClip {
     param(
@@ -1032,7 +1032,7 @@ function Invoke-MshipClip {
 }
 
 # ------------------------------------------------------------------------------
-# 14. mship calc <expr> — Fast Terminal Math & Base Converter
+# 14. mship calc <expr> - Fast Terminal Math & Base Converter
 # ------------------------------------------------------------------------------
 function Invoke-MshipCalc {
     param(
@@ -1065,7 +1065,6 @@ function Invoke-MshipCalc {
 
     try {
         $val = Invoke-Expression $eval
-        $g = Get-MshipGlyphs
         Write-Host ""
         Write-Host ("  " + (Format-MshipText "$expr =" "Muted") + "  " + (Format-MshipText "$val" "Mint" -Bold))
         if ($val -is [int] -or $val -is [long] -or ($val -is [double] -and [Math]::Floor($val) -eq $val -and [Math]::Abs($val) -lt 9007199254740991)) {
@@ -1082,7 +1081,7 @@ function Invoke-MshipCalc {
 }
 
 # ------------------------------------------------------------------------------
-# 15. mship diff <fileA> <fileB> — Color-Coded Terminal File Diff
+# 15. mship diff <fileA> <fileB> - Color-Coded Terminal File Diff
 # ------------------------------------------------------------------------------
 function Show-MshipDiff {
     param(
