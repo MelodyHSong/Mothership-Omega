@@ -1,8 +1,8 @@
 @echo off
 setlocal
-title Mothership Omega v2.0.0 - Release Packager
+title Mothership Omega v2.1.0 - Release Packager
 
-set "VERSION=2.0.0"
+set "VERSION=2.1.0"
 set "PUB_DIR=dist\win-x64"
 set "PORTABLE_STAGING=dist\portable-staging"
 set "ZIP_OUT=dist\MothershipOmega-v%VERSION%-win-x64-Portable.zip"

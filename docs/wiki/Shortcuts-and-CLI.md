@@ -97,8 +97,8 @@ run.bat <file-or-folder>      :: Open file in Forge or folder in Explorer
 Inside any Møthership Ω PowerShell tab (press **`Tab`** / **`Ctrl+Space`** for context-aware menu completion with descriptions, or **`→`** to accept inline predictions):
 
 **Space-Bridge & Fun**
-- `mship hello [msg]` — animated Paper Saucer `Hello World!` beam-down sequence.
 - `mship bye` *(or `mship goodbye`)* — animated saucer departure that gracefully closes Møthership Ω and its processes.
+- `mship shutdown [sec|cancel]` / `mship restart [sec|cancel]` *(aliases: `poweroff`, `reboot`)* — space-themed PC power-down or restart with mandatory `[y/N]` confirmation and `cancel` abort.
 - `mship warp [sector]` — animated hyperspace star-streak jump + cosmic sector arrival.
 - `mship rain` *(or `mship starfall`)* — bioluminescent cosmic starfall screensaver (press any key to return).
 - `mship banner <text> [-Copy]` — 5-row block-letter ASCII banner in theme gradient.

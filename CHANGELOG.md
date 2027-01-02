@@ -4,6 +4,23 @@ Notable changes to **Møthership Ω** by **Paper Saucer Softworks** (a division 
 
 ---
 
+## [2.1.0] — 2027-01-02
+
+### Added
+- **📡 Holodeck Revamp:** Replaced the airspace-clipped drawer with a docked resizable Queue / Favorites / History side column, added SQLite queue persistence, 50-item searchable timestamped History, Play Next, Shuffle, Auto-Next, 3-state Loop (`Off → Track → Queue`), smart `+` clipboard queueing, and a floating Volume slider popup with presets and **`🔒 Lock volume across tracks`**.
+- **📱 QR & Barcodes Engine & Prism Studio:** Pure C# ISO/IEC 18004 QR Code (phone-scannable), Code 128B, and Code 39 PNG generator wired into **🧰 Prism** (`📱 QR & Barcodes` mode) and the terminal (`mship qr`, `mship barcode`).
+- **🖼️ Native Terminal Image Preview Cards:** CozyGlass Terminal now renders crisp inline image cards (above scanlines, with Copy Image / Open / Close controls) for `mship qr`, `mship barcode`, `mship img <file>`, and `mship clip save`.
+- **💬 Lexicon Text Translator:** Added full multi-language text translation (21 languages + Auto-Detect, paragraph chunking, Romaji/Pinyin pronunciation readout, auto-translate debounce, 1-click swap, `.txt`/`.md`/`.srt` drag-and-drop, recent chips, copy & save) alongside Bulk File & Folder Name translation.
+- **⚡ True PowerShell Autocomplete:** Context-aware `Tab` / `Ctrl+Space` `MenuComplete` argument completers for `mship`, `dock`, and `run-tool`, plus PSReadLine inline ghost predictions.
+- **🛸 Bridge Tools & Space-Bridge CLI Commands:** Added `mship speedtest`, `mship fetch` (Paper Saucer tractor-beam art + all drives in GB/TB), `mship ping`, `mship timer`, `mship weather`, `mship watch`, `mship hash`, `mship uuid`, `mship pass`, `mship cheat`, `mship serve`, `mship killport`, `mship json`, `mship clip`, `mship calc`, `mship diff`, `mship warp`, `mship rain`/`starfall`, `mship banner`, `mship roll`, `mship flip`, `mship pet`, `mship signal`, `mship bye`/`goodbye` (animated farewell + full app shutdown), and space-themed `mship shutdown` / `mship restart` with mandatory `[y/N]` confirmation and `cancel` abort.
+
+### Fixed
+- **Holodeck Volume Drift & Startup Crash:** Fixed two-way YouTube/HTML5 volume sync guards so volume never drifts on its own, and guarded `SliderHolodeckVolume_ValueChanged` during `InitializeComponent()` to prevent a `NullReferenceException` when opening Holodeck.
+- **Launcher `Alt+F4` Crash:** Guarded `LauncherWindow.Closing` so closing it hides instead of invalidating future `Alt+Space` summons.
+- **PowerShell Lint Cleanups:** Resolved PSScriptAnalyzer warnings across `core-commands` and `bridge-tools`.
+
+---
+
 ## [2.0.0] — 2026-12-31
 
 ### Added
