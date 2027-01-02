@@ -41,6 +41,10 @@ function Register-MshipCompletions {
         $subcommands = @(
             @("bye",        "Animated saucer departure & close Møthership Ω completely"),
             @("goodbye",    "Alias for bye - departure animation & full shutdown"),
+            @("shutdown",   "Power down this PC (requires y/N confirmation; supports cancel)"),
+            @("poweroff",   "Alias for shutdown - power down this PC (y/N required)"),
+            @("restart",    "Restart this PC (requires y/N confirmation; supports cancel)"),
+            @("reboot",     "Alias for restart - restart this PC (y/N required)"),
             @("warp",       "Animated hyperspace jump to a cosmic sector"),
             @("rain",       "Bioluminescent cosmic starfall terminal screensaver"),
             @("starfall",   "Alias for rain - cosmic starfall screensaver"),
@@ -210,6 +214,13 @@ function Register-MshipCompletions {
                 foreach ($o in @("3000", "5173", "8080", "8000", "5000")) {
                     if ($o -like "$wordToComplete*") {
                         [System.Management.Automation.CompletionResult]::new($o, $o, "ParameterValue", "TCP port: $o")
+                    }
+                }
+            }
+            { $_ -in @("shutdown", "poweroff", "restart", "reboot") } {
+                foreach ($o in @("cancel", "0", "5", "10", "30", "60")) {
+                    if ($o -like "$wordToComplete*") {
+                        [System.Management.Automation.CompletionResult]::new($o, $o, "ParameterValue", "Delay (seconds) or cancel: $o")
                     }
                 }
             }

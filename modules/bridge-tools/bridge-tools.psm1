@@ -1163,6 +1163,85 @@ function Show-MshipDiff {
     Write-Host ""
 }
 
+# ------------------------------------------------------------------------------
+# 16. mship shutdown / mship restart - Safe PC Power Controls (y/N Required)
+# ------------------------------------------------------------------------------
+function Invoke-MshipPowerAction {
+    param(
+        [Parameter(Mandatory)][ValidateSet("Shutdown", "Restart")][string]$Mode,
+        [Parameter(Position = 0)][string]$Arg = ""
+    )
+
+    $g = Get-MshipGlyphs
+    $machine = if ($env:COMPUTERNAME) { $env:COMPUTERNAME } else { "this PC" }
+    $cleanArg = if ($Arg) { $Arg.Trim().ToLowerInvariant() } else { "" }
+
+    if ($cleanArg -in @("cancel", "abort", "-a", "/a")) {
+        $null = & shutdown.exe /a 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            Write-MshipLine "Pending system shutdown/restart aborted." -Level Ok
+        } else {
+            Write-MshipLine "No scheduled shutdown/restart is currently active." -Level Info
+        }
+        return
+    }
+
+    $delay = 3
+    if ($cleanArg -match '^\d+$') {
+        $delay = [Math]::Max(0, [Math]::Min(86400, [int]$cleanArg))
+    } elseif ($cleanArg) {
+        $cmdName = if ($Mode -eq "Shutdown") { "shutdown" } else { "restart" }
+        Write-MshipLine "Usage: mship $cmdName [delay-seconds | cancel]" -Level Warn
+        return
+    }
+
+    $isShutdown = ($Mode -eq "Shutdown")
+    $title = if ($isShutdown) { "SYSTEM POWER DOWN" } else { "SYSTEM RESTART" }
+    $accent = if ($isShutdown) { "Coral" } else { "Gold" }
+    $verb = if ($isShutdown) { "shut down" } else { "restart" }
+    $cmdHint = if ($isShutdown) { "mship shutdown cancel" } else { "mship restart cancel" }
+
+    Write-Host ""
+    Write-Host ("  " + (Format-MshipText "$($g.Sparkle) $title" $accent -Bold) + "  " + (Format-MshipText $machine "Peach"))
+    Write-Host ("  " + (Format-MshipText "This will $verb $machine in ${delay}s. Save your open work first!" "Fg"))
+    Write-Host ""
+
+    $reply = $null
+    try {
+        $reply = Read-Host "  Proceed to $verb $machine? [y/N]"
+    } catch {
+        Write-MshipLine "$Mode cancelled." -Level Muted
+        Write-Host ""
+        return
+    }
+
+    if ($null -eq $reply -or ($reply.Trim().ToLowerInvariant() -notin @("y", "yes"))) {
+        Write-MshipLine "$Mode cancelled. Keeping $machine in orbit." -Level Info
+        Write-Host ""
+        return
+    }
+
+    $flag = if ($isShutdown) { "/s" } else { "/r" }
+    $note = if ($isShutdown) { "Mothership Omega: system shutdown requested." } else { "Mothership Omega: system restart requested." }
+    Write-MshipLine ("{0} {1} in {2}s... (run '{3}' to abort)" -f ($(if ($isShutdown) { "Powering down" } else { "Restarting" }), $machine, $delay, $cmdHint)) -Level Warn
+    Write-Host ""
+    & shutdown.exe $flag /t $delay /c $note
+}
+
+function Stop-MshipComputer {
+    param(
+        [Parameter(Position = 0)][string]$Option = ""
+    )
+    Invoke-MshipPowerAction -Mode "Shutdown" -Arg $Option
+}
+
+function Restart-MshipComputer {
+    param(
+        [Parameter(Position = 0)][string]$Option = ""
+    )
+    Invoke-MshipPowerAction -Mode "Restart" -Arg $Option
+}
+
 Set-Alias -Name "speedtest" -Value "Invoke-MshipSpeedTest" -Scope Global -Force
 Set-Alias -Name "fetch"     -Value "Show-MshipFetch"       -Scope Global -Force
 Set-Alias -Name "mping"     -Value "Invoke-MshipPing"      -Scope Global -Force
@@ -1202,7 +1281,9 @@ Export-ModuleMember -Function @(
     "Format-MshipJson",
     "Invoke-MshipClip",
     "Invoke-MshipCalc",
-    "Show-MshipDiff"
+    "Show-MshipDiff",
+    "Stop-MshipComputer",
+    "Restart-MshipComputer"
 ) -Alias @(
     "speedtest", "fetch", "mping", "timer", "weather", "watch",
     "qr", "barcode", "mimg", "mhash", "uuid", "genpass", "cheat",

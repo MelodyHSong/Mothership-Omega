@@ -19,6 +19,7 @@ function Show-MshipHelp {
     $coreRows = @(
         @("mship status",                   "mship status",     "Show the cute Paper Saucer HUD"),
         @("mship bye  (or goodbye)",        "",                 "Animated saucer farewell & shut down M$(([char]0x00F8))thership completely"),
+        @("mship shutdown / mship restart", "",                 "Shut down or restart PC (requires y/N; supports cancel)"),
         @("mship warp / rain / pet / signal","mship warp",      "Hyperspace jump, starfall rain, saucer pet & signal"),
         @("mship banner / roll / flip",     "mship roll 1d20",  "ASCII block banner, dice roller (2d20) & coin flip"),
         @("mship speedtest / mship fetch",  "mship fetch",      "Orbital link speed test & space system summary card"),
@@ -583,6 +584,10 @@ function Invoke-MshipCli {
         "signal"    { Show-MshipSignal }
         "bye"       { Invoke-MshipBye @Rest }
         "goodbye"   { Invoke-MshipBye @Rest }
+        "shutdown"  { Stop-MshipComputer @Rest }
+        "poweroff"  { Stop-MshipComputer @Rest }
+        "restart"   { Restart-MshipComputer @Rest }
+        "reboot"    { Restart-MshipComputer @Rest }
         "reload"  { Reload-Mothership }
         "deck"      { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
         "gui"       { Start-MshipDeckGui -DeckArgs @($Rest | ForEach-Object { [string]$_ }) }
